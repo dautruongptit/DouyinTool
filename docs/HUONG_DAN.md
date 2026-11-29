@@ -45,9 +45,11 @@ Trên điện thoại, bấm **☰** ở góc trên trái để chọn tab.
 
 Trên web, nhật ký mặc định ẩn; bấm **Hiện nhật ký** để xem.
 
+Danh sách video xếp theo thời gian tải về, mới nhất là số 1; gõ vào ô tìm kiếm để lọc theo tên (không cần dấu), ngày hoặc STT.
+
 ### Đăng nhập
 - Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.
-- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`).
+- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem được `em_be` và `video_le`).
 - Đổi mật khẩu: `docker compose exec web python -m web.auth`, chép 2 dòng in ra vào `.env`, rồi `docker compose up -d`.
 
 ### Cài web như app trên điện thoại

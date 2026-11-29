@@ -218,3 +218,16 @@ body.embed .viewer-head,body.embed .viewer-tabs{display:none}
   .pctl button.ic.main{width:48px;height:48px;min-height:48px}
   .vlist .ic,.vlist button.del.ic{width:36px;height:36px;min-height:36px}
 }
+
+/* ô tìm video + số thứ tự */
+input.vsearch{width:100%;margin-top:8px;flex:none}
+.vlist b.stt{flex:none;min-width:26px;text-align:right;font-size:12px;opacity:.6}
+.vlist li small{white-space:nowrap;opacity:.7}
+@media (max-width:760px){ .vlist li small{font-size:11px} }
+/* điện thoại: tên video chiếm hết dòng đầu, ngày · dung lượng · nút xuống dòng hai */
+@media (max-width:760px){
+  .vlist li{flex-wrap:wrap;row-gap:4px}
+  .vlist li span{flex:1 1 calc(100% - 90px)}
+  .vlist li small{order:2;flex:1 1 auto;padding-left:28px}
+  .vlist li .ic{order:3}
+}

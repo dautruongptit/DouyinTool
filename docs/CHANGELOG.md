@@ -19,6 +19,14 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.2.0
+
+**Thay đổi**
+- [Web] Tab "5. Video Douyin" chỉ chọn được `em_be` và `video_le`; khách bị chặn ở máy chủ với mọi thư mục khác.
+
+**Thêm**
+- [Web] Danh sách video (tab "1b" và tab "5. Video Douyin") có ô tìm kiếm (không cần gõ dấu, tìm được theo STT), số thứ tự, thời gian tải về; mới tải nhất đứng đầu.
+
 ## 5.1.0
 
 **Thay đổi**

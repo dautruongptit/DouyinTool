@@ -247,7 +247,8 @@ $("b_links").onclick = async () => {
 };
 
 // ---------- khung xem video bên phải (tab 1b) ----------
-let plist = [];              // video trong danh sách, đúng thứ tự đang hiện
+let allVideos = [];          // mọi video trong thư mục, mới tải nhất đứng trước (stt = 1)
+let plist = [];              // video đang hiện (sau khi lọc theo ô tìm kiếm)
 let current = "";            // rel của video đang xem
 const picked = new Set();    // rel các video đã tích để tải về
 
@@ -257,7 +258,7 @@ function playVideo(v, autoplay) {
   p.src = "/api/video?rel=" + encodeURIComponent(v.rel);
   if (autoplay) p.play().catch(() => {});
   const i = plist.findIndex((x) => x.rel === v.rel);
-  $("l_now").textContent = (i + 1) + "/" + plist.length + " — " + v.name;
+  $("l_now").textContent = "#" + v.stt + " — " + v.name;
   $("l_list").querySelectorAll("li").forEach((li, n) => {
     li.classList.toggle("on", n === i);
     if (n === i) li.scrollIntoView({ block: "nearest" });
@@ -269,7 +270,7 @@ function refreshPlayerButtons() {
   const i = plist.findIndex((x) => x.rel === current);
   $("p_prev").disabled = i <= 0;
   $("p_next").disabled = !plist.length || i === plist.length - 1;
-  ["p_back", "p_fwd", "p_replay"].forEach((id) => { $(id).disabled = i < 0; });
+  ["p_back", "p_fwd", "p_replay"].forEach((id) => { $(id).disabled = !current; });
 }
 
 function step(delta) {       // -1 = video trước (phía trên), +1 = video sau (phía dưới)
@@ -296,21 +297,31 @@ function stopPlayer() {
 function refreshSelection() {
   $("l_dl").disabled = picked.size === 0;
   $("l_dl").textContent = picked.size ? "Tải về " + picked.size + " video" : "Tải về đã chọn";
-  $("l_all").checked = plist.length > 0 && picked.size === plist.length;
+  $("l_all").checked = plist.length > 0 && plist.every((v) => picked.has(v.rel));
 }
 
 async function loadPlayerList(selectRel) {
   const folder = $("l_folder").value || "video_le";
   const d = await get("/api/videos?folder=" + encodeURIComponent(folder));
-  plist = d.videos || [];
-  const have = new Set(plist.map((v) => v.rel));
+  allVideos = (d.videos || []).map((v, n) => Object.assign(v, { stt: n + 1 }));
+  const have = new Set(allVideos.map((v) => v.rel));
   Array.from(picked).forEach((r) => { if (!have.has(r)) picked.delete(r); });
+  if (current && !have.has(current)) stopPlayer();
+  if (selectRel) $("l_search").value = "";          // vừa tải xong thì hiện lại đủ danh sách
+  renderList();
+  const sel = allVideos.find((v) => v.rel === selectRel);
+  if (sel) playVideo(sel, false);
+}
+
+function renderList() {
+  plist = allVideos.filter((v) => matchVideo(v, $("l_search").value));
   const ul = $("l_list");
   ul.innerHTML = "";
   plist.forEach((v) => {
     const li = document.createElement("li");
     li.innerHTML = '<input type="checkbox" class="pick" aria-label="Chọn video">' +
-      '<span title="' + escapeHtml(v.name) + '">' + escapeHtml(v.name) + "</span><small>" + v.mb +
+      '<b class="stt">' + v.stt + "</b>" +
+      '<span title="' + escapeHtml(v.name) + '">' + escapeHtml(v.name) + "</span><small>" + whenText(v.time) + " · " + v.mb +
       ' MB</small><a class="ic dl" title="Tải về máy" aria-label="Tải về máy" href="/api/download?rel=' +
       encodeURIComponent(v.rel) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v9l3.500-3.500 1.400 1.400L12 16.800l-5.900-5.900 1.400-1.400L11 13zM5 18h14v2H5z"/></svg></a>' +
       '<button class="ic del" title="Xóa khỏi server" aria-label="Xóa khỏi server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z"/></svg></button>';
@@ -322,13 +333,18 @@ async function loadPlayerList(selectRel) {
     ul.appendChild(li);
   });
   refreshSelection();
-  const sel = plist.find((v) => v.rel === (selectRel || current));
-  if (selectRel && sel) playVideo(sel, false);
-  else if (sel) { const i = plist.indexOf(sel); ul.children[i].classList.add("on"); $("l_now").textContent = (i + 1) + "/" + plist.length + " — " + sel.name; }
-  else if (current) stopPlayer();
-  else $("l_now").textContent = plist.length ? "Bấm một video để xem." : "Thư mục này chưa có video.";
+  const i = plist.findIndex((v) => v.rel === current);
+  if (i >= 0) {
+    ul.children[i].classList.add("on");
+    $("l_now").textContent = "#" + plist[i].stt + " — " + plist[i].name;
+  } else if (!current) {
+    $("l_now").textContent = plist.length ? "Bấm một video để xem."
+      : (allVideos.length ? "Không có video nào khớp từ khoá." : "Thư mục này chưa có video.");
+  }
   refreshPlayerButtons();
 }
+
+$("l_search").oninput = renderList;
 
 $("p_prev").onclick = () => step(-1);
 $("p_next").onclick = () => step(1);
@@ -338,15 +354,15 @@ $("p_replay").onclick = () => { const p = $("l_player"); p.currentTime = 0; p.pl
 $("l_player").onended = () => { if ($("p_auto").checked) step(1); };
 
 $("l_all").onchange = () => {
-  picked.clear();
-  if ($("l_all").checked) plist.forEach((v) => picked.add(v.rel));
+  // "Chọn tất cả" áp dụng cho các video đang hiện
+  plist.forEach((v) => ($("l_all").checked ? picked.add(v.rel) : picked.delete(v.rel)));
   $("l_list").querySelectorAll(".pick").forEach((cb) => { cb.checked = $("l_all").checked; });
   refreshSelection();
 };
 
 $("l_dl").onclick = async () => {
   // Tải lần lượt từng file (không nén zip, để điện thoại nhận thẳng video).
-  const rels = plist.filter((v) => picked.has(v.rel)).map((v) => v.rel);
+  const rels = allVideos.filter((v) => picked.has(v.rel)).map((v) => v.rel);
   $("l_dl").disabled = true;
   for (const rel of rels) {
     const a = document.createElement("a");

@@ -34,6 +34,13 @@ def update_settings(**kw) -> None:
 DEFAULT_FOLDERS = ("video_le", "em_be")
 
 
+def guest_may_see(path: Path) -> bool:
+    """Khách chỉ được xem video nằm NGAY TRONG một thư mục công khai (so theo đường dẫn đã chuẩn hoá,
+    nên 'em_be/../upload/x.mp4' không lọt)."""
+    base = config.MEDIA_DIR.resolve()
+    return path.resolve().parent in {base / name for name in DEFAULT_FOLDERS}
+
+
 def ensure_default_folders() -> None:
     """Tạo sẵn các thư mục lưu video hay dùng (chưa có thì tạo)."""
     for name in DEFAULT_FOLDERS:
@@ -85,8 +92,9 @@ def save_chunk(token: str, name: str, offset: int, total: int, data: bytes) -> d
     return {"received": received, "done": done, "rel": f"upload/{final.name}"}
 
 
-def list_videos(folder: str, limit: int = 50) -> list:
-    """Video trong một thư mục media, mới tải nhất đứng trước: [{rel, name, mb}]."""
+def list_videos(folder: str, limit: int = 1000) -> list:
+    """Video trong một thư mục media, MỚI TẢI VỀ NHẤT đứng trước: [{rel, name, mb, time}].
+    time = lúc file được ghi xuống máy chủ (giây epoch)."""
     base = safe_media_path("")
     p = safe_media_path(folder)
     if not p.is_dir():
@@ -94,7 +102,7 @@ def list_videos(folder: str, limit: int = 50) -> list:
     files = [f for f in p.iterdir() if f.is_file() and f.suffix.lower() in UPLOAD_EXT]
     files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
     return [{"rel": f.resolve().relative_to(base).as_posix(), "name": f.name,
-             "mb": round(f.stat().st_size / 1e6, 1)} for f in files[:limit]]
+             "mb": round(f.stat().st_size / 1e6, 1), "time": int(f.stat().st_mtime)} for f in files[:limit]]
 
 
 def delete_video(rel: str) -> list:

@@ -159,8 +159,11 @@ def health():
 
 
 @app.get("/api/folders")
-def folders():
-    return {"folders": store.list_media_folders()}
+def folders(request: Request):
+    found = store.list_media_folders()
+    if not request.scope.get("admin"):               # khách chỉ thấy thư mục công khai
+        found = [f for f in found if f in store.DEFAULT_FOLDERS]
+    return {"folders": found}
 
 
 # ----------------------------------------------------------------------------
@@ -490,7 +493,9 @@ def job_continue():
 
 
 @app.get("/api/videos")
-def videos(folder: str = "video_le"):
+def videos(request: Request, folder: str = "video_le"):
+    if not request.scope.get("admin") and folder not in store.DEFAULT_FOLDERS:
+        raise HTTPException(403, "Chỉ xem được thư mục em_be và video_le.")
     try:
         return {"videos": store.list_videos(folder)}
     except ValueError as e:
@@ -498,7 +503,7 @@ def videos(folder: str = "video_le"):
 
 
 @app.get("/api/video")
-def video(rel: str):
+def video(request: Request, rel: str):
     """Phát video ngay trên trang (không ép tải về); FileResponse hỗ trợ tua (Range)."""
     try:
         p = store.safe_media_path(rel)
@@ -506,6 +511,8 @@ def video(rel: str):
         raise HTTPException(400, str(e))
     if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
         raise HTTPException(404, "Không tìm thấy video.")
+    if not request.scope.get("admin") and not store.guest_may_see(p):
+        raise HTTPException(403, "Chỉ xem được video trong em_be và video_le.")
     kind = {".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska"}.get(p.suffix.lower(), "video/mp4")
     return FileResponse(str(p), media_type=kind)
 

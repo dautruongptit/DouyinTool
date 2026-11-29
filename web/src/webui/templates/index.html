@@ -112,6 +112,7 @@
       </div>
       <label class="chk"><input id="p_auto" type="checkbox"> Tự phát video kế tiếp</label>
       <div id="l_now" class="muted">Chưa chọn video.</div>
+      <input id="l_search" type="text" class="vsearch" placeholder="Tìm theo tên video hoặc STT..." aria-label="Tìm video">
       <div class="sel-row">
         <label class="chk"><input id="l_all" type="checkbox"> Chọn tất cả</label>
         <button id="l_dl" class="primary" disabled>Tải về đã chọn</button>
@@ -279,6 +280,7 @@
 </div>
 
 <script>window.APP = { version: "{{ version }}" };</script>
+<script src="/static/vlist.js?v={{ version }}"></script>
 <script src="/static/app.js?v={{ version }}"></script>
 </body>
 </html>
