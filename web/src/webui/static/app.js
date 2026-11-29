@@ -20,17 +20,65 @@ async function api(path, opts) {
 const post = (p, body) => api(p, { method: "POST", body: JSON.stringify(body || {}) });
 const get = (p) => api(p, { method: "GET" });
 
-function toast(msg) { appendLogs([">>> " + msg]); }
+function toast(msg) { appendLogs([">>> " + msg]); markLogError(true); }
+
+// ---------- ẩn / hiện nhật ký (mặc định ẩn) ----------
+let logHasError = false;
+
+function paintLogButton() {
+  const shown = !logEl.classList.contains("hidden");
+  const b = $("b_log");
+  b.textContent = shown ? "Ẩn nhật ký" : (logHasError ? "Hiện nhật ký (có thông báo)" : "Hiện nhật ký");
+  b.setAttribute("aria-expanded", String(shown));
+  b.classList.toggle("alert", logHasError && !shown);   // đang ẩn mà có lỗi thì tô đỏ cho khỏi bỏ sót
+}
+
+function markLogError(v) {
+  logHasError = v && logEl.classList.contains("hidden");
+  paintLogButton();
+}
+
+$("b_log").onclick = () => {
+  logEl.classList.toggle("hidden");
+  if (!logEl.classList.contains("hidden")) { logHasError = false; logEl.scrollTop = logEl.scrollHeight; }
+  paintLogButton();
+};
+
+// chuyển tab thì dọn nhật ký + thanh tiến độ (đang có việc chạy thì giữ nguyên để còn theo dõi)
+function cleanLog() {
+  if (state.lastBusy || state.uploading) return;
+  logEl.textContent = "";
+  logHasError = false;
+  state.cleared = true;
+  $("bar_fill").style.width = "0%";
+  $("pct").textContent = "0%";
+  paintLogButton();
+}
 
 // ---------- tabs ----------
 document.querySelectorAll(".tab").forEach((t) => {
   t.onclick = () => {
+    if (!t.classList.contains("active")) cleanLog();
     document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
     document.querySelectorAll(".panel").forEach((x) => x.classList.remove("active"));
     t.classList.add("active");
     $(t.dataset.tab).classList.add("active");
+    $("cur_tab").textContent = t.textContent;
+    setMenu(false);                 // điện thoại: chọn xong thì đóng menu
   };
 });
+
+// ---------- menu trên điện thoại (màn hẹp: các tab nằm trong ngăn kéo bên trái) ----------
+function setMenu(open) {
+  $("tabs").classList.toggle("open", open);
+  $("menu_back").classList.toggle("open", open);
+  $("b_menu").setAttribute("aria-expanded", String(open));
+  $("b_menu").setAttribute("aria-label", open ? "Đóng menu" : "Mở menu");
+}
+$("b_menu").onclick = () => setMenu(!$("tabs").classList.contains("open"));
+$("menu_back").onclick = () => setMenu(false);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+$("cur_tab").textContent = document.querySelector(".tab.active").textContent;
 
 // ---------- poll job ----------
 const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links"];
@@ -49,10 +97,12 @@ async function poll() {
 
   appendLogs(j.logs);
   if (typeof j.log_cursor === "number") state.cursor = j.log_cursor;
-  $("bar_fill").style.width = (j.progress || 0) + "%";
-  $("pct").textContent = (j.progress || 0) + "%";
-
   const busy = !!j.busy;
+  if (busy) state.cleared = false;
+  const pct = state.cleared ? 0 : (j.progress || 0);     // đã dọn thì không vẽ lại tiến độ của việc cũ
+  $("bar_fill").style.width = pct + "%";
+  $("pct").textContent = pct + "%";
+  if (state.lastBusy && !busy && j.status === "error") markLogError(true);
   setBusy(busy);
   $("b_stop").textContent = busy ? "Dừng (" + (j.progress || 0) + "%)" : "Dừng";
 
@@ -77,9 +127,11 @@ function onFinish(status, result) {
       const first = (result.files || [])[0];
       loadPlayerList(first).catch(() => {});      // hiện luôn video vừa tải ở khung bên phải
     } else {
-      box.textContent = "Chưa tải được, xem nhật ký ở dưới.";
+      box.textContent = "Chưa tải được, bấm “Hiện nhật ký” để xem lý do.";
     }
   }
+  if (state.kind === "single" && status === "done" && result && result.temp) saveTemp(result);
+  if (state.kind === "single" && status !== "done") $("u_result").textContent = "Chưa xử lý được, bấm “Hiện nhật ký” để xem lý do.";
   if (state.kind === "single" && status === "done" && result && result.download) {
     $("u_result").innerHTML = 'Xong. <a href="/api/download?rel=' + encodeURIComponent(result.download) +
       '">Tải video về máy</a>';
@@ -437,14 +489,45 @@ async function uploadFile(file, label) {
   return res.rel;
 }
 
+function srcMode() {
+  return document.querySelector("input[name=u_src]:checked").value;
+}
+document.querySelectorAll("input[name=u_src]").forEach((r) => {
+  r.onchange = () => {
+    $("u_file_box").classList.toggle("hidden", srcMode() !== "file");
+    $("u_link_box").classList.toggle("hidden", srcMode() !== "link");
+  };
+});
+
+function clickDownload(href) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = "";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+// video lấy từ link: tự lưu về máy đang dùng, kèm đường dẫn để bấm lại nếu trình duyệt chặn
+async function saveTemp(result) {
+  const urls = result.files.map((n) => "/api/temp?token=" + result.temp + "&name=" + encodeURIComponent(n));
+  $("u_result").innerHTML = escapeHtml(result.message) + urls.map((u, i) =>
+    '<br><a href="' + u + '">Lưu về máy: ' + escapeHtml(result.files[i]) + "</a>").join("");
+  for (const u of urls) {
+    clickDownload(u);
+    await new Promise((r) => setTimeout(r, 900));
+  }
+}
+
 $("b_single").onclick = async () => {
-  const video = $("u_video").files[0], bg = $("u_bg").files[0];
-  if (!video) { $("u_result").textContent = "Hãy chọn video chính trước."; return; }
+  const mode = srcMode();
+  const video = $("u_video").files[0], bg = $("u_bg").files[0], links = $("u_text_link").value.trim();
+  if (mode === "file" && !video) { $("u_result").textContent = "Hãy chọn video chính trước."; return; }
+  if (mode === "link" && !links) { $("u_result").textContent = "Hãy dán link video trước."; return; }
   $("b_single").disabled = true;
   state.uploading = true;
   try {
     const body = {
-      video: await uploadFile(video, "video chính"),
       bg: bg ? await uploadFile(bg, "video nền") : "",
       bg_opacity: parseFloat($("u_bgop").value || "35") / 100,
       bg_scale: parseFloat($("u_scale").value || "85") / 100,
@@ -452,8 +535,10 @@ $("b_single").onclick = async () => {
       wm: { mode: $("u_wm").checked ? "text" : "none", text: $("u_text").value,
             fontsize: parseInt($("u_fontsize").value, 10), opacity: parseFloat($("u_op").value) },
     };
+    if (mode === "file") body.video = await uploadFile(video, "video chính");
+    else body.text = links;
+    await post(mode === "file" ? "/api/single" : "/api/link-wm", body);
     state.kind = "single";
-    await post("/api/single", body);
     state.lastBusy = true;   // video ngắn có thể xong trước lần hỏi kế tiếp
     $("u_result").textContent = "Đang xử lý... xem tiến độ ở dưới.";
   } catch (e) {

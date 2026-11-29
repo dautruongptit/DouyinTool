@@ -19,6 +19,22 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 4.9.0
+
+**Thay đổi**
+- [Web] Trên điện thoại: nút ☰ góc trên trái mở menu các tab, chọn tab nào chỉ hiện tab đó. Màn hình rộng giữ thanh tab như cũ.
+
+## 4.8.0
+
+**Thay đổi**
+- [Web] Nhật ký mặc định ẩn, bấm nút để hiện/ẩn; đang ẩn mà có lỗi thì nút đổi màu đỏ. Chuyển tab thì dọn nhật ký và thanh tiến độ (trừ khi đang có việc chạy).
+
+## 4.7.0
+
+**Thêm**
+- [Web] Tab "4. Watermark + nền": dán link Douyin → tải → đóng watermark (kèm video nền nếu có) → tự lưu về máy đang dùng. Không lưu vào thư mục video của server; file tạm tự xoá sau 30 phút.
+- [Lõi] `pipeline.link_to_watermarked` ghép bước tải và bước đóng watermark.
+
 ## 4.6.0
 
 **Thêm**

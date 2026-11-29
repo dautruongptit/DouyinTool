@@ -134,3 +134,32 @@ button.danger{background:#c0392b;border-color:#c0392b;color:#fff}
   .vlist input.pick,.chk input{width:20px;height:20px}
   input[type=text],input[type=number],textarea,select{font-size:16px}
 }
+
+/* nút ẩn/hiện nhật ký */
+#b_log{white-space:nowrap}
+#b_log.alert{border-color:#e5534b;color:#ff8a8a}
+@media (max-width:760px){
+  .progress-row{flex-wrap:wrap}
+  #b_log{flex:1 1 100%}
+}
+
+/* menu điện thoại: ☰ góc trên trái, tab nằm trong ngăn kéo; màn rộng giữ thanh tab như cũ */
+#b_menu,#cur_tab,#menu_back{display:none}
+@media (max-width:760px){
+  header{display:flex;align-items:center;gap:10px;padding-left:12px;padding-right:12px}
+  header h1{margin:0;font-size:17px;white-space:nowrap}
+  header .ver{display:none}
+  #b_menu{display:block;flex:none;width:44px;height:44px;padding:0;font-size:22px;line-height:1}
+  #cur_tab{display:block;flex:1;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;font-size:13px;opacity:.75}
+  nav.tabs{position:fixed;top:0;bottom:0;left:0;z-index:30;width:min(78vw,300px);flex-direction:column;
+    align-items:stretch;gap:6px;margin:0;padding:max(16px, env(safe-area-inset-top)) 12px 16px;
+    background:var(--panel);border-right:1px solid var(--line);overflow-x:hidden;overflow-y:auto;
+    transform:translateX(-102%);visibility:hidden;transition:transform .2s ease,visibility 0s .2s}
+  nav.tabs.open{transform:none;visibility:visible;transition:transform .2s ease}
+  nav.tabs .tab{text-align:left;white-space:normal;min-height:48px;flex:none;border-radius:8px;
+    border:1px solid var(--line)}
+  nav.tabs .tab.active{border-color:#3b82f6;background:#1c2a47}
+  #menu_back.open{display:block;position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55)}
+  .panel{border-radius:10px}
+}

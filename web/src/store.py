@@ -2,6 +2,10 @@
 (Chưa cần SQLite: 1 người dùng, dữ liệu nhỏ. Có thể nâng cấp sau nếu cần lịch sử job.)"""
 import json
 import re
+import secrets
+import shutil
+import threading
+import time
 from pathlib import Path
 
 from . import config
@@ -93,6 +97,43 @@ def delete_video(rel: str) -> list:
             f.unlink()
             gone.append(f.name)
     return gone
+
+
+# ---- thư mục TẠM: video xử lý xong chỉ chờ người dùng tải về, không nằm trong media ----
+TEMP_KEEP = 30 * 60                       # giữ 30 phút để kịp tải về (hoặc bấm tải lại)
+TEMP_DIR = config.APP_DIR / "tmp"
+
+
+def clean_temp(max_age: float = TEMP_KEEP) -> None:
+    if TEMP_DIR.is_dir():
+        for d in TEMP_DIR.iterdir():
+            if d.is_dir() and time.time() - d.stat().st_mtime >= max_age:
+                shutil.rmtree(d, ignore_errors=True)
+
+
+def new_temp():
+    """Tạo thư mục tạm mới. Trả (mã, đường dẫn)."""
+    clean_temp()
+    token = secrets.token_hex(16)
+    folder = TEMP_DIR / token
+    folder.mkdir(parents=True)
+    return token, folder
+
+
+def expire_temp(token: str) -> None:
+    """Hẹn xoá sau TEMP_KEEP giây."""
+    folder = TEMP_DIR / token
+    if folder.is_dir():
+        folder.touch()
+    t = threading.Timer(TEMP_KEEP, shutil.rmtree, args=(folder,), kwargs={"ignore_errors": True})
+    t.daemon = True
+    t.start()
+
+
+def temp_file(token: str, name: str) -> Path:
+    if not re.fullmatch(r"[0-9a-f]{32}", token or "") or Path(name or "").name != name:
+        raise ValueError("Đường dẫn không hợp lệ.")
+    return TEMP_DIR / token / "out" / name
 
 
 def safe_media_path(rel: str) -> Path:

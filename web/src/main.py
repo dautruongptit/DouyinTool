@@ -5,6 +5,7 @@ Nghiệp vụ gọi thẳng vào douyin_core (không chép code).
 """
 import asyncio
 import re
+import shutil
 from datetime import datetime
 from pathlib import Path
 
@@ -16,7 +17,7 @@ from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
-from douyin_core import subtitles
+from douyin_core import pipeline, subtitles
 
 from . import config, store
 from .jobs import manager
@@ -26,6 +27,7 @@ app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static
 if config.NOVNC_DIR.is_dir():
     app.mount("/novnc", StaticFiles(directory=str(config.NOVNC_DIR), html=True), name="novnc")
 templates = Jinja2Templates(directory=str(config.TEMPLATES_DIR))
+store.clean_temp(0)               # khởi động lại thì dọn sạch file tạm cũ
 
 
 # ----------------------------------------------------------------------------
@@ -60,6 +62,15 @@ class Wm(BaseModel):
     logo_h: int = 110
     opacity: float = 0.35
     speed: float = 0.15
+
+
+class LinkWmReq(BaseModel):
+    text: str                     # mỗi dòng một link video
+    bg: str = ""                 # video nền đã tải lên (đường dẫn trong media), để trống = không dùng
+    bg_opacity: float = 0.35
+    bg_scale: float = 0.85
+    size: str = "auto"
+    wm: Wm = Wm()
 
 
 class ComposeReq(BaseModel):
@@ -348,6 +359,59 @@ def single(req: SingleReq):
     if not manager.start("Watermark + video nền", fn):
         _busy_guard()
     return {"ok": True}
+
+
+@app.post("/api/link-wm")
+def link_wm(req: LinkWmReq):
+    """Link -> tải -> watermark -> chờ trình duyệt lưu về máy. Không lưu gì vào thư mục media."""
+    _busy_guard()
+    ids, shorts = douyin.parse_video_links(req.text)
+    if not ids and not shorts:
+        raise HTTPException(400, "Không thấy link video Douyin nào.")
+    bg = store.safe_media_path(req.bg) if req.bg else None
+    if bg and not bg.is_file():
+        raise HTTPException(400, "Video nền không tồn tại, hãy tải lên lại.")
+    logo_path = ""
+    if req.wm.mode == "logo" and req.wm.logo:
+        logo_path = str(store.safe_media_path(req.wm.logo))
+    token, work = store.new_temp()
+    cfg = dict(
+        text=req.text, work=str(work), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
+        hidden=config.BROWSER_HIDDEN, size=req.size.strip(), crf=23,
+        wm=dict(mode=req.wm.mode, text=req.wm.text or "nimokids", font=None, fontsize=int(req.wm.fontsize),
+                logo=logo_path, logo_h=int(req.wm.logo_h), opacity=round(float(req.wm.opacity), 2),
+                speed=float(req.wm.speed), margin=30),
+        bg=dict(video=str(bg), opacity=req.bg_opacity, scale=req.bg_scale) if bg else None,
+    )
+
+    def fn(job):
+        try:
+            files, failed = pipeline.link_to_watermarked(cfg, job.log, job.prog, job.stop, job.wait_user)
+        except BaseException:
+            shutil.rmtree(work, ignore_errors=True)
+            raise
+        store.expire_temp(token)
+        msg = f"Xong {len(files)} video. Đang lưu về máy bạn (file tạm trên máy chủ tự xoá sau 30 phút)."
+        if failed:
+            msg += f" Không lấy được link: {', '.join(failed[:10])}"
+        job.log(msg)
+        return {"message": msg, "temp": token, "files": [f.name for f in files]}
+
+    if not manager.start("Tải link + watermark", fn):
+        shutil.rmtree(work, ignore_errors=True)
+        _busy_guard()
+    return {"ok": True}
+
+
+@app.get("/api/temp")
+def temp_download(token: str, name: str):
+    try:
+        p = store.temp_file(token, name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not p.is_file():
+        raise HTTPException(404, "File tạm đã bị xoá (quá 30 phút). Hãy xử lý lại.")
+    return FileResponse(str(p), filename=p.name)
 
 
 # ----------------------------------------------------------------------------

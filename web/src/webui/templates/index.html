@@ -16,10 +16,13 @@
 </head>
 <body>
 <header>
+  <button id="b_menu" aria-controls="tabs" aria-expanded="false" aria-label="Mở menu">☰</button>
   <h1>Douyin Tool <span class="ver">bản web v{{ version }}</span></h1>
+  <span id="cur_tab"></span>
 </header>
+<div id="menu_back"></div>
 
-<nav class="tabs">
+<nav class="tabs" id="tabs">
   <button class="tab active" data-tab="t1">1. Tải kênh Douyin</button>
   <button class="tab" data-tab="t1b">1b. Tải video từ link</button>
   <button class="tab" data-tab="t2">2. Ghép video + watermark</button>
@@ -197,8 +200,16 @@
 
   <!-- ================= TAB 4: 1 video tải lên ================= -->
   <section id="t4" class="panel">
-    <label>Video chính (.mp4 .mov .mkv .webm)
+    <div class="row">
+      <label class="chk"><input type="radio" name="u_src" value="file" checked> Tải file từ máy lên</label>
+      <label class="chk"><input type="radio" name="u_src" value="link"> Lấy từ link Douyin (lưu thẳng về máy)</label>
+    </div>
+    <label id="u_file_box">Video chính (.mp4 .mov .mkv .webm)
       <input id="u_video" type="file" accept="video/*">
+    </label>
+    <label id="u_link_box" class="hidden">Link video Douyin (mỗi dòng một link)
+      <textarea id="u_text_link" rows="4" style="width:100%;resize:vertical"
+        placeholder="https://www.douyin.com/video/...&#10;https://v.douyin.com/..."></textarea>
     </label>
     <label>Video nền phía sau (bỏ trống nếu không cần)
       <input id="u_bg" type="file" accept="video/*">
@@ -217,7 +228,7 @@
       <label class="narrow">Cỡ chữ<input id="u_fontsize" type="number" value="44"></label>
       <label class="narrow">Độ đậm chữ (0–1)<input id="u_op" type="number" value="0.35" step="0.05" min="0.1" max="1"></label>
     </div>
-    <div class="btns"><button id="b_single" class="primary">Tải lên và xử lý</button></div>
+    <div class="btns"><button id="b_single" class="primary">Xử lý</button></div>
     <div id="u_result" class="muted">Chỉ dùng video bạn có quyền sử dụng. Nên để video chính thu còn 85% để thấy nền.</div>
   </section>
 </main>
@@ -228,8 +239,9 @@
     <div class="bar"><div id="bar_fill"></div></div>
     <span id="pct">0%</span>
     <button id="b_stop" disabled>Dừng</button>
+    <button id="b_log" aria-controls="log" aria-expanded="false">Hiện nhật ký</button>
   </div>
-  <pre id="log"></pre>
+  <pre id="log" class="hidden"></pre>
 </footer>
 
 <!-- ================= Hộp xác nhận xoá ================= -->
