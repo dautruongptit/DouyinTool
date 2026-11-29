@@ -50,6 +50,14 @@ Danh sách video xếp theo thời gian tải về, mới nhất là số 1; gõ
 ### Thông báo khi Em bé có video mới
 Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
 
+### Xem trên điện thoại
+Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **←** để quay lại. Thanh dưới chọn **Em bé** / **Video lẻ**.
+
+### Trình phát
+- Phím tắt: **cách** phát/dừng · **← →** tua 10 giây · **F** toàn màn hình · **M** tắt tiếng · **T** chế độ rạp · **C** phụ đề.
+- Điện thoại: chạm đúp bên trái/phải video để tua 10 giây.
+- Nút **CC** chỉ hiện khi có file phụ đề cùng tên video (trong thư mục `subtitles/` hoặc cạnh video).
+
 ### Đăng nhập
 - Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.
 - Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem và tải được video trong `em_be` và `video_le`).

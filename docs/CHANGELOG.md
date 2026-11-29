@@ -19,6 +19,17 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.7.0
+
+**Thay đổi**
+- [Web] Trang xem video trên điện thoại giống app xem video: trang chủ là thẻ có ảnh thu nhỏ và thời lượng, bấm thẻ mở màn xem (video dính trên cùng), thanh dưới chuyển Em bé / Video lẻ, nút tìm kiếm và chuông ở đầu trang. Màn rộng giữ như cũ.
+- [Web] Server tự tạo ảnh thu nhỏ bằng ffmpeg, lưu trong `data/app/thumbs`.
+
+## 5.6.0
+
+**Thêm**
+- [Web] Trình phát có thanh điều khiển riêng: thanh thời gian (kèm phần đã tải), phát/dừng, trước/sau, tua, âm lượng, phụ đề (khi có `.srt`), tốc độ phát, chế độ rạp, toàn màn hình; phím tắt (cách, ← →, F, M, T, C); chạm đúp hai bên để tua trên điện thoại.
+
 ## 5.5.0
 
 **Thay đổi**

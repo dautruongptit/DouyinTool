@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -20,7 +20,7 @@ from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
 from douyin_core import pipeline, subtitles
 
-from . import auth, config, push, store
+from . import auth, config, push, store, thumbs
 from .jobs import manager
 
 app = FastAPI(title="Douyin Tool (web)", version=__version__)
@@ -579,6 +579,47 @@ def video_delete(req: DeleteReq):
     except OSError as e:
         raise HTTPException(500, f"Không xoá được file: {e.strerror or e}")
     return {"ok": True, "deleted": gone}
+
+
+def _viewable(request: Request, rel: str) -> Path:
+    """Video người đang hỏi được phép xem (khách: chỉ em_be, video_le)."""
+    try:
+        p = store.safe_media_path(rel)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
+        raise HTTPException(404, "Không tìm thấy video.")
+    if not request.scope.get("admin") and not store.guest_may_see(p):
+        raise HTTPException(403, "Chỉ xem được video trong em_be và video_le.")
+    return p
+
+
+@app.get("/api/meta")
+def video_meta(request: Request, rel: str):
+    d = thumbs.info(_viewable(request, rel), config.APP_DIR / "thumbs")
+    return {"dur": d["dur"], "thumb": bool(d["image"])}
+
+
+@app.get("/api/thumb")
+def video_thumb(request: Request, rel: str):
+    d = thumbs.info(_viewable(request, rel), config.APP_DIR / "thumbs")
+    if not d["image"]:
+        raise HTTPException(404, "Chưa có ảnh.")
+    return FileResponse(str(d["image"]), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.get("/api/subs")
+def subtitles_vtt(request: Request, rel: str):
+    try:
+        p = store.safe_media_path(rel)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
+        raise HTTPException(404, "Không tìm thấy video.")
+    if not request.scope.get("admin") and not store.guest_may_see(p):
+        raise HTTPException(403, "Chỉ xem được video trong em_be và video_le.")
+    vtt = store.subtitle_vtt(p)
+    return Response(vtt, media_type="text/vtt; charset=utf-8") if vtt else Response(status_code=204)
 
 
 @app.get("/api/download")

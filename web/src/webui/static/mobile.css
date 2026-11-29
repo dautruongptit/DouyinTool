@@ -1,0 +1,71 @@
+/* Màn rộng: ẩn mọi thứ dành riêng cho điện thoại */
+.m-only,.vlist li .shot,.vlist li .nice{display:none}
+
+@media (max-width:760px){
+  body.viewer{background:#0f0f0f}
+  .viewer-head{border-bottom:0;padding:8px 10px;gap:4px;background:#0f0f0f}
+  .viewer-head h1{font-size:18px;letter-spacing:-.3px;margin-right:auto}
+  .viewer-head .viewer-tabs,.viewer-head .head-login{display:none}
+  .m-ic{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;min-height:40px;padding:0;
+    background:none;border:0;border-radius:50%;color:#fff;flex:none}
+  .m-ic svg{width:23px;height:23px;fill:currentColor}
+  .viewer-head #b_notify{background:none;border:0;width:40px;height:40px;min-height:40px;font-size:18px}
+  #m_back{display:none}
+  body.watching #m_back{display:inline-flex}
+
+  .viewer-body{display:block;padding:0;overflow:auto;flex:1;min-height:0}
+  .viewer-play{display:none;padding:0;overflow:visible;gap:0}
+  .viewer-list{display:block;overflow:visible}
+  .viewer-list>label{display:none}
+  input.vsearch{display:none}
+  body.searching input.vsearch{display:block;margin:4px 12px 8px;width:calc(100% - 24px);border-radius:20px;
+    background:#222;border-color:#333}
+
+  /* ---- thẻ video: ảnh lớn, tên 2 dòng ---- */
+  .viewer-list .vlist{margin:0;padding:0;overflow:visible;max-height:none;min-height:0}
+  .viewer-list .vlist li{display:block;padding:0 0 14px;border:0;min-height:0}
+  .viewer-list .vlist li.on{background:none}
+  .viewer-list .vlist li>b.stt,.viewer-list .vlist li>span,.viewer-list .vlist li>small{display:none}
+  .vlist li .shot{display:block;position:relative;width:100%;aspect-ratio:16/9;background:#222;overflow:hidden}
+  .vlist li .shot .blur{position:absolute;inset:-20px;background-size:cover;background-position:center;
+    filter:blur(18px) brightness(.55)}
+  .vlist li .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+  .vlist li .shot span{position:absolute;right:6px;bottom:6px;padding:1px 5px;border-radius:4px;
+    background:rgba(0,0,0,.82);color:#fff;font-size:12px;font-weight:600}
+  .vlist li .nice{display:block;padding:8px 12px 0}
+  .vlist li .nice b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+    font-size:15px;font-weight:600;line-height:1.3}
+  .vlist li .nice small{display:block;margin-top:3px;padding:0;font-size:12px;opacity:.65;white-space:nowrap}
+  body.watching .vlist li.on .nice b{color:#7ab4ff}   /* trang chủ không tô thẻ nào */
+
+  /* ---- màn xem: video dính trên cùng, dưới là tên rồi danh sách ---- */
+  body.watching .viewer-play{display:flex;position:sticky;top:0;z-index:5;background:#0f0f0f;
+    border-bottom:1px solid #262626}
+  body.watching .viewer-play .dtp{margin:0;border-radius:0}
+  body.watching .viewer-play video{min-height:200px;max-height:45vh}
+  body.watching .viewer-play #v_now{display:none}
+  body.watching .m-info{display:block;padding:10px 12px 0}
+  body.watching .m-info h2{margin:0 0 3px;font-size:16px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;
+    -webkit-box-orient:vertical;overflow:hidden}
+  body.watching .vrow{padding:10px 12px}
+  body.watching .vrow .switch{padding:6px 12px;border-radius:18px;background:#272727}
+  body.watching .viewer-play{flex-direction:column}
+  body.watching .viewer-play .m-info{order:1}
+  body.watching .viewer-play .vrow{order:2}
+  body.watching .viewer-list{padding-top:10px}
+  body.watching input.vsearch{display:none}
+  /* danh sách khi đang xem: thẻ nhỏ nằm ngang */
+  body.watching .viewer-list .vlist li{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:10px;padding:0 12px 12px}
+  body.watching .vlist li .shot{flex:none;width:42%;border-radius:8px}
+  body.watching .vlist li .nice{flex:1;padding:0;min-width:0}
+  body.watching .vlist li .nice b{font-size:13px}
+
+  /* ---- thanh dưới ---- */
+  .m-nav{display:flex;flex:none;border-top:1px solid #262626;background:#0f0f0f;
+    padding-bottom:env(safe-area-inset-bottom)}
+  .m-nav button,.m-nav a{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 0 6px;
+    min-height:50px;background:none;border:0;border-radius:0;color:#aaa;font-size:11px;text-decoration:none}
+  .m-nav svg{width:22px;height:22px;fill:currentColor}
+  .m-nav .on{color:#fff}
+  body.embed .m-nav a{display:none}
+}

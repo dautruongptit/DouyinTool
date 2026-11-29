@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v={{ version }}">
   <link rel="icon" type="image/png" href="/static/icons/icon-192.png?v={{ version }}">
   <link rel="stylesheet" href="/static/styles.css?v={{ version }}">
+  <link rel="stylesheet" href="/static/mobile.css?v={{ version }}">
 </head>
 <body class="viewer">
 <script>
@@ -18,10 +19,12 @@
   if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
 </script>
 <div class="viewer-head">
+  <button id="m_back" class="m-only m-ic" title="Về danh sách" aria-label="Về danh sách"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11H7.800l5.600-5.600L12 4l-8 8 8 8 1.400-1.400L7.800 13H20z"/></svg></button>
   <h1>Douyin Tool</h1>
   <nav class="viewer-tabs"><span class="viewer-tab">5. Video Douyin</span></nav>
   <button id="b_notify" data-icon title="Báo khi có video mới" aria-label="Báo khi có video mới" aria-pressed="false">🔕</button>
-  <a href="/login">Đăng nhập</a>
+  <button id="m_search" class="m-only m-ic" title="Tìm kiếm" aria-label="Tìm kiếm"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4a6 6 0 0 1 4.800 9.600l5 5-1.400 1.400-5-5A6 6 0 1 1 10 4zm0 2a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/></svg></button>
+  <a class="head-login" href="/login">Đăng nhập</a>
 </div>
 <div class="viewer-body">
   <div class="viewer-play">
@@ -38,6 +41,10 @@
       <label class="switch"><input id="v_auto" type="checkbox" role="switch" checked><span class="knob" aria-hidden="true"></span> Auto play</label>
     </div>
     <div id="v_now" class="muted"></div>
+    <div class="m-only m-info">
+      <h2 id="m_title"></h2>
+      <div id="m_meta" class="muted"></div>
+    </div>
   </div>
   <div class="viewer-list">
     <label id="v_folder_box">Thư mục
@@ -47,8 +54,16 @@
     <ul id="v_list" class="vlist"></ul>
   </div>
 </div>
+<nav class="m-only m-nav" aria-label="Điều hướng">
+  <button data-nav="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3z"/></svg><span>Trang chủ</span></button>
+  <button data-nav="em_be"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8.500 9.500a1.300 1.300 0 1 1 0 2.600 1.300 1.300 0 0 1 0-2.600zm7 0a1.300 1.300 0 1 1 0 2.600 1.300 1.300 0 0 1 0-2.600zM12 17.500c-2 0-3.700-1.200-4.400-3h8.800c-.7 1.800-2.400 3-4.400 3z"/></svg><span>Em bé</span></button>
+  <button data-nav="video_le"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zm6 3.500v7l6-3.500z"/></svg><span>Video lẻ</span></button>
+  <a href="/login"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zm0 10c4.400 0 8 2.200 8 5v1H4v-1c0-2.800 3.600-5 8-5z"/></svg><span>Đăng nhập</span></a>
+</nav>
 <script src="/static/vlist.js?v={{ version }}"></script>
 <script src="/static/viewer.js?v={{ version }}"></script>
 <script src="/static/notify.js?v={{ version }}"></script>
+<script src="/static/player.js?v={{ version }}"></script>
+<script src="/static/mobile.js?v={{ version }}"></script>
 </body>
 </html>

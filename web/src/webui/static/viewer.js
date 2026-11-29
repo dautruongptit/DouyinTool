@@ -31,6 +31,8 @@ function play(i, autoplay) {
   player.src = "/api/video?rel=" + encodeURIComponent(list[i].rel);
   if (autoplay) player.play().catch(() => {});
   $("v_now").textContent = "#" + list[i].stt + " — " + list[i].name;
+  $("m_title").textContent = niceTitle(list[i].name);
+  $("m_meta").textContent = whenText(list[i].time) + " · " + list[i].mb + " MB";
   $("v_list").querySelectorAll("li").forEach((li, n) => {
     li.classList.toggle("on", n === i);
     if (n === i && autoplay) li.scrollIntoView({ block: "nearest" });   // chỉ cuộn khi người dùng tự chuyển video
@@ -60,9 +62,18 @@ function renderList() {
     stt.textContent = v.stt;
     name.textContent = name.title = v.name;
     info.textContent = whenText(v.time) + " · " + v.mb + " MB";
-    li.append(stt, name, info);
+    // phần dành cho điện thoại: ảnh thu nhỏ + tên gọn (màn rộng ẩn đi)
+    const shot = document.createElement("div"), nice = document.createElement("div");
+    shot.className = "shot";
+    shot.dataset.rel = v.rel;
+    nice.className = "nice";
+    const title = document.createElement("b"), sub = document.createElement("small");
+    title.textContent = niceTitle(v.name);
+    sub.textContent = "#" + v.stt + " · " + whenText(v.time) + " · " + v.mb + " MB";
+    nice.append(title, sub);
+    li.append(shot, stt, name, info, nice);
     li.classList.toggle("on", i === index);
-    li.onclick = () => play(i, true);
+    li.onclick = () => { if (window.openWatch) window.openWatch(); play(i, true); };
     ul.appendChild(li);
   });
   // chưa có video thì ẩn hẳn khung xem; có video mà chưa chọn thì chọn sẵn video đầu (không tự phát)
@@ -72,6 +83,7 @@ function renderList() {
     else $("v_now").textContent = allVideos.length ? "Không có video nào khớp từ khoá." : "Thư mục này chưa có video.";
   }
   buttons();
+  if (window.afterRender) window.afterRender();
 }
 
 $("v_search").oninput = renderList;
@@ -106,16 +118,6 @@ window.refreshList = async () => {
   $("v_folder").innerHTML = "";
   await start(chosen);
 };
-
-// điện thoại: ô thư mục nằm cạnh công tắc Auto play; màn rộng: trên danh sách như cũ
-const narrow = window.matchMedia("(max-width: 760px)");
-function placeFolder() {
-  const box = $("v_folder_box");
-  if (narrow.matches) $("v_row").appendChild(box);
-  else document.querySelector(".viewer-list").prepend(box);
-}
-narrow.addEventListener("change", placeFolder);
-placeFolder();
 
 // bấm vào thông báo khi trang đang mở -> nạp lại danh sách
 if ("serviceWorker" in navigator) {

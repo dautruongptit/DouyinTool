@@ -156,6 +156,23 @@ def temp_file(token: str, name: str) -> Path:
     return TEMP_DIR / token / "out" / name
 
 
+def subtitle_vtt(video: Path) -> str:
+    """Phụ đề WebVTT cho trình phát, lấy từ file .srt cùng tên (trong subtitles/ hoặc cạnh video). Không có: ""."""
+    from douyin_core.compile import find_srt, read_srt
+    srt = find_srt(video.parent / "subtitles", video.stem) or find_srt(video.parent, video.stem)
+    if srt is None:
+        return ""
+
+    def stamp(t):
+        ms = int(round(max(0.0, t) * 1000))
+        return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d}.{ms % 1000:03d}"
+
+    cues = ["%s --> %s\n%s" % (stamp(a), stamp(b),
+                              text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
+            for a, b, text in read_srt(srt)]
+    return "WEBVTT\n\n" + "\n\n".join(cues) + "\n" if cues else ""
+
+
 def safe_media_path(rel: str) -> Path:
     """Ghép đường dẫn tương đối vào MEDIA_DIR, chặn thoát ra ngoài (path traversal)."""
     base = config.MEDIA_DIR.resolve()

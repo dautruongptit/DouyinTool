@@ -14,6 +14,12 @@ function matchVideo(v, query) {
   return q.split(/\s+/).every((w) => hay.includes(w));
 }
 
+// "20261123_7711279812396410993_预制专属圣诞树.mp4" -> "预制专属圣诞树"
+function niceTitle(name) {
+  const t = (name || "").replace(/\.[a-z0-9]+$/i, "").replace(/^\d{8}_\d{10,}_?/, "").trim();
+  return t || (name || "").replace(/\.[a-z0-9]+$/i, "");
+}
+
 function whenText(t) {
   const d = new Date(t * 1000), two = (n) => String(n).padStart(2, "0");
   return two(d.getDate()) + "/" + two(d.getMonth() + 1) + " " + two(d.getHours()) + ":" + two(d.getMinutes());
