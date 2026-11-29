@@ -260,6 +260,40 @@ def make_mask_ass(w, h, lay, family):
     return base + chr(10).join(ass_rect(a, b, x - m, y - m, bw + 2 * m, bh + 2 * m, "&HFFFFFF&", "&H00&", 0)
                               for a, b, x, y, bw, bh in lay["boxes"]) + chr(10)
 
+# kiểu "chìm" (từ khoá wm-chim): chữ đứng yên giữa phía dưới, mờ, màu chuyển từ xanh sang vàng
+STATIC_Y = 0.91                                   # tâm chữ nằm ở 91% chiều cao
+STATIC_COLORS = ((92, 176, 214), (214, 190, 112))  # trái -> phải
+STATIC_ALPHA = 0.7
+
+def make_text_mark(text, fontsize, path, font_path, max_width):
+    """Vẽ chữ chuyển màu, bán trong suốt, có bóng nhẹ ra PNG nền trong (ffmpeg không tự tô chuyển màu được)."""
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+    def load(size):
+        return ImageFont.truetype(str(font_path), size) if font_path and Path(font_path).exists() else ImageFont.load_default(size)
+    font = load(fontsize)
+    width = font.getbbox(text)[2] - font.getbbox(text)[0]
+    if width > max_width:                          # chữ dài quá thì thu nhỏ cho vừa khung
+        fontsize = max(10, int(fontsize * max_width / width))
+        font = load(fontsize)
+    left, top, right, bottom = font.getbbox(text)
+    pad = max(4, fontsize // 6)
+    size = (right - left + 2 * pad, bottom - top + 2 * pad)
+    mask = Image.new("L", size, 0)
+    ImageDraw.Draw(mask).text((pad - left, pad - top), text, font=font, fill=255)
+    grad = Image.new("RGB", (size[0], 1))
+    (r1, g1, b1), (r2, g2, b2) = STATIC_COLORS
+    for x in range(size[0]):
+        k = x / max(1, size[0] - 1)
+        grad.putpixel((x, 0), (round(r1 + (r2 - r1) * k), round(g1 + (g2 - g1) * k), round(b1 + (b2 - b1) * k)))
+    shadow = Image.new("RGBA", size, (0, 0, 0, 0))
+    shadow.paste((0, 0, 0, 150), (max(1, fontsize // 20), max(1, fontsize // 20)), mask)
+    shadow = shadow.filter(ImageFilter.GaussianBlur(max(1, fontsize // 22)))
+    letters = grad.resize(size).convert("RGBA")
+    letters.putalpha(mask.point(lambda v: int(v * STATIC_ALPHA)))
+    shadow.alpha_composite(letters)
+    shadow.save(path)
+    return size
+
 def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=None, bg=None):
     """wm: dict(mode='text'|'logo'|'none', text, font, fontsize, opacity, speed, margin, logo_h)"""
     parts = []
@@ -329,7 +363,7 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
         crop = f"crop={bg['crop'][0]}:{bg['crop'][1]}," if bg.get("crop") else ""  # bỏ viền đen đã đệm
         cw, ch = bg.get("crop") or (w, h)
         fw, fh = int(cw * scale) // 2 * 2, int(ch * scale) // 2 * 2
-        idx = n + (1 if mode == "logo" else 0)
+        idx = n + (1 if mode in ("logo", "static") else 0)
         parts.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={fps},"
                      f"format=gbrp,colorchannelmixer=rr={op_bg}:gg={op_bg}:bb={op_bg},format=yuv420p[bgv]")
         parts.append(f"[{cur}]{crop}scale={fw}:{fh},setsar=1[fgv]")
@@ -350,6 +384,9 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
         x = f"{m}+(W-w-{2 * m})*(0.5+0.5*sin(t*{sp}))"
         y = f"{m}+(H-h-{2 * m})*(0.5+0.5*sin(t*{sp * 0.69:.4f}+1.3))"
         parts.append(f"[{cur}][lg]overlay=x='{x}':y='{y}':shortest=1:format=auto[vout]")
+    elif mode == "static":
+        # chữ chìm đứng yên (ảnh PNG đã vẽ sẵn, là input thứ n như logo)
+        parts.append(f"[{cur}][{n}:v]overlay=x=(W-w)/2:y=H*{STATIC_Y}-h/2:shortest=1:format=auto[vout]")
     else:
         parts.append(f"[{cur}]null[vout]")
     return ";".join(parts)
@@ -406,6 +443,10 @@ def run_compile(cfg, log, prog, stop, dry=False):
         elif wm["mode"] == "logo":
             if not wm.get("logo") or not Path(wm["logo"]).exists():
                 raise RuntimeError("Chưa chọn file logo PNG.")
+        elif wm["mode"] == "static":
+            mark = tmp / "wm_static.png"
+            make_text_mark(wm["text"], wm["fontsize"], mark, wm.get("font") or default_font(), int(w * 0.9))
+            wm["logo"] = str(mark)
 
         sf = default_font()
         lay = plan_layout(w, h, cover, vs, cues, sf)
@@ -450,7 +491,7 @@ def run_compile(cfg, log, prog, stop, dry=False):
         cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:1"]
         for f, _, _ in chosen:
             cmd += ["-i", str(f.resolve())]
-        if wm["mode"] == "logo":
+        if wm["mode"] in ("logo", "static"):
             cmd += ["-loop", "1", "-t", f"{total + 5:.1f}", "-i", str(Path(wm["logo"]).resolve())]
         if bg:  # lặp video nền cho đủ độ dài; chỉ lấy hình, không lấy tiếng
             cmd += ["-stream_loop", "-1", "-i", str(Path(bg["video"]).resolve())]

@@ -58,8 +58,9 @@ function setupCopy(button, text) {
 }
 
 // ---- thư mục phải đóng watermark khi tải: bấm nút -> máy chủ chuẩn bị -> tự tải (khớp store.WATERMARK_FOLDERS) ----
-const MARKED_FOLDERS = ["HoatHinh", "Video TH97"];
-const needsMark = (rel) => MARKED_FOLDERS.includes((rel || "").split("/")[0]);
+const FOLDER_MARKS = { HoatHinh: "@TH97", "Video TH97": "@TH97", NimoKids: "@nimokids" };   // chữ điền sẵn
+const defaultMark = (rel) => FOLDER_MARKS[(rel || "").split("/")[0]] || "";
+const needsMark = (rel) => !!defaultMark(rel);
 const SAVE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v9l3.5-3.5 1.4 1.4L12 16.8l-5.9-5.9 1.4-1.4L11 13zM5 18h14v2H5z"/></svg>';
 
 function clickLink(href) {
@@ -73,28 +74,34 @@ function clickLink(href) {
 
 const preparing = new Set();
 
-const DEFAULT_MARK = "@TH97";
-
 // hộp hỏi trước khi tải: điền chữ watermark, tải không chữ, hoặc hủy. Trả chữ (""= không watermark) hoặc null (hủy)
-function askMark() {
+function askMark(preset) {
   return new Promise((done) => {
     const back = document.createElement("div");
     back.className = "wm-back";
     back.innerHTML = '<form class="wm-box" role="dialog" aria-modal="true" aria-label="Tải video">' +
       '<label>Chữ watermark<input class="wm-text" type="text" maxlength="40" autocomplete="off"></label>' +
+      '<div class="wm-styles" role="radiogroup" aria-label="Kiểu watermark">' +
+      '<label><input type="radio" name="wm_style" value="chay"> Chạy</label>' +
+      '<label><input type="radio" name="wm_style" value="chim"> Chìm (đứng yên)</label></div>' +
       '<button type="submit" class="primary">Tải kèm watermark</button>' +
       '<button type="button" class="wm-none">Tải không watermark</button>' +
       '<button type="button" class="wm-cancel">Hủy</button></form>';
     const input = back.querySelector(".wm-text");
-    let last = DEFAULT_MARK;
-    try { last = localStorage.getItem("wm_text") || DEFAULT_MARK; } catch (e) {}
+    const memory = "wm_text_" + preset;                  // nhớ riêng theo chữ điền sẵn của thư mục
+    let last = preset;
+    try { last = localStorage.getItem(memory) || preset; } catch (e) {}
     input.value = last;
+    let style = "chay";
+    try { style = localStorage.getItem("wm_style") === "chim" ? "chim" : "chay"; } catch (e) {}
+    back.querySelector('input[value="' + style + '"]').checked = true;
     const close = (value) => { back.remove(); done(value); };
     back.querySelector("form").onsubmit = (e) => {
       e.preventDefault();
       const text = input.value.trim();
-      if (text) { try { localStorage.setItem("wm_text", text); } catch (err) {} }
-      close(text);                                     // ô trống = không watermark
+      const chosen = back.querySelector('input[name="wm_style"]:checked').value;
+      if (text) { try { localStorage.setItem(memory, text); localStorage.setItem("wm_style", chosen); } catch (err) {} }
+      close(text ? { text, style: chosen } : "");      // ô trống = không watermark
     };
     back.querySelector(".wm-none").onclick = () => close("");
     back.querySelector(".wm-cancel").onclick = () => close(null);
@@ -109,11 +116,11 @@ function askMark() {
 // button: nút vừa bấm, hiện % trong lúc chờ
 async function downloadMarked(rel, button) {
   if (preparing.has(rel)) return;
-  const text = await askMark();
-  if (text === null) return;
+  const mark = await askMark(defaultMark(rel));
+  if (mark === null) return;
   let q = "rel=" + encodeURIComponent(rel);
-  if (!text) { clickLink("/api/download?" + q); return; }
-  q += "&text=" + encodeURIComponent(text);
+  if (!mark) { clickLink("/api/download?" + q); return; }
+  q += "&text=" + encodeURIComponent(mark.text) + "&style=" + mark.style;
   preparing.add(rel);
   const icon = button.innerHTML;
   const show = (label) => { button.innerHTML = '<span class="wm-pct">' + label + "</span>"; };

@@ -19,6 +19,17 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.16.0
+
+**Thêm**
+- [Lõi] Kiểu watermark **wm-chim**: chữ đứng yên giữa phía dưới, mờ, chuyển màu (`wm.mode="static"`). Kiểu di chuyển cũ gọi là **wm-chay**.
+- [Web] Hộp tải video chọn được kiểu Chạy hoặc Chìm.
+
+## 5.15.0
+
+**Thêm**
+- [Web] Thư mục `NimoKids` (tự tạo): khách xem và tải được; bấm tải có hộp chọn watermark, điền sẵn `@nimokids`.
+
 ## 5.14.0
 
 **Thay đổi**

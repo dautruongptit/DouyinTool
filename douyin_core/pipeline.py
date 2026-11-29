@@ -42,14 +42,16 @@ def link_to_watermarked(cfg, log, prog, stop, wait_user):
         shutil.rmtree(src, ignore_errors=True)  # không giữ video gốc trên máy chủ
 
 
-def add_watermark(src, out, text, log, prog, stop, crf=23):
+def add_watermark(src, out, text, log, prog, stop, crf=23, style="chay"):
     """Đóng watermark CHỮ di chuyển lên 1 video, giữ nguyên khung hình. Cách chạy, tốc độ, độ đậm giống watermark
     "nimokids" của tool; cỡ chữ và lề tính theo video (44px / lề 30px ứng với cạnh ngắn 1080px)."""
     w, h = video_size(src)
     k = min(w, h) / 1080
+    static = style == "chim"             # "chim": đứng yên giữa phía dưới, chuyển màu; "chay": di chuyển như nimokids
     run_compile(dict(folder=str(src), out=str(out), target=10 ** 9, tol=0.15, order="oldest", size=f"{w}x{h}", fps=30,
                      exact=False, crf=crf,
-                     wm=dict(mode="text", text=text, font=None, fontsize=max(18, round(44 * k)), logo="", logo_h=110,
+                     wm=dict(mode="static" if static else "text", text=text, font=None,
+                             fontsize=max(18, round((42 if static else 44) * k)), logo="", logo_h=110,
                              opacity=0.35, speed=0.15, margin=max(10, round(30 * k)))),
                 log, prog, stop)
     return Path(out)

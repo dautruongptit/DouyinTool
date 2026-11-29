@@ -54,7 +54,9 @@ Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → b�
 Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng Claude thay vì Google miễn phí: thêm `ANTHROPIC_API_KEY=...` vào `.env` rồi `docker compose up -d`.
 
 ### Tải video có watermark
-Ở **Hoạt hình** và **TH97**, bấm nút tải sẽ hiện hộp: sửa chữ (điền sẵn `@TH97`) rồi **Tải kèm watermark**, hoặc **Tải không watermark**. Chèn chữ lần đầu phải chờ (nút hiện %), lần sau cùng chữ thì tải ngay.
+Ở **Hoạt hình**, **TH97** và **Nimo Kids** (điền sẵn `@nimokids`), bấm nút tải sẽ hiện hộp: sửa chữ (điền sẵn `@TH97`) rồi **Tải kèm watermark**, hoặc **Tải không watermark**. Chèn chữ lần đầu phải chờ (nút hiện %), lần sau cùng chữ thì tải ngay.
+
+Hai kiểu: **Chạy** (wm-chay, chữ di chuyển) và **Chìm** (wm-chim, chữ đứng yên phía dưới, chuyển màu).
 
 ### Xem trên điện thoại
 Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **←** để quay lại. Thanh dưới: **Trang chủ** về Em bé; nút giữa (tên thư mục đang xem) mở danh sách để đổi thư mục.
@@ -67,7 +69,7 @@ Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **
 
 ### Đăng nhập
 - Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.
-- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem và tải được video trong `em_be`, `HoatHinh` và `Video TH97`).
+- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem và tải được video trong `em_be`, `HoatHinh`, `Video TH97` và `NimoKids`).
 - Đổi mật khẩu: `docker compose exec web python -m web.auth`, chép 2 dòng in ra vào `.env`, rồi `docker compose up -d`.
 
 ### Cài web như app trên điện thoại

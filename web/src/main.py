@@ -551,7 +551,7 @@ def job_continue():
 @app.get("/api/videos")
 def videos(request: Request, folder: str = "em_be"):
     if not request.scope.get("admin") and folder not in store.DEFAULT_FOLDERS:
-        raise HTTPException(403, "Chỉ xem được thư mục em_be, HoatHinh và Video TH97.")
+        raise HTTPException(403, "Chỉ xem được thư mục em_be, HoatHinh, Video TH97 và NimoKids.")
     try:
         return {"videos": store.list_videos(folder)}
     except ValueError as e:
@@ -568,7 +568,7 @@ def video(request: Request, rel: str):
     if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
         raise HTTPException(404, "Không tìm thấy video.")
     if not request.scope.get("admin") and not store.guest_may_see(p):
-        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh và Video TH97.")
+        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
     kind = {".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska"}.get(p.suffix.lower(), "video/mp4")
     return FileResponse(str(p), media_type=kind)
 
@@ -595,7 +595,7 @@ def _viewable(request: Request, rel: str) -> Path:
     if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
         raise HTTPException(404, "Không tìm thấy video.")
     if not request.scope.get("admin") and not store.guest_may_see(p):
-        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh và Video TH97.")
+        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
     return p
 
 
@@ -622,13 +622,13 @@ def subtitles_vtt(request: Request, rel: str):
     if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
         raise HTTPException(404, "Không tìm thấy video.")
     if not request.scope.get("admin") and not store.guest_may_see(p):
-        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh và Video TH97.")
+        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
     vtt = store.subtitle_vtt(p)
     return Response(vtt, media_type="text/vtt; charset=utf-8") if vtt else Response(status_code=204)
 
 
 @app.get("/api/wm")
-def watermark_status(request: Request, rel: str, text: str = ""):
+def watermark_status(request: Request, rel: str, text: str = "", style: str = "chay"):
     """Chuẩn bị bản có watermark chữ `text`: trả trạng thái, chưa có thì bắt đầu làm."""
     p = _viewable(request, rel)
     mark = store.clean_watermark(text)
@@ -636,11 +636,11 @@ def watermark_status(request: Request, rel: str, text: str = ""):
         return {"state": "ready", "pct": 100}
     who = "" if request.scope.get("admin") else (
         request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?"))
-    return marker.status(p, mark, who)
+    return marker.status(p, mark, who, "chim" if style == "chim" else "chay")
 
 
 @app.get("/api/download")
-def download(request: Request, rel: str, text: str = ""):
+def download(request: Request, rel: str, text: str = "", style: str = "chay"):
     """text rỗng = bản gốc; có text (chỉ HoatHinh, Video TH97) = bản đã đóng chữ đó."""
     try:
         p = store.safe_media_path(rel)
@@ -650,10 +650,10 @@ def download(request: Request, rel: str, text: str = ""):
         raise HTTPException(404, "Không tìm thấy file.")
     # khách chỉ tải được VIDEO nằm trong thư mục công khai
     if not request.scope.get("admin") and not (p.suffix.lower() in store.UPLOAD_EXT and store.guest_may_see(p)):
-        raise HTTPException(403, "Chỉ tải được video trong em_be, HoatHinh và Video TH97.")
+        raise HTTPException(403, "Chỉ tải được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
     mark = store.clean_watermark(text)
     if mark and store.watermark_text(p):
-        done = marker.ready(p, mark)
+        done = marker.ready(p, mark, "chim" if style == "chim" else "chay")
         if not done:
             raise HTTPException(409, "Video đang được chèn watermark, thử lại sau.")
         tail = re.sub(r"[^\w\-]+", "_", mark).strip("_") or "wm"

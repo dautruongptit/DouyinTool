@@ -24,23 +24,23 @@ class Marker:
         self.hits = {}               # địa chỉ -> thời điểm các lần yêu cầu bản mới
         self.slot = threading.Semaphore(1)
 
-    def _key(self, video: Path, text: str) -> str:
+    def _key(self, video: Path, text: str, style: str) -> str:
         st = video.stat()
-        raw = f"{video.resolve()}|{st.st_size}|{int(st.st_mtime)}|{text}"
+        raw = f"{video.resolve()}|{st.st_size}|{int(st.st_mtime)}|{text}|{style}"
         return hashlib.sha1(raw.encode("utf-8")).hexdigest()
 
-    def ready(self, video: Path, text: str):
+    def ready(self, video: Path, text: str, style: str = "chay"):
         """Đường dẫn bản đã đóng watermark nếu có, không thì None."""
-        out = self.cache / f"{self._key(video, text)}.mp4"
+        out = self.cache / f"{self._key(video, text, style)}.mp4"
         return out if out.is_file() else None
 
-    def status(self, video: Path, text: str, who: str = "") -> dict:
+    def status(self, video: Path, text: str, who: str = "", style: str = "chay") -> dict:
         """Trạng thái; chưa có thì xếp hàng làm."""
-        done = self.ready(video, text)
+        done = self.ready(video, text, style)
         if done:
             done.touch()
             return {"state": "ready", "pct": 100}
-        key = self._key(video, text)
+        key = self._key(video, text, style)
         with self.lock:
             job = self.jobs.get(key)
             if job and job["state"] != "error":
@@ -57,7 +57,7 @@ class Marker:
                     return {"state": "busy", "pct": 0}
                 self.hits[who] = recent + [now]
             self.jobs[key] = {"state": "queued", "pct": 0}
-        threading.Thread(target=self._work, args=(key, video, text), daemon=True).start()
+        threading.Thread(target=self._work, args=(key, video, text, style), daemon=True).start()
         return {"state": "queued", "pct": 0}
 
     def _clean(self):
@@ -69,7 +69,7 @@ class Marker:
             except OSError:
                 pass
 
-    def _work(self, key, video, text):
+    def _work(self, key, video, text, style="chay"):
         job = self.jobs[key]
         out, part = self.cache / f"{key}.mp4", self.cache / f"{key}.part.mp4"
         with self.slot:
@@ -78,7 +78,8 @@ class Marker:
                 self.cache.mkdir(parents=True, exist_ok=True)
                 self._clean()
                 pipeline.add_watermark(video, part, text, lambda m: None,
-                                       lambda v, m: job.update(pct=int(99 * v / max(1, m))), threading.Event())
+                                       lambda v, m: job.update(pct=int(99 * v / max(1, m))), threading.Event(),
+                                       style=style)
                 part.replace(out)
                 with self.lock:
                     self.jobs.pop(key, None)
