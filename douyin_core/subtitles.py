@@ -88,7 +88,7 @@ HF_REPO = "Systran/faster-whisper-{}"
 MODEL_FILES = ["config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "model.bin"]
 
 def download_model(size, log, prog, stop):
-    """Tải model Whisper về %LOCALAPPDATA%\\NimoKidsTool\\models\\<size> (không dùng bộ tải của huggingface_hub
+    """Tải model Whisper về %LOCALAPPDATA%\\DouyinTool\\models\\<size> (không dùng bộ tải của huggingface_hub
     vì nó hay treo với file lớn). Có % tiến độ, tải tiếp được nếu bị ngắt."""
     import requests
     d = app_data_dir() / "models" / size

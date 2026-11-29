@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Nimo Kids Tool - khoi dong (phien ban: xem docs/CHANGELOG.md)
+title Douyin Tool - khoi dong (phien ban: xem docs/CHANGELOG.md)
 cd /d "%~dp0"
 
 rem ---- 1. Tim Python ----
@@ -37,15 +37,15 @@ set "PYW="
 for /f "delims=" %%i in ('%PY% -c "import sys,os;print(os.path.join(os.path.dirname(sys.executable),'pythonw.exe'))"') do set "PYW=%%i"
 if not exist "%PYW%" for /f "delims=" %%i in ('%PY% -c "import sys;print(sys.executable)"') do set "PYW=%%i"
 
-rem ---- 4. Tao icon ngoai Desktop (chi lan dau) ----
+rem ---- 4. Tao icon ngoai Desktop (chi lan dau); xoa icon ten cu "Nimo Kids Tool" neu con ----
 set "NK_TARGET=%PYW%"
-set "NK_SCRIPT=%~dp0nimokids_tool.py"
+set "NK_SCRIPT=%~dp0douyin_tool.py"
 set "NK_DIR=%~dp0"
-set "NK_ICON=%~dp0nimokids.ico"
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); $l=Join-Path $d 'Nimo Kids Tool.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($l); $s.TargetPath=$env:NK_TARGET; $s.Arguments=[char]34+$env:NK_SCRIPT+[char]34; $s.WorkingDirectory=$env:NK_DIR; $s.IconLocation=$env:NK_ICON; $s.Description='Nimo Kids Tool'; $s.Save()" >nul 2>nul
+set "NK_ICON=%~dp0douyin_tool.ico"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$d=[Environment]::GetFolderPath('Desktop'); Remove-Item -LiteralPath (Join-Path $d 'Nimo Kids Tool.lnk') -ErrorAction SilentlyContinue; $l=Join-Path $d 'Douyin Tool.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($l); $s.TargetPath=$env:NK_TARGET; $s.Arguments=[char]34+$env:NK_SCRIPT+[char]34; $s.WorkingDirectory=$env:NK_DIR; $s.IconLocation=$env:NK_ICON; $s.Description='Douyin Tool'; $s.Save()" >nul 2>nul
 
 where ffmpeg >nul 2>nul || echo Luu y: chua co ffmpeg ^(tab Ghep video va Anh bia can^). Cai bang lenh: winget install Gyan.FFmpeg
 
 rem ---- 5. Mo tool ----
-start "" "%PYW%" "%~dp0nimokids_tool.py"
+start "" "%PYW%" "%~dp0douyin_tool.py"
 exit /b

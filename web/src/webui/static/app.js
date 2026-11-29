@@ -33,11 +33,11 @@ document.querySelectorAll(".tab").forEach((t) => {
 });
 
 // ---------- poll job ----------
-const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo"];
+const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single"];
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
-  ACTION_BTNS.forEach((id) => { if ($(id)) $(id).disabled = b; });
+  ACTION_BTNS.forEach((id) => { if ($(id)) $(id).disabled = b || !!state.uploading; });
   $("b_stop").disabled = !b;
   if (!b) refreshDownloadBtn();
 }
@@ -67,6 +67,10 @@ async function poll() {
 }
 
 function onFinish(status, result) {
+  if (state.kind === "single" && status === "done" && result && result.download) {
+    $("u_result").innerHTML = 'Xong. <a href="/api/download?rel=' + encodeURIComponent(result.download) +
+      '">Tải video về máy</a>';
+  }
   if (state.kind === "list" && status === "done") loadVideos();
   if (state.kind === "download" && status === "done") loadVideos();
   if (state.kind === "compose" && status === "done" && result && result.download) {
@@ -231,6 +235,55 @@ $("b_sub").onclick = async () => {
     }
     await post("/api/subtitle", body);
   } catch (e) { state.kind = null; toast(e.message); }
+};
+
+// ================= TAB 4: 1 video tải lên =================
+const CHUNK = 8 * 1024 * 1024;
+const uploaded = new Map();   // file đã tải lên -> rel (đổi thông số thì không phải tải lại)
+
+async function uploadFile(file, label) {
+  const key = [file.name, file.size, file.lastModified].join("|");
+  if (uploaded.has(key)) return uploaded.get(key);
+  const token = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
+  let offset = 0, res = null;
+  while (offset < file.size) {
+    const piece = file.slice(offset, offset + CHUNK);
+    const q = new URLSearchParams({ token: token, name: file.name, offset: offset, total: file.size });
+    res = await api("/api/upload?" + q, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: piece });
+    offset = res.received;
+    $("u_result").textContent = "Đang tải " + label + " lên: " + Math.floor((offset * 100) / file.size) + "%";
+  }
+  if (!res || !res.done) throw new Error("Tải lên chưa xong (file rỗng?).");
+  uploaded.set(key, res.rel);
+  return res.rel;
+}
+
+$("b_single").onclick = async () => {
+  const video = $("u_video").files[0], bg = $("u_bg").files[0];
+  if (!video) { $("u_result").textContent = "Hãy chọn video chính trước."; return; }
+  $("b_single").disabled = true;
+  state.uploading = true;
+  try {
+    const body = {
+      video: await uploadFile(video, "video chính"),
+      bg: bg ? await uploadFile(bg, "video nền") : "",
+      bg_opacity: parseFloat($("u_bgop").value || "35") / 100,
+      bg_scale: parseFloat($("u_scale").value || "85") / 100,
+      size: $("u_size").value,
+      wm: { mode: $("u_wm").checked ? "text" : "none", text: $("u_text").value,
+            fontsize: parseInt($("u_fontsize").value, 10), opacity: parseFloat($("u_op").value) },
+    };
+    state.kind = "single";
+    await post("/api/single", body);
+    state.lastBusy = true;   // video ngắn có thể xong trước lần hỏi kế tiếp
+    $("u_result").textContent = "Đang xử lý... xem tiến độ ở dưới.";
+  } catch (e) {
+    state.kind = null;
+    $("u_result").textContent = "Lỗi: " + e.message;
+    $("b_single").disabled = false;
+  } finally {
+    state.uploading = false;
+  }
 };
 
 // ---------- helpers ----------

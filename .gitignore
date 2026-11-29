@@ -11,6 +11,6 @@ dist/
 Thumbs.db
 # Dữ liệu chạy (không commit)
 /data/
-NimoKidsTool_*.zip
 DouyinTool_*.zip
-nimokids_error.log
+DouyinTool_*.zip
+douyin_tool_error.log

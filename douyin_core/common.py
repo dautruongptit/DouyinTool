@@ -46,13 +46,22 @@ def default_font():
     return None
 
 def app_data_dir():
-    """Thư mục dữ liệu riêng của tool (Chrome riêng, lưu đăng nhập) - không nằm trong thư mục video."""
-    # Server (Docker) đặt NIMOKIDS_DATA_DIR để chọn thư mục dữ liệu riêng (volume)
-    if os.environ.get("NIMOKIDS_DATA_DIR"):
-        d = Path(os.environ["NIMOKIDS_DATA_DIR"])
+    """Thư mục dữ liệu riêng của tool (Chrome riêng, lưu đăng nhập, model Whisper, cài đặt) - không nằm trong thư mục video."""
+    # Server (Docker) đặt DOUYIN_TOOL_DATA_DIR để chọn thư mục dữ liệu riêng (volume).
+    # NIMOKIDS_DATA_DIR là tên cũ (trước v3.0.0), vẫn nhận để cấu hình cũ không hỏng.
+    env = os.environ.get("DOUYIN_TOOL_DATA_DIR") or os.environ.get("NIMOKIDS_DATA_DIR")
+    if env:
+        d = Path(env)
     else:
-        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
-        d = Path(base) / "NimoKidsTool"
+        base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share"))
+        d, old = base / "DouyinTool", base / "NimoKidsTool"
+        if old.is_dir() and not d.exists():
+            # Đổi tên dự án (v3.0.0): chuyển nguyên thư mục cũ sang tên mới, giữ đăng nhập Douyin + model Whisper.
+            # Không chuyển được (Chrome đang mở giữ file...) thì dùng tạm thư mục cũ, lần sau thử lại.
+            try:
+                old.rename(d)
+            except OSError:
+                d = old
     d.mkdir(parents=True, exist_ok=True)
     return d
 

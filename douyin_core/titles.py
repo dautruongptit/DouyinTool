@@ -139,7 +139,7 @@ def detect_texts(clips, out_dir, log, prog, stop, ignore_below=0.84, fps=1.0, re
         if not size:
             log(f"[{ci + 1}/{len(clips)}] không đọc được kích thước: {path.name}")
             continue
-        tmp = Path(tempfile.mkdtemp(prefix="nimokids_tt_"))
+        tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_tt_"))
         try:
             if not _extract_frames(path, tmp, fps):
                 log(f"[{ci + 1}/{len(clips)}] không tách được khung hình: {path.name}")

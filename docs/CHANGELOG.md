@@ -1,6 +1,6 @@
-# Nimo Kids Tool – Lịch sử phiên bản
+# Douyin Tool – Lịch sử phiên bản
 
-Phiên bản hiện tại nằm ở `nimokids_core/__init__.py` (`__version__`), dùng chung cho bản máy tính và bản web. Số này cũng hiện trên tiêu đề cửa sổ và ở dòng đầu nhật ký.
+Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), dùng chung cho bản máy tính và bản web. Số này cũng hiện trên tiêu đề cửa sổ và ở dòng đầu nhật ký.
 
 ## Quy tắc đánh số (Semantic Versioning: MAJOR.MINOR.PATCH)
 
@@ -12,12 +12,46 @@ Phiên bản hiện tại nằm ở `nimokids_core/__init__.py` (`__version__`),
 
 - Tăng phần nào thì đưa các phần bên phải nó về 0 (1.4.1 → 1.5.0).
 - Mỗi lần phát hành thì làm đủ 3 việc:
-  1. Sửa `__version__` trong `nimokids_core/__init__.py`.
+  1. Sửa `__version__` trong `douyin_core/__init__.py`.
   2. Thêm mục mới lên đầu file này.
-  3. Đặt tên file nén theo dạng `NimoKidsTool_vX.Y.Z.zip`.
+  3. Đặt tên file nén theo dạng `DouyinTool_vX.Y.Z.zip`.
 - Ghi vào các nhóm: **Thêm**, **Thay đổi**, **Sửa lỗi**, **Bỏ**.
 
 ---
+
+## 4.1.0
+
+**Thêm**
+- [Lõi] Video nền nằm phía sau (`cfg["bg"]`: video, độ đậm, tỉ lệ thu video chính); nền tự lặp cho đủ độ dài, không lấy tiếng nền.
+- [Web] Tab "4. Watermark + nền": tải 1 video (và video nền) lên theo từng khúc 8MB, xử lý rồi tải về. File nằm trong `media/upload/`, tool chưa tự xoá.
+
+## 4.0.0
+
+**Thêm**
+- [Máy tính] Tab mới "Sub Douyin", làm trọn một video: tạo sub tiếng Trung → có sub tiếng Việt → che mờ chữ Trung và xuất video (vào thư mục `sub_viet/`).
+- [Lõi] `translate.py`: dịch SRT bằng Google Translate (gộp nhiều câu mỗi lần gọi, báo rõ khi bị chặn 429) hoặc API Claude (lời thoại được gửi ra dịch vụ ngoài), hoặc người dùng tự đưa file `.vi.srt`. API key không được lưu.
+- [Lõi] Lệnh ghép nhận được đúng 1 file video làm nguồn.
+
+**Bỏ**
+- [Máy tính] Khung "Thẻ chữ / chữ tiêu đề trong video" ở tab "2. Ghép video + watermark". Phần lõi (`titles.py`) vẫn giữ.
+
+## 3.1.0
+
+**Thay đổi**
+- [Lõi] Che chữ cũ kiểu "Làm mờ": mép vùng mờ tan dần vào hình (viền mềm), không làm tối nền nữa. Áp dụng cả khung bám theo câu lẫn khung cố định.
+
+**Sửa lỗi**
+- [Lõi] Chữ Trung còn lọt mờ qua vùng làm mờ (mặt nạ chỉ đục khoảng 92%).
+
+## [3.0.0] – 28/11/2026
+
+### Thay đổi
+- Đổi tên dự án **Nimo Kids Tool → Douyin Tool** ở mọi nơi: tiêu đề cửa sổ, trang web, nhật ký, tài liệu. "Nimo Kids" giờ chỉ còn là tên kênh YouTube (watermark "nimokids", logo `nimokids_logo.png`, nút "Tạo logo Nimo Kids" giữ nguyên).
+- **[Lõi]** Gói lõi đổi tên `nimokids_core` → `douyin_core` (mọi `import` đổi theo).
+- **[Lõi]** Thư mục dữ liệu `%LOCALAPPDATA%\NimoKidsTool` → `%LOCALAPPDATA%\DouyinTool`: lần mở đầu tiên tự chuyển thư mục cũ sang tên mới, giữ nguyên đăng nhập Douyin, model Whisper và cài đặt.
+- **[Lõi] [Web]** Biến môi trường `NIMOKIDS_DATA_DIR` → `DOUYIN_TOOL_DATA_DIR` (tên cũ vẫn được nhận).
+- **[Máy tính]** File đổi tên: `nimokids_tool.py` → `douyin_tool.py`, `Mo Nimo Kids Tool.bat` → `Mo Douyin Tool.bat`, `nimokids.ico` → `douyin_tool.ico`, log lỗi `douyin_tool_error.log`. Bấm file `.bat` mới một lần: tạo icon "Douyin Tool" ngoài Desktop và xoá icon "Nimo Kids Tool" cũ.
+- File nén phát hành đổi thành `DouyinTool_vX.Y.Z.zip`.
 
 ## [2.13.0] – 28/11/2026
 

@@ -1,5 +1,5 @@
-# Douyin Tool — bản web của Nimo Kids Tool (server Ubuntu, không CUDA)
-# Build context = thư mục gốc repo (để COPY được cả nimokids_core/ và web/).
+# Douyin Tool — bản web (server Ubuntu, không CUDA)
+# Build context = thư mục gốc repo (để COPY được cả douyin_core/ và web/).
 #   docker compose build   (xem docker-compose.yml)
 #
 # Ghi chú: không dùng multi-stage như quy chuẩn Spring Boot, vì runtime vẫn cần
@@ -38,7 +38,7 @@ RUN playwright install --with-deps chrome chromium
 RUN git clone --depth 1 https://github.com/novnc/noVNC /opt/novnc
 
 # Mã nguồn: lõi nghiệp vụ dùng chung + bản web (import trực tiếp, KHÔNG chép code)
-COPY nimokids_core/ /app/nimokids_core/
+COPY douyin_core/ /app/douyin_core/
 COPY web/src/ /app/web/
 COPY web/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh

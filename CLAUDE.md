@@ -3,25 +3,25 @@
 > File này Claude Code tự đọc đầu mỗi phiên. Giữ cho ngắn gọn và đúng thực tế.
 
 ## Dự án này là gì
-**Douyin Tool** (*Nimo Kids Tool*) — **một repo duy nhất cho cả bản máy tính và bản web**. Pipeline: lấy video hoạt hình từ kênh Douyin
+**Douyin Tool** — **một repo duy nhất cho cả bản máy tính và bản web**. Pipeline: lấy video hoạt hình từ kênh Douyin
 (chỉ kênh đã được tác giả đồng ý) → ghép thành video dài có watermark "nimokids" → tạo phụ đề SRT →
 đăng lên kênh YouTube **Nimo Kids** (nội dung trẻ em).
 
 Repo này gồm **2 giao diện dùng chung 1 lõi**:
-- **Bản máy tính** (Tkinter, Windows, GPU RTX): thư mục `desktop/` (`nimokids_tool.py` + `Mo Nimo Kids Tool.bat`).
+- **Bản máy tính** (Tkinter, Windows, GPU RTX): thư mục `desktop/` (`douyin_tool.py` + `Mo Douyin Tool.bat`).
 - **Bản web** (Docker, Ubuntu, CPU): thư mục `web/`.
-Thư mục `NimoKidsTool` cũ (repo gốc) đã bỏ; **từ nay chỉ phát triển ở đây**.
+Tên cũ của dự án là *Nimo Kids Tool* (đổi ở v3.0.0; "Nimo Kids" giờ chỉ là tên kênh YouTube). Thư mục `NimoKidsTool` cũ (repo gốc) đã bỏ; **từ nay chỉ phát triển ở đây**.
 
 ## Người dùng
 - Truong, lập trình viên backend Java (Spring Boot). **Luôn trả lời bằng tiếng Việt.**
 - Thích công cụ bấm-1-click, giao diện/nhật ký/thông báo lỗi bằng tiếng Việt, dễ hiểu với người không gõ lệnh.
 
 ## Quy tắc QUAN TRỌNG NHẤT: lõi dùng chung
-- **Mọi nghiệp vụ nằm trong gói `nimokids_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `common.py`).
+- **Mọi nghiệp vụ nằm trong gói `douyin_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `translate.py`, `common.py`).
   Hai giao diện (Tkinter và web) chỉ **import** và gọi, **KHÔNG chép / viết lại nghiệp vụ** trong `desktop/` hay `web/`.
-- `nimokids_core/` ở đây là **nguồn sự thật duy nhất** (không còn bản copy nào khác): sửa thẳng ở đây,
+- `douyin_core/` ở đây là **nguồn sự thật duy nhất** (không còn bản copy nào khác): sửa thẳng ở đây,
   cả bản máy tính lẫn bản web tự nhận theo. Dockerfile COPY thư mục này vào image.
-- **Một số phiên bản cho cả hai bản:** `nimokids_core/__init__.py` → `__version__` (hiện 2.13.0).
+- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 4.1.0).
   Bản web đọc version này động (hiện trên tiêu đề trang + API /health).
 - Hợp đồng gọi hàm (mọi tác vụ dài): `fn(cfg, log, prog, stop[, wait_user])`
   - `cfg`: dict cấu hình · `log(msg)`: ghi nhật ký · `prog(value, max)`: tiến độ · `stop`: threading.Event (bật → ném `Stopped`).
@@ -48,8 +48,8 @@ Server ZBook **không có CUDA** → Whisper chạy CPU (chậm); mỗi lúc ch�
 
 ## Bản đồ file
 ```
-nimokids_core/          # LÕI DÙNG CHUNG — nghiệp vụ Douyin/ghép/phụ đề/dò chữ (nguồn duy nhất)
-desktop/                # BẢN MÁY TÍNH: nimokids_tool.py (Tkinter), Mo Nimo Kids Tool.bat, ico/logo, DOC_TRUOC.txt
+douyin_core/            # LÕI DÙNG CHUNG — nghiệp vụ Douyin/ghép/phụ đề/dò chữ (nguồn duy nhất)
+desktop/                # BẢN MÁY TÍNH: douyin_tool.py (Tkinter), Mo Douyin Tool.bat, ico/logo, DOC_TRUOC.txt
 docs/                   # ARCHITECTURE.md + CHANGELOG.md (mục [Lõi]/[Máy tính]/[Web])
 web/                    # BẢN WEB
   Dockerfile            # python:3.12-slim + ffmpeg + Chromium + Xvfb/x11vnc + noVNC, chạy non-root
@@ -57,7 +57,7 @@ web/                    # BẢN WEB
   requirements.txt
   src/
     main.py             # FastAPI: routes + proxy noVNC /websockify
-    config.py           # đường dẫn, đọc NIMOKIDS_DATA_DIR, model Whisper mặc định
+    config.py           # đường dẫn, đọc DOUYIN_TOOL_DATA_DIR, model Whisper mặc định
     jobs.py             # JobManager: 1 job nặng/lúc, log + % + Dừng + wait_user(needs_login)
     store.py            # settings.json + liệt kê thư mục media (JSON, chưa cần SQLite)
     webui/templates/index.html, webui/static/{app.js,styles.css}
@@ -82,10 +82,10 @@ Cloudflare Tunnel: ingress → `http://douyin-tool-web:8600` (nếu cloudflared 
 - Font Windows có dấu `:` làm hỏng `drawtext` → chép font sang thư mục tạm tên đơn giản (đã xử lý trong core).
 
 ## Quy tắc khi sửa
-- Sửa nghiệp vụ → sửa trực tiếp ở `nimokids_core/` (một nơi). Tăng `__version__` theo SemVer, ghi `docs/CHANGELOG.md` (mục `[Web]` / `[Lõi]` / `[Máy tính]`).
+- Sửa nghiệp vụ → sửa trực tiếp ở `douyin_core/` (một nơi). Tăng `__version__` theo SemVer, ghi `docs/CHANGELOG.md` (mục `[Web]` / `[Lõi]` / `[Máy tính]`).
 - Giao diện/nhật ký/lỗi bằng tiếng Việt. Chạy thử trước khi gửi, nói rõ phần nào đã thử/chưa thử.
 
 ## Việc còn mở
-- Bản máy tính (`desktop/nimokids_tool.py`) đã có giao diện cho che vùng, phụ đề Việt, tự dò chữ Trung, thẻ chữ (v2.8–2.9); **bản web chưa có**:
+- Bản máy tính (`desktop/douyin_tool.py`) đã có giao diện cho che vùng, phụ đề Việt, tự dò chữ Trung (khung thẻ chữ đã bỏ ở v4.0.0); **bản web chưa có**:
 - Chưa phơi UI cho tính năng **che vùng (cover)** + **chèn phụ đề tiếng Việt (vsub)** mà `compile.run_compile` đã hỗ trợ (cfg["cover"], cfg["vsub"]).
 - Chưa đo tốc độ ffmpeg/Whisper CPU trên ZBook thật; chưa test noVNC + đăng nhập Douyin end-to-end.

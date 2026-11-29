@@ -1,7 +1,7 @@
 # Douyin Tool — bản web (server Ubuntu)
 
-Bản web của Nimo Kids Tool, chạy trong Docker trên server ZBook. Dùng chung lõi nghiệp vụ
-`nimokids_core` với bản desktop (không chép code), cùng số phiên bản.
+Bản web của Douyin Tool, chạy trong Docker trên server ZBook. Dùng chung lõi nghiệp vụ
+`douyin_core` với bản desktop (không chép code), cùng số phiên bản.
 
 ## Kiến trúc
 - **Một container** (`douyin-tool-web`): FastAPI phục vụ giao diện + REST API + job nền + proxy noVNC.
@@ -21,7 +21,7 @@ Bản web của Nimo Kids Tool, chạy trong Docker trên server ZBook. Dùng ch
 
 ## Cài đặt trên server
 ```bash
-# Trong thư mục gốc repo DouyinTool (có nimokids_core/, desktop/ và web/)
+# Trong thư mục gốc repo DouyinTool (có douyin_core/, desktop/ và web/)
 cp .env.example .env            # sửa DATA_PATH, WHISPER_MODEL nếu cần
 mkdir -p /srv/douyin-tool/data  # hoặc DATA_PATH bạn chọn
 docker compose build            # lần đầu lâu: tải Chromium + thư viện (~2.5GB image)

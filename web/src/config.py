@@ -1,9 +1,9 @@
 """Cấu hình bản web: đường dẫn, thư mục dữ liệu, giá trị mặc định.
-Thư mục dữ liệu lấy từ nimokids_core (đọc biến môi trường NIMOKIDS_DATA_DIR trên server)."""
+Thư mục dữ liệu lấy từ douyin_core (đọc biến môi trường DOUYIN_TOOL_DATA_DIR trên server)."""
 import os
 from pathlib import Path
 
-from nimokids_core import common
+from douyin_core import common
 
 # Thư mục mã nguồn bản web (chứa webui/templates, webui/static)
 BASE_DIR = Path(__file__).resolve().parent

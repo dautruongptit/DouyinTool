@@ -2,14 +2,14 @@ services:
   web:
     container_name: douyin-tool-web
     build:
-      context: .                      # repo root: để COPY được cả nimokids_core/ và web/
+      context: .                      # repo root: để COPY được cả douyin_core/ và web/
       dockerfile: web/Dockerfile
     image: douyin-tool-web:latest
     ports:
       - "127.0.0.1:${WEB_PORT}:${WEB_PORT}"   # chỉ nghe localhost; Cloudflare Tunnel trỏ vào đây
     environment:
       - APP_PORT=${WEB_PORT}
-      - NIMOKIDS_DATA_DIR=/data        # core (app_data_dir) đọc biến này
+      - DOUYIN_TOOL_DATA_DIR=/data        # core (app_data_dir) đọc biến này
       - WHISPER_MODEL=${WHISPER_MODEL}
       - BROWSER_CHANNEL=${BROWSER_CHANNEL:-chrome}   # chrome (khuyên dùng) hoặc chromium
       - DISPLAY=:99                     # Chromium (Playwright) vẽ lên màn ảo Xvfb

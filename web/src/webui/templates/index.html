@@ -8,13 +8,14 @@
 </head>
 <body>
 <header>
-  <h1>Nimo Kids — Douyin Tool <span class="ver">bản web v{{ version }}</span></h1>
+  <h1>Douyin Tool <span class="ver">bản web v{{ version }}</span></h1>
 </header>
 
 <nav class="tabs">
   <button class="tab active" data-tab="t1">1. Tải kênh Douyin</button>
   <button class="tab" data-tab="t2">2. Ghép video + watermark</button>
   <button class="tab" data-tab="t3">3. Phụ đề SRT</button>
+  <button class="tab" data-tab="t4">4. Watermark + nền</button>
 </nav>
 
 <main>
@@ -144,6 +145,32 @@
     <div class="btns"><button id="b_sub" class="primary">Tạo phụ đề SRT</button></div>
     <div class="muted">ZBook không có CUDA nên Whisper chạy CPU (chậm). Khuyên dùng model <b>medium</b> hoặc <b>small</b>.
       File .srt lưu trong thư mục “subtitles” cạnh video. Lần đầu sẽ tự tải model (~1.5GB với medium).</div>
+  </section>
+
+  <!-- ================= TAB 4: 1 video tải lên ================= -->
+  <section id="t4" class="panel">
+    <label>Video chính (.mp4 .mov .mkv .webm)
+      <input id="u_video" type="file" accept="video/*">
+    </label>
+    <label>Video nền phía sau (bỏ trống nếu không cần)
+      <input id="u_bg" type="file" accept="video/*">
+    </label>
+    <div class="row">
+      <label class="narrow">Độ đậm nền (%)<input id="u_bgop" type="number" value="35" min="5" max="100" step="5"></label>
+      <label class="narrow">Video chính thu còn (%)<input id="u_scale" type="number" value="85" min="30" max="100" step="5"></label>
+      <label class="narrow">Khung xuất
+        <select id="u_size"><option value="auto">Giữ như video gốc</option><option value="1920x1080">Ngang 1920x1080</option>
+          <option value="1080x1920">Dọc 1080x1920</option><option value="1280x720">Ngang 1280x720</option></select>
+      </label>
+    </div>
+    <div class="row">
+      <label class="chk"><input id="u_wm" type="checkbox" checked> Watermark chữ</label>
+      <input id="u_text" type="text" value="nimokids" class="narrow">
+      <label class="narrow">Cỡ chữ<input id="u_fontsize" type="number" value="44"></label>
+      <label class="narrow">Độ đậm chữ (0–1)<input id="u_op" type="number" value="0.35" step="0.05" min="0.1" max="1"></label>
+    </div>
+    <div class="btns"><button id="b_single" class="primary">Tải lên và xử lý</button></div>
+    <div id="u_result" class="muted">Chỉ dùng video bạn có quyền sử dụng. Nên để video chính thu còn 85% để thấy nền.</div>
   </section>
 </main>
 

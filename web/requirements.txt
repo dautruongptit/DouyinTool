@@ -1,5 +1,5 @@
 # Bản web Douyin Tool — thư viện Python
-# Lõi nghiệp vụ (nimokids_core) không nằm ở đây: nó được COPY vào image và import trực tiếp.
+# Lõi nghiệp vụ (douyin_core) không nằm ở đây: nó được COPY vào image và import trực tiếp.
 
 fastapi>=0.110
 uvicorn[standard]>=0.29      # kèm sẵn websockets cho noVNC

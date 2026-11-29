@@ -13,8 +13,23 @@ def build_title_ops(*a, **k):
     from .titles import build_title_ops as _b
     return _b(*a, **k)
 
+def video_size(path):
+    """(rộng, cao) của video, làm chẵn để mã hoá được."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                        "-of", "csv=p=0", str(path)], capture_output=True, text=True, creationflags=NO_WINDOW)
+    try:
+        w, h = (int(x) for x in r.stdout.strip().split(",")[:2])
+        return w // 2 * 2, h // 2 * 2
+    except ValueError:
+        return 1920, 1080
+
+def source_videos(src):
+    """Nguồn video là 1 thư mục (lấy mọi .mp4 trong đó) hoặc đúng 1 file video."""
+    p = Path(src).expanduser()
+    return [p] if p.is_file() else sorted(p.glob("*.mp4"), key=lambda f: f.name)
+
 def list_clips(folder, order, seed=None):
-    paths = sorted(Path(folder).expanduser().glob("*.mp4"), key=lambda p: p.name)
+    paths = source_videos(folder)
     if order == "newest":
         paths.reverse()
     elif order == "random":
@@ -234,13 +249,18 @@ def make_ass(w, h, lay, family):
         rows.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Vi,,0,0,0,,{{\\an5\\pos({lay['cx']:.0f},{lay['cy']:.0f})}}{txt}")
     return head + "\n".join(rows) + "\n"
 
+def feather_sigma(h):
+    """Độ mềm của mép vùng làm mờ (sigma Gauss, tính theo chiều cao khung hình)."""
+    return max(3, int(round(h * 0.012)))
+
 def make_mask_ass(w, h, lay, family):
     """File ASS vẽ các khung màu trắng (nền đen) - dùng làm mặt nạ để chỉ làm mờ trong khung của từng câu."""
     base = make_ass(w, h, dict(lay, wrapped=[], boxes=[], cover_style=None), family)
-    return base + "\n".join(ass_rect(a, b, x, y, bw, bh, "&HFFFFFF&", "&H00&", 0)
-                              for a, b, x, y, bw, bh in lay["boxes"]) + "\n"
+    m = 2 * feather_sigma(h)  # nới khung ra để sau khi làm mềm mép, phần chữ cũ bên trong vẫn được che hẳn
+    return base + chr(10).join(ass_rect(a, b, x - m, y - m, bw + 2 * m, bh + 2 * m, "&HFFFFFF&", "&H00&", 0)
+                              for a, b, x, y, bw, bh in lay["boxes"]) + chr(10)
 
-def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=None):
+def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=None, bg=None):
     """wm: dict(mode='text'|'logo'|'none', text, font, fontsize, opacity, speed, margin, logo_h)"""
     parts = []
     n = len(chosen)
@@ -266,30 +286,36 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
         parts.append(title_filters(tops, cur, "vtit"))
         cur = "vtit"
     band = lay["band"] if lay else None
-    if cover and band and lay.get("boxes") and cover["style"] == "box":
-        pass  # hộp đen bám câu đã vẽ trong sub_vi.ass
-    elif cover and band and lay.get("boxes"):
-        # Làm mờ bám câu: làm mờ MỘT LẦN vùng hợp của mọi khung, dùng mặt nạ ASS (trắng = trong khung của câu đang hiện)
-        # làm kênh alpha cho lớp mờ rồi chồng lên video. (Không dùng maskedmerge: mặt nạ gray bị trộn sai ở các lớp màu.)
-        bx, by, bw, bh = band
-        dur = sum(d for _, d, _ in chosen) + 3
-        parts.append(f"[{cur}]split=2[cf1][cf2];[cf2]crop={bw}:{bh}:{bx}:{by},"
-                     f"boxblur=luma_radius={max(1, min(bh // 2 - 1, 30))}:luma_power=3:"
-                     f"chroma_radius={max(1, min(bh // 4 - 1, 15))}:chroma_power=3,"
-                     f"eq=brightness=-0.15[cvb];"
-                     f"color=c=black:s={w}x{h}:r={fps}:d={dur:.3f},ass=cover_mask.ass:fontsdir=fonts,"
-                     f"crop={bw}:{bh}:{bx}:{by},format=gray[cmask];"
-                     f"[cvb][cmask]alphamerge[cva];[cf1][cva]overlay={bx}:{by}:format=auto:shortest=1[vcov]")
-        cur = "vcov"
-    elif cover and band:
-        bx, by, bw, bh = band
-        if cover["style"] == "box":
+    if cover and band and cover["style"] == "box":
+        if not lay.get("boxes"):  # hộp đen bám câu đã vẽ sẵn trong sub_vi.ass
+            bx, by, bw, bh = band
             parts.append(f"[{cur}]drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=black@0.92:t=fill[vcov]")
-        else:
-            parts.append(f"[{cur}]split[cv1][cv2];[cv2]crop={bw}:{bh}:{bx}:{by},"
-                         f"boxblur=luma_radius={max(1, min(bh // 2 - 1, 30))}:luma_power=3:"
-                         f"chroma_radius={max(1, min(bh // 4 - 1, 15))}:chroma_power=3,"
-                         f"eq=brightness=-0.15[cvb];[cv1][cvb]overlay={bx}:{by}[vcov]")
+            cur = "vcov"
+    elif cover and band:
+        # Làm mờ MÉP MỀM: làm mờ một lần vùng chứa mọi khung, rồi dùng mặt nạ (trắng = trong khung, mép đã làm mềm)
+        # làm kênh alpha để lớp mờ tan dần vào hình gốc. Không làm tối nền.
+        # (Không dùng maskedmerge: mặt nạ gray bị trộn sai ở các lớp màu.)
+        bx, by, bw, bh = band
+        sig = feather_sigma(h)
+        m = 2 * sig
+        # vùng xử lý rộng hơn khung 2*m mỗi phía (m để nới khung, m cho đuôi mép mềm)
+        rx, ry = max(0, bx - 2 * m) // 2 * 2, max(0, by - 2 * m) // 2 * 2
+        rw = (min(w, bx + bw + 2 * m) - rx) // 2 * 2
+        rh = (min(h, by + bh + 2 * m) - ry) // 2 * 2
+        dur = sum(d for _, d, _ in chosen) + 3
+        if lay.get("boxes"):  # bám theo từng câu phụ đề
+            shape = "ass=cover_mask.ass:fontsdir=fonts"
+        else:  # khung cố định
+            mx, my = max(0, bx - m), max(0, by - m)
+            shape = (f"drawbox=x={mx}:y={my}:w={min(w, bx + bw + m) - mx}:h={min(h, by + bh + m) - my}:"
+                     f"color=white:t=fill")
+        parts.append(f"[{cur}]split=2[cf1][cf2];[cf2]crop={rw}:{rh}:{rx}:{ry},"
+                     f"boxblur=luma_radius={max(1, min(bh // 2 - 1, 30))}:luma_power=3:"
+                     f"chroma_radius={max(1, min(bh // 4 - 1, 15))}:chroma_power=3[cvb];"
+                     f"color=c=black:s={w}x{h}:r={fps}:d={dur:.3f},{shape},"
+                     f"crop={rw}:{rh}:{rx}:{ry},format=gray,"
+                     f"lut=c0='clip((val-24)*255/200,0,255)',gblur=sigma={sig}[cmask];"
+                     f"[cvb][cmask]alphamerge[cva];[cf1][cva]overlay={rx}:{ry}:format=auto:shortest=1[vcov]")
         cur = "vcov"
     if lay and lay["wrapped"]:
         parts.append(f"[{cur}]ass=sub_vi.ass:fontsdir=fonts[vsub]")
@@ -297,6 +323,18 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
 
     m, sp, op = wm.get("margin", 30), wm.get("speed", 0.15), wm.get("opacity", 0.35)
     mode = wm.get("mode", "text")
+    if bg:
+        # Video nền NẰM PHÍA SAU: nền phủ kín khung và làm tối theo độ đậm, video chính thu nhỏ đặt giữa.
+        op_bg, scale = bg["opacity"], bg["scale"]
+        crop = f"crop={bg['crop'][0]}:{bg['crop'][1]}," if bg.get("crop") else ""  # bỏ viền đen đã đệm
+        cw, ch = bg.get("crop") or (w, h)
+        fw, fh = int(cw * scale) // 2 * 2, int(ch * scale) // 2 * 2
+        idx = n + (1 if mode == "logo" else 0)
+        parts.append(f"[{idx}:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps={fps},"
+                     f"format=gbrp,colorchannelmixer=rr={op_bg}:gg={op_bg}:bb={op_bg},format=yuv420p[bgv]")
+        parts.append(f"[{cur}]{crop}scale={fw}:{fh},setsar=1[fgv]")
+        parts.append("[bgv][fgv]overlay=(W-w)/2:(H-h)/2:shortest=1[vbg]")
+        cur = "vbg"
     if mode == "text":
         clean = re.sub(r"[':\\%]", "", wm["text"])
         font_opt = f"fontfile='{wm['font']}':" if wm.get("font") else ""
@@ -331,10 +369,12 @@ def run_compile(cfg, log, prog, stop, dry=False):
     if not files:
         raise RuntimeError("Không có video .mp4 nào dùng được trong thư mục này.")
     chosen, total = pick_clips(files, cfg["target"], cfg["tol"])
-    log(f"Sẽ ghép {len(chosen)} video, tổng {total / 60:.1f} phút (mục tiêu {cfg['target'] / 60:.1f} phút):")
+    one = Path(cfg["folder"]).expanduser().is_file()
+    log(f"Xử lý 1 video, dài {total / 60:.1f} phút:" if one else
+        f"Sẽ ghép {len(chosen)} video, tổng {total / 60:.1f} phút (mục tiêu {cfg['target'] / 60:.1f} phút):")
     for i, (f, d, a) in enumerate(chosen, 1):
         log(f"  {i:>3}. {d:6.1f}s {'' if a else '[không có tiếng] '}{f.name}")
-    if total < cfg["target"] * 0.7:
+    if total < cfg["target"] * 0.7 and not Path(cfg["folder"]).expanduser().is_file():
         log(f"Lưu ý: tổng chỉ {total / 60:.1f} phút, ít hơn mục tiêu. Cần thêm video hoặc giảm thời lượng mục tiêu.")
     if len(chosen) > 80:
         raise RuntimeError("Quá nhiều video trong một lần ghép (>80). Giảm thời lượng mục tiêu.")
@@ -352,7 +392,7 @@ def run_compile(cfg, log, prog, stop, dry=False):
         return None
 
     wm = dict(cfg["wm"])
-    tmp = Path(tempfile.mkdtemp(prefix="nimokids_"))
+    tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_"))
     try:
         if wm["mode"] == "text":
             font = wm.get("font") or default_font()
@@ -391,7 +431,18 @@ def run_compile(cfg, log, prog, stop, dry=False):
             log(f"Chữ tiêu đề: sẽ che và viết lại {len(tops)} chữ.")
             if tops and sf and Path(sf).exists():
                 shutil.copyfile(sf, tmp / "titlefont.ttf")
-        fc = build_filter(chosen, w, h, cfg["fps"], wm, cover, lay, tops=tops)
+        bg = cfg.get("bg")
+        if bg:
+            if not Path(bg["video"]).is_file():
+                raise RuntimeError("Không tìm thấy video nền.")
+            bg = dict(video=bg["video"], opacity=min(1.0, max(0.05, float(bg.get("opacity", 0.35)))),
+                      scale=min(1.0, max(0.3, float(bg.get("scale", 0.85)))))
+            if len(chosen) == 1:  # 1 video: chỉ lấy phần hình thật, để nền lộ ra cả hai bên khi khác tỉ lệ
+                vw, vh = video_size(chosen[0][0])
+                k = min(w / vw, h / vh)
+                bg["crop"] = (min(w, int(vw * k) // 2 * 2), min(h, int(vh * k) // 2 * 2))
+            log(f"Video nền phía sau: độ đậm {bg['opacity']:.0%}, video chính thu còn {bg['scale']:.0%}.")
+        fc = build_filter(chosen, w, h, cfg["fps"], wm, cover, lay, tops=tops, bg=bg)
         total_dur = cfg["target"] if cfg["exact"] else total
         out = Path(cfg["out"]).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -401,6 +452,8 @@ def run_compile(cfg, log, prog, stop, dry=False):
             cmd += ["-i", str(f.resolve())]
         if wm["mode"] == "logo":
             cmd += ["-loop", "1", "-t", f"{total + 5:.1f}", "-i", str(Path(wm["logo"]).resolve())]
+        if bg:  # lặp video nền cho đủ độ dài; chỉ lấy hình, không lấy tiếng
+            cmd += ["-stream_loop", "-1", "-i", str(Path(bg["video"]).resolve())]
         cmd += ["-filter_complex", fc, "-map", "[vout]", "-map", "[a]",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", str(cfg["crf"]), "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest"]
@@ -476,7 +529,7 @@ def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5):
     if len(videos) > max_videos:
         idx = sorted({round(i * (len(videos) - 1) / (max_videos - 1)) for i in range(max_videos)})
         videos = [videos[i] for i in idx]
-    tmp = Path(tempfile.mkdtemp(prefix="nimokids_ocr_"))
+    tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_ocr_"))
     boxes, frames = [], 0
     try:
         from PIL import Image
@@ -570,7 +623,7 @@ def preview_frame(cfg, log, dest):
         else:
             log("Video đầu tiên chưa có phụ đề tiếng Việt khớp tên, xem thử chỉ có khung che.")
     wm = dict(cfg["wm"])
-    tmp = Path(tempfile.mkdtemp(prefix="nimokids_pv_"))
+    tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_pv_"))
     try:
         if wm["mode"] == "text":
             font = wm.get("font") or default_font()

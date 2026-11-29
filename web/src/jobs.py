@@ -1,7 +1,7 @@
 """Quản lý job nền cho bản web.
 
 Server ZBook yếu, nên CHỈ cho 1 job nặng chạy tại một thời điểm (tải / ghép / phụ đề).
-Mỗi job nhận hợp đồng callback của nimokids_core: log(msg), prog(value, max), stop (Event).
+Mỗi job nhận hợp đồng callback của douyin_core: log(msg), prog(value, max), stop (Event).
 Giao diện hỏi trạng thái qua /api/job (polling) và điều khiển qua /api/job/stop, /api/job/continue.
 """
 import threading
@@ -9,7 +9,7 @@ import time
 import traceback
 from datetime import datetime
 
-from nimokids_core import Stopped
+from douyin_core import Stopped
 
 
 class Job:
@@ -26,7 +26,7 @@ class Job:
         self.stop = threading.Event()
         self._cont = threading.Event()   # người dùng bấm "Tiếp tục" sau khi đăng nhập
 
-    # --- callback truyền cho nimokids_core ---
+    # --- callback truyền cho douyin_core ---
     def log(self, msg):
         self.logs.append(f"{datetime.now():%H:%M:%S}  {msg}")
         if len(self.logs) > 20000:       # chặn phình bộ nhớ
@@ -112,7 +112,7 @@ class JobManager:
                 job.log(traceback.format_exc())
             finally:
                 job.ended = time.time()
-                from nimokids_core.common import fmt_duration
+                from douyin_core.common import fmt_duration
                 job.log(f"--- Kết thúc: {datetime.now():%H:%M:%S}  |  Tổng thời gian: "
                         f"{fmt_duration(job.ended - job.started)} ---")
 

@@ -1,7 +1,7 @@
 """Bản web Douyin Tool (FastAPI).
 
 Phục vụ giao diện + REST API + job nền + proxy noVNC trong cùng một tiến trình.
-Nghiệp vụ gọi thẳng vào nimokids_core (không chép code).
+Nghiệp vụ gọi thẳng vào douyin_core (không chép code).
 """
 import asyncio
 import re
@@ -14,9 +14,9 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
-from nimokids_core import __version__, douyin
-from nimokids_core import compile as ncompile
-from nimokids_core import subtitles
+from douyin_core import __version__, douyin
+from douyin_core import compile as ncompile
+from douyin_core import subtitles
 
 from . import config, store
 from .jobs import manager
@@ -63,6 +63,16 @@ class ComposeReq(BaseModel):
     crf: int = 21
     wm: Wm = Wm()
     dry: bool = False
+
+
+class SingleReq(BaseModel):
+    video: str                    # đường dẫn trong /data/media
+    bg: str = ""                 # video nền (để trống = không dùng)
+    bg_opacity: float = 0.35
+    bg_scale: float = 0.85
+    size: str = "auto"            # auto = giữ khung video gốc
+    crf: int = 23
+    wm: Wm = Wm()
 
 
 class SubReq(BaseModel):
@@ -248,6 +258,56 @@ def make_logo():
     dst = config.MEDIA_DIR / "nimokids_logo.png"
     im.save(dst)
     return {"ok": True, "rel": "nimokids_logo.png"}
+
+
+# ----------------------------------------------------------------------------
+# Tab 4: tải 1 video lên -> watermark + video nền phía sau
+# ----------------------------------------------------------------------------
+@app.post("/api/upload")
+async def upload(request: Request, token: str, name: str, offset: int, total: int):
+    data = bytearray()
+    async for piece in request.stream():
+        data += piece
+        if len(data) > store.UPLOAD_CHUNK_MAX:
+            raise HTTPException(413, "Khúc tải lên quá lớn.")
+    try:
+        return store.save_chunk(token, name, offset, total, bytes(data))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/single")
+def single(req: SingleReq):
+    _busy_guard()
+    video = store.safe_media_path(req.video)
+    if not video.is_file():
+        raise HTTPException(400, "Chưa tải video lên.")
+    bg = store.safe_media_path(req.bg) if req.bg else None
+    if bg and not bg.is_file():
+        raise HTTPException(400, "Video nền không tồn tại, hãy tải lên lại.")
+    logo_path = ""
+    if req.wm.mode == "logo" and req.wm.logo:
+        logo_path = str(store.safe_media_path(req.wm.logo))
+    out = store.safe_media_path("upload/xuat") / f"{video.stem}_xong.mp4"
+    size = req.size.strip()
+    if size == "auto":
+        size = "%dx%d" % ncompile.video_size(video)
+    cfg = dict(
+        folder=str(video), out=str(out), target=10 ** 9, tol=0.15, order="oldest", size=size, fps=30,
+        exact=False, crf=int(req.crf),
+        wm=dict(mode=req.wm.mode, text=req.wm.text or "nimokids", font=None, fontsize=int(req.wm.fontsize),
+                logo=logo_path, logo_h=int(req.wm.logo_h), opacity=round(float(req.wm.opacity), 2),
+                speed=float(req.wm.speed), margin=30),
+        bg=dict(video=str(bg), opacity=req.bg_opacity, scale=req.bg_scale) if bg else None,
+    )
+
+    def fn(job):
+        r = ncompile.run_compile(cfg, job.log, job.prog, job.stop)
+        return {"message": f"Đã tạo xong: {r}", "download": Path(r).relative_to(config.MEDIA_DIR.resolve()).as_posix()}
+
+    if not manager.start("Watermark + video nền", fn):
+        _busy_guard()
+    return {"ok": True}
 
 
 # ----------------------------------------------------------------------------

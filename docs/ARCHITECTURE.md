@@ -1,8 +1,8 @@
-# Kiến trúc Nimo Kids Tool: 2 bản, 1 lõi nghiệp vụ
+# Kiến trúc Douyin Tool: 2 bản, 1 lõi nghiệp vụ
 
 ```
 DouyinTool/
-├─ nimokids_core/          LÕI NGHIỆP VỤ DÙNG CHUNG (không có giao diện)
+├─ douyin_core/          LÕI NGHIỆP VỤ DÙNG CHUNG (không có giao diện)
 │  ├─ __init__.py          __version__: số phiên bản duy nhất của cả 2 bản
 │  ├─ common.py            tiện ích: ffmpeg/ffprobe, thư mục dữ liệu, định dạng thời gian
 │  ├─ douyin.py            nhận dạng link, lấy danh sách (Chrome thật), tải video + thumbnail
@@ -10,9 +10,9 @@ DouyinTool/
 │  ├─ titles.py            dò + dịch chữ tiêu đề trong video (OCR)
 │  └─ subtitles.py         Whisper → SRT (GPU nếu có), tải model, ngắt câu
 ├─ desktop/                BẢN MÁY TÍNH (Windows, GPU RTX)
-│  ├─ nimokids_tool.py     giao diện Tkinter
-│  ├─ Mo Nimo Kids Tool.bat  cài lần đầu + tạo icon Desktop
-│  └─ nimokids.ico, nimokids_logo.png, DOC_TRUOC.txt
+│  ├─ douyin_tool.py     giao diện Tkinter
+│  ├─ Mo Douyin Tool.bat  cài lần đầu + tạo icon Desktop
+│  └─ douyin_tool.ico, nimokids_logo.png, DOC_TRUOC.txt
 ├─ web/                    BẢN SERVER (Docker trên Ubuntu): Dockerfile, entrypoint.sh, src/
 ├─ docs/                   ARCHITECTURE.md (file này), CHANGELOG.md (lịch sử chung 2 bản)
 ├─ docker-compose.yml, .env.example   triển khai bản web (build context = thư mục gốc)
@@ -20,10 +20,10 @@ DouyinTool/
 ```
 
 ## Quy tắc
-1. **Nghiệp vụ chỉ viết trong `nimokids_core`.**
+1. **Nghiệp vụ chỉ viết trong `douyin_core`.**
    - Hai giao diện (Tkinter và web) chỉ thu thập lựa chọn của người dùng, gọi hàm trong lõi và hiển thị kết quả.
    - Không được chép code nghiệp vụ sang giao diện.
-2. **Một số phiên bản cho cả hai bản:** `nimokids_core.__version__`.
+2. **Một số phiên bản cho cả hai bản:** `douyin_core.__version__`.
    - Lõi thay đổi: tăng phiên bản và cập nhật cả hai giao diện nếu cần (ví dụ thêm ô lựa chọn mới).
    - Chỉ sửa giao diện của một bản: vẫn tăng PATCH hoặc MINOR, và ghi rõ trong CHANGELOG là bản nào (Máy tính / Web).
 3. **Hợp đồng gọi hàm.** Mọi tác vụ dài đều nhận:
@@ -34,12 +34,12 @@ DouyinTool/
 
    Bản máy tính nối các callback này vào khung nhật ký và thanh tiến độ. Bản web nối vào job và gửi tiến độ về trình duyệt qua SSE hoặc WebSocket.
 4. **Thư mục dữ liệu** (Chrome profile, model Whisper, cài đặt) lấy từ `common.app_data_dir()`:
-   - Windows: `%LOCALAPPDATA%\NimoKidsTool`.
-   - Server: đặt biến môi trường `NIMOKIDS_DATA_DIR` trỏ vào volume Docker.
+   - Windows: `%LOCALAPPDATA%\DouyinTool`.
+   - Server: đặt biến môi trường `DOUYIN_TOOL_DATA_DIR` trỏ vào volume Docker.
 5. **Phát hành:**
    - Tăng `__version__`.
    - Thêm mục vào `CHANGELOG.md`, ghi rõ ảnh hưởng tới [Lõi] / [Máy tính] / [Web].
-   - Đóng gói `NimoKidsTool_vX.Y.Z.zip` cho bản máy tính, build image Docker cùng tag `X.Y.Z` cho bản web.
+   - Đóng gói `DouyinTool_vX.Y.Z.zip` cho bản máy tính, build image Docker cùng tag `X.Y.Z` cho bản web.
 6. **Phần chạy được ở đâu:**
 
 | Nghiệp vụ | Máy tính (RTX 3060) | Server (ZBook, không CUDA) |
