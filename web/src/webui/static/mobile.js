@@ -4,9 +4,6 @@
   const phone = window.matchMedia("(max-width: 760px)");
   const embedded = new URLSearchParams(location.search).has("embed");
   const body = document.body, player = $("v_player");
-  const nav = (name) => document.querySelectorAll(".m-nav [data-nav]").forEach((b) =>
-    b.classList.toggle("on", b.dataset.nav === name));
-
   window.openWatch = () => {
     if (!phone.matches || body.classList.contains("watching")) return;
     body.classList.add("watching");
@@ -31,20 +28,47 @@
     if (on) { $("v_search").focus(); } else { $("v_search").value = ""; $("v_search").oninput(); }
   };
 
+  // ---- thanh dưới: Trang chủ (luôn là Em bé) · nút thư mục mở danh sách · Đăng nhập ----
+  const HOME_FOLDER = "em_be";
+  const SHORT = { "Video TH97": "TH97" };               // tên ngắn cho vừa thanh dưới
+  const sel = $("v_folder"), menu = $("m_folders"), folderButton = $("m_folder");
+  const homeButton = document.querySelector('.m-nav [data-nav="home"]');
+  const label = (option) => SHORT[option.value] || option.textContent;
+
+  function paintNav() {
+    const now = Array.from(sel.options).find((o) => o.value === sel.value);
+    if (!now) return;
+    $("m_folder_name").textContent = label(now);
+    homeButton.classList.toggle("on", now.value === HOME_FOLDER);
+    folderButton.classList.toggle("on", now.value !== HOME_FOLDER);
+  }
+  function showMenu(open) {
+    menu.hidden = !open;
+    folderButton.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    menu.innerHTML = "";                                // dựng từ danh sách thật, thêm thư mục là tự có
+    Array.from(sel.options).forEach((o) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.setAttribute("role", "menuitem");
+      b.textContent = o.textContent;
+      b.classList.toggle("on", o.value === sel.value);
+      b.onclick = () => { showMenu(false); goHome(); chooseFolder(o.value); };
+      menu.appendChild(b);
+    });
+  }
   function chooseFolder(name) {
-    const sel = $("v_folder");
     if (Array.from(sel.options).some((o) => o.value === name) && sel.value !== name) {
       sel.value = name;
       sel.onchange();
     }
+    paintNav();
+    document.querySelector(".viewer-body").scrollTop = 0;
   }
-  document.querySelectorAll(".m-nav [data-nav]").forEach((b) => {
-    b.onclick = () => {
-      goHome();
-      if (b.dataset.nav !== "home") chooseFolder(b.dataset.nav);
-      nav(b.dataset.nav);
-      document.querySelector(".viewer-body").scrollTop = 0;
-    };
+  folderButton.onclick = () => showMenu(menu.hidden);
+  homeButton.onclick = () => { showMenu(false); goHome(); chooseFolder(HOME_FOLDER); };
+  document.addEventListener("pointerdown", (e) => {
+    if (!menu.hidden && !menu.contains(e.target) && !folderButton.contains(e.target)) showMenu(false);
   });
 
   // ---- ảnh thu nhỏ + thời lượng: chỉ tải khi thẻ sắp hiện ra, và chỉ trên điện thoại ----
@@ -74,6 +98,7 @@
     if (e.isIntersecting) { seen.unobserve(e.target); fill(e.target); }
   }), { rootMargin: "300px" });
   window.afterRender = () => {
+    paintNav();
     seen.disconnect();
     if (phone.matches) document.querySelectorAll("#v_list .shot:empty").forEach((s) => seen.observe(s));
   };

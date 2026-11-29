@@ -31,7 +31,8 @@ def update_settings(**kw) -> None:
     save_settings(s)
 
 
-DEFAULT_FOLDERS = ("video_le", "em_be")
+DEFAULT_FOLDERS = ("em_be", "HoatHinh", "Video TH97")   # công khai: khách xem / tải được
+PRIVATE_FOLDERS = ("video_le",)                          # tạo sẵn nhưng chỉ quản trị thấy
 
 
 def guest_may_see(path: Path) -> bool:
@@ -43,7 +44,7 @@ def guest_may_see(path: Path) -> bool:
 
 def ensure_default_folders() -> None:
     """Tạo sẵn các thư mục lưu video hay dùng (chưa có thì tạo)."""
-    for name in DEFAULT_FOLDERS:
+    for name in DEFAULT_FOLDERS + PRIVATE_FOLDERS:
         try:
             (config.MEDIA_DIR / name).mkdir(parents=True, exist_ok=True)
         except OSError as e:       # ổ chứa video chưa cho ghi: web vẫn phải khởi động được

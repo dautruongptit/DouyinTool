@@ -411,3 +411,24 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
   .dtp-time{font-size:11px}
   .dtp .switch{margin:0 2px}
 }
+
+/* ====== khung theo tỉ lệ video + vòng xoay đang tải ====== */
+.dtp{--maxh:68vh}
+#t1b .dtp{--maxh:62vh}
+.theater .dtp,#t1b .split.theater .dtp{--maxh:85vh}
+.dtp.sized:not(.is-full){width:min(100%,calc(var(--maxh) * var(--ratio)));align-self:center;margin-left:auto;margin-right:auto}
+.dtp.sized:not(.is-full) video{width:100%!important;height:auto!important;max-height:none!important;
+  min-height:0!important;aspect-ratio:var(--ratio)}
+/* video quá dọc trên màn rộng: giữ khung đủ rộng cho các nút */
+@media (min-width:761px){ .dtp.sized:not(.is-full){min-width:min(100%,320px)} }
+@media (max-width:760px){
+  .dtp{--maxh:calc(100vh - 112px);--maxh:calc(100dvh - 112px)}
+  .dtp.sized:not(.is-full) video{min-height:200px!important}
+  body.watching .viewer-play.tall{position:static}   /* video dọc cao gần hết màn: không dính, để cuộn xem danh sách */
+}
+.dtp-load{position:absolute;top:calc(50% - 14px);left:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;
+  border:5px solid rgba(255,255,255,.25);border-top-color:#fff;animation:dtp-spin .8s linear infinite;pointer-events:none}
+.dtp-load[hidden]{display:none}
+@keyframes dtp-spin{to{transform:rotate(360deg)}}
+/* đang tải thì ẩn nút phát giữa hình để không chồng lên vòng xoay */
+@container (max-width:600px){ .dtp.loading .dtp-side .ic.play{visibility:hidden} }

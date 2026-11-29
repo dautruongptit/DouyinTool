@@ -16,6 +16,7 @@
     full: svg("M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"),
   };
   const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+  const BUFFER_AHEAD = 10;                               // giây video đệm trước khi phát tiếp sau khi nghẽn
   const wide = window.matchMedia("(min-width: 761px)");
   const isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -97,7 +98,11 @@
     right.insertBefore(autoLabel, right.firstChild);
 
     // ---- phát, tiếng, thời gian ----
-    const toggle = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
+    let holdTimer = 0;
+    const toggle = () => {
+      if (holdTimer) { release(true); return; }          // đang chờ đệm mà người dùng bấm: phát ngay
+      if (video.paused) video.play().catch(() => {}); else video.pause();
+    };
     const seek = (s) => {
       if (!isFinite(video.duration)) return;
       video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + s));
@@ -115,7 +120,12 @@
     }
     ["timeupdate", "progress", "loadedmetadata", "emptied", "seeked"].forEach((n) => video.addEventListener(n, paint));
     video.addEventListener("play", () => { play.innerHTML = ICON.pause; wake(); });
-    video.addEventListener("pause", () => { play.innerHTML = video.ended ? ICON.again : ICON.play; wake(); });
+    video.addEventListener("pause", () => {
+      if (holdTimer) return;                             // tạm dừng để chờ đệm, không phải người dùng dừng
+      play.innerHTML = video.ended ? ICON.again : ICON.play;
+      busy(false);
+      wake();
+    });
     video.addEventListener("emptied", () => { play.innerHTML = ICON.play; });
     video.addEventListener("volumechange", () => {
       sound.innerHTML = video.muted || !video.volume ? ICON.mute : ICON.sound;
@@ -202,6 +212,54 @@
       try { localStorage.setItem("dtp_cc", ccOn ? "1" : "0"); } catch (e) {}
       showCc();
     };
+
+    // ---- đang tải: vòng xoay; nghẽn thì đệm trước BUFFER_AHEAD giây rồi mới phát tiếp (đỡ giật liên tục) ----
+    const spinner = el("div", "dtp-load");
+    spinner.setAttribute("role", "status");
+    spinner.setAttribute("aria-label", "Đang tải");
+    spinner.hidden = true;
+    box.appendChild(spinner);
+    video.preload = "auto";
+    const busy = (on) => { spinner.hidden = !on; box.classList.toggle("loading", on); };
+    const bufferedAhead = () => {
+      for (let i = 0; i < video.buffered.length; i++) {
+        if (video.buffered.start(i) <= video.currentTime + 0.5 && video.buffered.end(i) >= video.currentTime) {
+          return video.buffered.end(i) - video.currentTime;
+        }
+      }
+      return 0;
+    };
+    function release(play_) {
+      clearInterval(holdTimer);
+      holdTimer = 0;
+      if (play_) video.play().catch(() => busy(false));
+    }
+    function hold() {
+      if (holdTimer || video.seeking || video.paused || video.currentTime < 0.1) return;
+      const began = Date.now();
+      holdTimer = setInterval(() => {
+        const ahead = bufferedAhead(), left = (video.duration || 0) - video.currentTime;
+        // đủ đệm, hoặc đã tải tới cuối, hoặc chờ quá lâu (mạng quá yếu) thì phát tiếp
+        if (ahead >= Math.min(BUFFER_AHEAD, left - 0.5) || Date.now() - began > 20000) release(true);
+      }, 400);
+      video.pause();
+    }
+    video.addEventListener("waiting", () => { busy(true); hold(); });
+    video.addEventListener("seeking", () => busy(true));
+    video.addEventListener("loadstart", () => busy(!!video.autoplay));
+    video.addEventListener("play", () => { if (video.readyState < 3) busy(true); });
+    ["playing", "canplay", "seeked", "error"].forEach((n) => video.addEventListener(n, () => { if (!holdTimer) busy(false); }));
+    video.addEventListener("emptied", () => { release(false); busy(false); });
+
+    // khung phát cao / thấp theo đúng tỉ lệ video: không viền đen, không cắt hình
+    video.addEventListener("loadedmetadata", () => {
+      if (!video.videoWidth || !video.videoHeight) return;
+      const ratio = video.videoWidth / video.videoHeight, tall = ratio < 1;
+      box.style.setProperty("--ratio", ratio.toFixed(4));
+      box.classList.add("sized");
+      const holder = box.closest(".viewer-play");
+      if (holder) holder.classList.toggle("tall", tall);
+    });
 
     // ---- rạp + toàn màn hình ----
     theater.onclick = () => {
@@ -303,7 +361,6 @@
       }
       lastTap = now;
       tapTimer = setTimeout(() => {                      // chạm một lần: phát / tạm dừng
-        showFlash(video.paused ? "▶ Phát" : "⏸ Tạm dừng");
         toggle();
         wake();
       }, 300);

@@ -19,6 +19,23 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.11.0
+
+**Thêm**
+- [Web] Tự tạo thư mục `Video TH97` và `HoatHinh`, có trong ô "Lưu vào thư mục".
+
+**Thay đổi**
+- [Web] Khách (không đăng nhập) và tab "5. Video Douyin" xem được `em_be`, `HoatHinh`, `Video TH97`; **không còn xem `video_le`**. Thanh dưới trên điện thoại: Trang chủ (luôn về Em bé) · nút thư mục bật danh sách · Đăng nhập, thêm thư mục không bị tràn.
+
+## 5.10.0
+
+**Thay đổi**
+- [Web] Khung phát cao/thấp theo tỉ lệ video (không viền đen, không cắt hình).
+- [Web] Chạm để phát/dừng không còn hiện chữ.
+
+**Thêm**
+- [Web] Vòng xoay khi đang tải; nếu bị nghẽn thì đệm trước 10 giây rồi mới phát tiếp.
+
 ## 5.9.1
 
 **Sửa lỗi**

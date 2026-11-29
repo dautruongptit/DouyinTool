@@ -51,7 +51,7 @@ Danh sách video xếp theo thời gian tải về, mới nhất là số 1; gõ
 Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
 
 ### Xem trên điện thoại
-Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **←** để quay lại. Thanh dưới chọn **Em bé** / **Video lẻ**.
+Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **←** để quay lại. Thanh dưới: **Trang chủ** về Em bé; nút giữa (tên thư mục đang xem) mở danh sách để đổi thư mục.
 
 ### Trình phát
 - Phím tắt: **cách** phát/dừng · **← →** tua 10 giây · **F** toàn màn hình · **M** tắt tiếng · **T** chế độ rạp · **C** phụ đề.
@@ -61,7 +61,7 @@ Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **
 
 ### Đăng nhập
 - Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.
-- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem và tải được video trong `em_be` và `video_le`).
+- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem và tải được video trong `em_be`, `HoatHinh` và `Video TH97`).
 - Đổi mật khẩu: `docker compose exec web python -m web.auth`, chép 2 dòng in ra vào `.env`, rồi `docker compose up -d`.
 
 ### Cài web như app trên điện thoại

@@ -276,7 +276,7 @@ function playVideo(v, autoplay) {
   $("l_now").textContent = "#" + v.stt + " — " + v.name;
   $("l_list").querySelectorAll("li").forEach((li, n) => {
     li.classList.toggle("on", n === i);
-    if (n === i && autoplay) li.scrollIntoView({ block: "nearest" });
+    if (n === i && autoplay && !matchMedia("(max-width: 760px)").matches) li.scrollIntoView({ block: "nearest" });
   });
   refreshPlayerButtons();
 }

@@ -35,7 +35,8 @@ function play(i, autoplay) {
   $("m_meta").textContent = whenText(list[i].time) + " · " + list[i].mb + " MB";
   $("v_list").querySelectorAll("li").forEach((li, n) => {
     li.classList.toggle("on", n === i);
-    if (n === i && autoplay) li.scrollIntoView({ block: "nearest" });   // chỉ cuộn khi người dùng tự chuyển video
+    // chỉ cuộn danh sách trên màn rộng: trên điện thoại cuộn sẽ đẩy mất khung video
+    if (n === i && autoplay && !matchMedia("(max-width: 760px)").matches) li.scrollIntoView({ block: "nearest" });
   });
   buttons();
 }
@@ -88,15 +89,17 @@ function renderList() {
 
 $("v_search").oninput = renderList;
 
-// tab này chỉ có 2 thư mục, em_be đứng đầu
-const VIEW_FOLDERS = ["em_be", "video_le"];
+// tab này chỉ có các thư mục công khai, em_be đứng đầu (khớp store.DEFAULT_FOLDERS)
+const VIEW_FOLDERS = ["em_be", "HoatHinh", "Video TH97"];
+const FOLDER_LABELS = { em_be: "Em bé", HoatHinh: "Hoạt hình", "Video TH97": "Video TH97" };
 
 async function start(prefer) {
   const have = (await get("/api/folders")).folders || [];
   const folders = VIEW_FOLDERS.filter((f) => have.includes(f));
   folders.forEach((f) => {
     const o = document.createElement("option");
-    o.value = o.textContent = f;
+    o.value = f;
+    o.textContent = FOLDER_LABELS[f] || f;
     $("v_folder").appendChild(o);
   });
   const pick = folders.includes(prefer) ? prefer : "em_be";   // mặc định mở thư mục Em bé

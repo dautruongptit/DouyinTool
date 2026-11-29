@@ -66,4 +66,13 @@
   .m-nav svg{width:22px;height:22px;fill:currentColor}
   .m-nav .on{color:#fff}
   body.embed .m-nav a{display:none}
+  /* danh sách thư mục bật lên phía trên nút giữa; nhiều thư mục thì cuộn trong khung */
+  .m-folders{display:flex;flex-direction:column;position:fixed;z-index:40;left:50%;transform:translateX(-50%);
+    bottom:calc(58px + env(safe-area-inset-bottom));min-width:190px;max-width:80vw;max-height:55vh;overflow:auto;
+    background:#212121;border:1px solid #333;border-radius:14px;padding:6px 0;box-shadow:0 8px 28px rgba(0,0,0,.6)}
+  .m-folders[hidden]{display:none}
+  .m-folders button{flex:none;display:block;width:100%;min-height:48px;padding:0 18px;background:none;border:0;
+    border-radius:0;color:#eee;font-size:15px;text-align:center}
+  .m-folders button.on{color:#7ab4ff;font-weight:700;background:#2c2c2c}
+  body.dtp-full .m-folders{display:none}
 }
