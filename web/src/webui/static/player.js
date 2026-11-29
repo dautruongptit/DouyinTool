@@ -103,6 +103,7 @@
       video.currentTime = Math.min(video.duration, Math.max(0, video.currentTime + s));
     };
     function paint() {
+      if (box.classList.contains("idle")) return;          // thanh đang ẩn thì khỏi vẽ lại (đỡ giật trên máy yếu)
       const d = video.duration || 0, t = video.currentTime || 0;
       let buffered = 0;
       for (let i = 0; i < video.buffered.length; i++) buffered = Math.max(buffered, video.buffered.end(i));
@@ -256,6 +257,7 @@
     let hideTimer = 0, lastTap = 0, tapTimer = 0, start = null;
     function wake() {
       box.classList.remove("idle");
+      paint();
       clearTimeout(hideTimer);
       if (!video.paused) hideTimer = setTimeout(() => { if (menu.hidden) box.classList.add("idle"); }, 2800);
     }

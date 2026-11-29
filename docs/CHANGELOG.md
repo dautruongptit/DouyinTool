@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.9.1
+
+**Sửa lỗi**
+- [Web] Giảm tải giao diện khi xem video trên Android yếu: bỏ hiệu ứng làm mờ ảnh thu nhỏ; thanh điều khiển đã ẩn thì không còn được vẽ. (Chưa kiểm chứng trên máy bị giật.)
+
 ## 5.9.0
 
 **Thay đổi**

@@ -300,7 +300,7 @@ input.vsearch{width:100%;margin-top:8px;flex:none}
   object-fit:contain;touch-action:manipulation}
 .dtp-bar{position:absolute;left:0;right:0;bottom:0;padding:14px 8px 4px;color:#fff;
   background:linear-gradient(transparent,rgba(0,0,0,.82));transition:opacity .2s}
-.dtp.idle .dtp-bar{opacity:0;pointer-events:none}
+.dtp.idle .dtp-bar{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s,visibility 0s .2s}
 .dtp.idle{cursor:none}
 .dtp-track{position:relative;height:16px;cursor:pointer;touch-action:none}
 .dtp-track::before,.dtp-track .buf,.dtp-track .done{content:"";position:absolute;left:0;top:6px;height:4px;border-radius:2px}

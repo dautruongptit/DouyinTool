@@ -57,12 +57,11 @@
       const m = await r.json();
       if (m.thumb) {
         const url = "/api/thumb?" + q;
-        const back = document.createElement("div"), img = document.createElement("img");
-        back.className = "blur";
-        back.style.backgroundImage = 'url("' + url + '")';
+        const img = document.createElement("img");
         img.alt = "";
+        img.decoding = "async";
         img.src = url;
-        shot.append(back, img);
+        shot.appendChild(img);
       }
       if (m.dur) {
         const badge = document.createElement("span");
