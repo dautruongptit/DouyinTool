@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f1626">
+  <title>Đăng nhập - Douyin Tool</title>
+  <link rel="stylesheet" href="/static/styles.css?v={{ version }}">
+</head>
+<body>
+<form id="login_form" class="login-box">
+  <h1>Douyin Tool</h1>
+  <label>Tên đăng nhập
+    <input id="lg_user" type="text" autocomplete="username" autocapitalize="none" required>
+  </label>
+  <label>Mật khẩu
+    <input id="lg_pass" type="password" autocomplete="current-password" required>
+  </label>
+  <button class="primary" type="submit">Đăng nhập</button>
+  <div id="lg_msg" class="muted" role="alert"></div>
+  <a href="/view">Chỉ xem video</a>
+</form>
+<script>
+  const form = document.getElementById("login_form"), msg = document.getElementById("lg_msg");
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    msg.textContent = "Đang kiểm tra...";
+    try {
+      const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: document.getElementById("lg_user").value.trim(),
+                               password: document.getElementById("lg_pass").value }) });
+      if (r.ok) { location.replace("/"); return; }
+      msg.textContent = (await r.json()).error || "Không đăng nhập được.";
+    } catch (err) { msg.textContent = "Không kết nối được máy chủ."; }
+  };
+</script>
+</body>
+</html>

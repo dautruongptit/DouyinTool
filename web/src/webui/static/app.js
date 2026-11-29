@@ -14,6 +14,7 @@ async function api(path, opts) {
   const r = await fetch(path, Object.assign({ headers: { "Content-Type": "application/json" } }, opts));
   let data = {};
   try { data = await r.json(); } catch (e) {}
+  if (r.status === 401) location.replace("/login");      // phiên hết hạn
   if (!r.ok) throw new Error(data.error || ("Lỗi " + r.status));
   return data;
 }
@@ -58,12 +59,22 @@ function cleanLog() {
 // ---------- tabs ----------
 document.querySelectorAll(".tab").forEach((t) => {
   t.onclick = () => {
-    if (!t.classList.contains("active")) cleanLog();
+    if (!t.classList.contains("active")) {
+      cleanLog();
+      document.querySelectorAll("video").forEach((v) => v.pause());   // rời tab thì dừng video
+      const inner = $("f_viewer").contentDocument;                     // kể cả video trong tab 5
+      if (inner) inner.querySelectorAll("video").forEach((v) => v.pause());
+    }
     document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
     document.querySelectorAll(".panel").forEach((x) => x.classList.remove("active"));
     t.classList.add("active");
     $(t.dataset.tab).classList.add("active");
     $("cur_tab").textContent = t.textContent;
+    if (t.dataset.tab === "t5") {                    // chỉ nạp khi mở tab; mở lại thì cập nhật danh sách mới
+      const f = $("f_viewer");
+      if (!f.getAttribute("src")) f.src = f.dataset.src;
+      else if (f.contentWindow.refreshList) f.contentWindow.refreshList();
+    }
     setMenu(false);                 // điện thoại: chọn xong thì đóng menu
   };
 });
@@ -554,6 +565,11 @@ $("b_single").onclick = async () => {
 function escapeHtml(s) {
   return (s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
+
+$("b_logout").onclick = async () => {
+  await fetch("/api/logout", { method: "POST" });
+  location.replace("/");
+};
 
 // ---------- khởi động ----------
 loadFolders().catch(() => {});

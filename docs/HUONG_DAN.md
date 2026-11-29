@@ -45,6 +45,11 @@ Trên điện thoại, bấm **☰** ở góc trên trái để chọn tab.
 
 Trên web, nhật ký mặc định ẩn; bấm **Hiện nhật ký** để xem.
 
+### Đăng nhập
+- Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.
+- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video.
+- Đổi mật khẩu: `docker compose exec web python -m web.auth`, chép 2 dòng in ra vào `.env`, rồi `docker compose up -d`.
+
 ### Cài web như app trên điện thoại
 - **Android (Chrome):** mở trang → menu ⋮ → **Cài đặt ứng dụng** (hoặc *Thêm vào màn hình chính*).
 - **iPhone (Safari):** mở trang → nút **Chia sẻ** → **Thêm vào MH chính**.

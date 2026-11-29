@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Video Douyin - Douyin Tool</title>
+  <link rel="manifest" href="/static/manifest.json?v={{ version }}" crossorigin="use-credentials">
+  <meta name="theme-color" content="#0f1626">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v={{ version }}">
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png?v={{ version }}">
+  <link rel="stylesheet" href="/static/styles.css?v={{ version }}">
+</head>
+<body class="viewer">
+<script>
+  // nhúng trong tab 5 của trang quản trị thì ẩn phần đầu trang
+  if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");
+</script>
+<div class="viewer-head">
+  <h1>Douyin Tool</h1>
+  <a href="/login">Đăng nhập</a>
+</div>
+<nav class="viewer-tabs"><span class="viewer-tab">5. Video Douyin</span></nav>
+<div class="viewer-body">
+  <div class="viewer-play">
+    <video id="v_player" controls playsinline preload="metadata"></video>
+    <div class="pctl">
+      <button id="v_prev">⏮ Trước</button>
+      <button id="v_back">⏪ 10s</button>
+      <button id="v_replay">↻ Xem lại</button>
+      <button id="v_fwd">10s ⏩</button>
+      <button id="v_next">Sau ⏭</button>
+    </div>
+    <label class="chk"><input id="v_auto" type="checkbox" checked> Tự phát video kế tiếp</label>
+    <div id="v_now" class="muted">Chưa chọn video.</div>
+  </div>
+  <div class="viewer-list">
+    <label>Thư mục
+      <select id="v_folder"></select>
+    </label>
+    <ul id="v_list" class="vlist"></ul>
+  </div>
+</div>
+<script src="/static/viewer.js?v={{ version }}"></script>
+</body>
+</html>

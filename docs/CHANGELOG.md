@@ -19,6 +19,17 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.0.0
+
+**Thay đổi lớn**
+- [Web] Phải đăng nhập (`/login`) mới dùng được các chức năng. Chưa đăng nhập thì `/` chỉ có tab **5. Video Douyin** (xem video); quản trị cũng có tab này.
+
+**Thêm**
+- [Web] Một tài khoản quản trị; mật khẩu lưu dạng băm PBKDF2, đổi qua `.env` (`ADMIN_USER`, `ADMIN_PASSWORD_HASH`). Sai 5 lần khoá 5 phút.
+
+**Sửa lỗi**
+- [Web] Chuyển tab thì video đang phát tự dừng.
+
 ## 4.9.0
 
 **Thay đổi**

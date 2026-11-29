@@ -4,6 +4,7 @@ Phục vụ giao diện + REST API + job nền + proxy noVNC trong cùng một t
 Nghiệp vụ gọi thẳng vào douyin_core (không chép code).
 """
 import asyncio
+import os
 import re
 import shutil
 from datetime import datetime
@@ -19,7 +20,7 @@ from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
 from douyin_core import pipeline, subtitles
 
-from . import config, store
+from . import auth, config, store
 from .jobs import manager
 
 app = FastAPI(title="Douyin Tool (web)", version=__version__)
@@ -27,6 +28,9 @@ app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static
 if config.NOVNC_DIR.is_dir():
     app.mount("/novnc", StaticFiles(directory=str(config.NOVNC_DIR), html=True), name="novnc")
 templates = Jinja2Templates(directory=str(config.TEMPLATES_DIR))
+# MẶC ĐỊNH CHẶN: khách chỉ xem video; mọi chức năng khác (kể cả /novnc, /websockify) cần đăng nhập quản trị
+app.add_middleware(auth.AuthGate, auth=auth.Auth(config.APP_DIR, os.environ.get("ADMIN_USER", ""),
+                                                 os.environ.get("ADMIN_PASSWORD_HASH", "")))
 store.clean_temp(0)               # khởi động lại thì dọn sạch file tạm cũ
 
 
@@ -125,6 +129,8 @@ def _busy_guard():
 # ----------------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request):
+    if not request.scope.get("admin"):
+        return view(request)
     s = store.load_settings()
     return templates.TemplateResponse(request, "index.html", {
         "version": __version__,
@@ -134,6 +140,16 @@ def index(request: Request):
         "spoken_langs": list(subtitles.SPOKEN_LANGS.keys()),
         "default_model": config.DEFAULT_WHISPER_MODEL,
     })
+
+
+@app.get("/view", response_class=HTMLResponse)
+def view(request: Request):
+    return templates.TemplateResponse(request, "viewer.html", {"version": __version__})
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request):
+    return templates.TemplateResponse(request, "login.html", {"version": __version__})
 
 
 @app.get("/health")

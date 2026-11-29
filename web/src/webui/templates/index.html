@@ -19,6 +19,7 @@
   <button id="b_menu" aria-controls="tabs" aria-expanded="false" aria-label="Mở menu">☰</button>
   <h1>Douyin Tool <span class="ver">bản web v{{ version }}</span></h1>
   <span id="cur_tab"></span>
+  <div class="user-links"><button id="b_logout">Đăng xuất</button></div>
 </header>
 <div id="menu_back"></div>
 
@@ -28,6 +29,7 @@
   <button class="tab" data-tab="t2">2. Ghép video + watermark</button>
   <button class="tab" data-tab="t3">3. Phụ đề SRT</button>
   <button class="tab" data-tab="t4">4. Watermark + nền</button>
+  <button class="tab" data-tab="t5">5. Video Douyin</button>
 </nav>
 
 <main>
@@ -230,6 +232,11 @@
     </div>
     <div class="btns"><button id="b_single" class="primary">Xử lý</button></div>
     <div id="u_result" class="muted">Chỉ dùng video bạn có quyền sử dụng. Nên để video chính thu còn 85% để thấy nền.</div>
+  </section>
+
+  <!-- ================= TAB 5: xem video (cùng trang khách thấy) ================= -->
+  <section id="t5" class="panel">
+    <iframe id="f_viewer" title="Video Douyin" data-src="/view?embed=1" allow="fullscreen; autoplay"></iframe>
   </section>
 </main>
 
