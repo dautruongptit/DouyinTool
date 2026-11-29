@@ -31,6 +31,18 @@ def update_settings(**kw) -> None:
     save_settings(s)
 
 
+DEFAULT_FOLDERS = ("video_le", "em_be")
+
+
+def ensure_default_folders() -> None:
+    """Tạo sẵn các thư mục lưu video hay dùng (chưa có thì tạo)."""
+    for name in DEFAULT_FOLDERS:
+        try:
+            (config.MEDIA_DIR / name).mkdir(parents=True, exist_ok=True)
+        except OSError as e:       # ổ chứa video chưa cho ghi: web vẫn phải khởi động được
+            print(f"Không tạo được thư mục {name}: {e}")
+
+
 def list_media_folders() -> list:
     """Các thư mục con trong /data/media (mỗi kênh một thư mục)."""
     try:

@@ -26,12 +26,12 @@
   <div class="viewer-play">
     <video id="v_player" controls playsinline preload="metadata"></video>
     <div class="pctl">
-      <button id="v_prev">⏮ Trước</button>
-      <button id="v_back">⏪ 10s</button>
-      <button id="v_replay">↻ Xem lại</button>
-      <button id="v_fwd">10s ⏩</button>
-      <button id="v_next">Sau ⏭</button>
-    </div>
+        <button id="v_prev" class="ic" title="Video trước" aria-label="Video trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+        <button id="v_back" class="ic" title="Tua lùi 10 giây" aria-label="Tua lùi 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6v12l-8-6zM21 6v12l-8-6z"/></svg><small>10</small></button>
+        <button id="v_replay" class="ic main" title="Xem lại từ đầu" aria-label="Xem lại từ đầu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1.5L7 6l5 4.500V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
+        <button id="v_fwd" class="ic" title="Tua tới 10 giây" aria-label="Tua tới 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6v12l8-6zM3 6v12l8-6z"/></svg><small>10</small></button>
+        <button id="v_next" class="ic" title="Video sau" aria-label="Video sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+      </div>
     <label class="chk"><input id="v_auto" type="checkbox" checked> Tự phát video kế tiếp</label>
     <div id="v_now" class="muted">Chưa chọn video.</div>
   </div>

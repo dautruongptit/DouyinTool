@@ -238,7 +238,7 @@ $("b_download").onclick = async () => {
 $("b_links").onclick = async () => {
   try {
     await post("/api/douyin/links", {
-      text: $("l_text").value, folder: $("l_folder").value.trim(), thumbs: $("l_thumbs").checked,
+      text: $("l_text").value, folder: $("l_folder").value, thumbs: $("l_thumbs").checked,
     });
     state.kind = "links";
     state.lastBusy = true;
@@ -300,7 +300,7 @@ function refreshSelection() {
 }
 
 async function loadPlayerList(selectRel) {
-  const folder = $("l_folder").value.trim() || "video_le";
+  const folder = $("l_folder").value || "video_le";
   const d = await get("/api/videos?folder=" + encodeURIComponent(folder));
   plist = d.videos || [];
   const have = new Set(plist.map((v) => v.rel));
@@ -311,12 +311,13 @@ async function loadPlayerList(selectRel) {
     const li = document.createElement("li");
     li.innerHTML = '<input type="checkbox" class="pick" aria-label="Chọn video">' +
       '<span title="' + escapeHtml(v.name) + '">' + escapeHtml(v.name) + "</span><small>" + v.mb +
-      ' MB</small><a href="/api/download?rel=' + encodeURIComponent(v.rel) + '">Tải về</a>' +
-      '<button class="del" title="Xóa khỏi server">Xóa</button>';
+      ' MB</small><a class="ic dl" title="Tải về máy" aria-label="Tải về máy" href="/api/download?rel=' +
+      encodeURIComponent(v.rel) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v9l3.500-3.500 1.400 1.400L12 16.800l-5.900-5.900 1.400-1.400L11 13zM5 18h14v2H5z"/></svg></a>' +
+      '<button class="ic del" title="Xóa khỏi server" aria-label="Xóa khỏi server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 12H7z"/></svg></button>';
     const cb = li.querySelector(".pick");
     cb.checked = picked.has(v.rel);
     cb.onchange = () => { cb.checked ? picked.add(v.rel) : picked.delete(v.rel); refreshSelection(); };
-    li.onclick = (e) => { if (!["A", "BUTTON", "INPUT"].includes(e.target.tagName)) playVideo(v, true); };
+    li.onclick = (e) => { if (!e.target.closest("a, button, input")) playVideo(v, true); };
     li.querySelector(".del").onclick = () => askDelete(v);
     ul.appendChild(li);
   });
@@ -392,7 +393,11 @@ $("del_ok").onclick = async () => {
 };
 
 $("l_reload").onclick = () => loadPlayerList().catch((e) => toast(e.message));
-$("l_folder").onchange = () => loadPlayerList().catch((e) => toast(e.message));
+$("l_folder").onchange = () => {
+  try { localStorage.setItem("l_folder", $("l_folder").value); } catch (e) {}   // nhớ lựa chọn trên máy này
+  picked.clear();
+  loadPlayerList().catch((e) => toast(e.message));
+};
 $("l_player").onerror = () => {
   if ($("l_player").getAttribute("src")) {
     $("l_now").textContent = "Trình duyệt không phát được video này (có thể do chuẩn nén). Bấm “Tải về” để xem trên máy.";
@@ -408,8 +413,30 @@ $("b_novnc").onclick = () => {
 $("vnc_close").onclick = () => { $("vnc_modal").classList.add("hidden"); $("vnc_frame").src = "about:blank"; };
 
 // ================= TAB 2: ghép =================
+// ô "Lưu vào thư mục" ở tab 1b: 2 thư mục mặc định đứng đầu, rồi tới các thư mục đã có
+function fillSaveFolders(folders) {
+  const sel = $("l_folder");
+  let want = sel.value;
+  if (!state.folderRestored) {
+    try { want = localStorage.getItem("l_folder") || want; } catch (e) {}
+    state.folderRestored = true;
+  }
+  folders.forEach((f) => {
+    if (!Array.from(sel.options).some((o) => o.value === f)) {
+      const o = document.createElement("option");
+      o.value = o.textContent = f;
+      sel.appendChild(o);
+    }
+  });
+  if (Array.from(sel.options).some((o) => o.value === want) && sel.value !== want) {
+    sel.value = want;
+    loadPlayerList().catch(() => {});
+  }
+}
+
 async function loadFolders() {
   const d = await get("/api/folders");
+  fillSaveFolders(d.folders || []);
   ["c_folder", "s_folder"].forEach((id) => {
     const sel = $(id);
     const cur = sel.value;

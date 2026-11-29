@@ -56,7 +56,7 @@ async function start(prefer) {
     o.value = o.textContent = f;
     $("v_folder").appendChild(o);
   });
-  const pick = folders.includes(prefer) ? prefer : "video_le";
+  const pick = folders.includes(prefer) ? prefer : "em_be";   // mặc định mở thư mục Em bé
   if (folders.includes(pick)) $("v_folder").value = pick;
   await loadList();
 }

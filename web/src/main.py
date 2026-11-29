@@ -32,6 +32,7 @@ templates = Jinja2Templates(directory=str(config.TEMPLATES_DIR))
 app.add_middleware(auth.AuthGate, auth=auth.Auth(config.APP_DIR, os.environ.get("ADMIN_USER", ""),
                                                  os.environ.get("ADMIN_PASSWORD_HASH", "")))
 store.clean_temp(0)               # khởi động lại thì dọn sạch file tạm cũ
+store.ensure_default_folders()
 
 
 # ----------------------------------------------------------------------------

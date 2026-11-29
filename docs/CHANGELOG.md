@@ -19,6 +19,13 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.1.0
+
+**Thay đổi**
+- [Web] Tab "1b": "Lưu vào thư mục" là danh sách chọn (video_le, em_be và các thư mục đã có); tự tạo `video_le`, `em_be` nếu chưa có.
+- [Web] Tab "5. Video Douyin" mặc định mở thư mục `em_be`.
+- [Web] Nút trình phát và nút tải/xóa trong danh sách video nhỏ gọn, dạng biểu tượng.
+
 ## 5.0.0
 
 **Thay đổi lớn**

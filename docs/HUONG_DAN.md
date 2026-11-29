@@ -47,7 +47,7 @@ Trên web, nhật ký mặc định ẩn; bấm **Hiện nhật ký** để xem.
 
 ### Đăng nhập
 - Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.
-- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video.
+- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`).
 - Đổi mật khẩu: `docker compose exec web python -m web.auth`, chép 2 dòng in ra vào `.env`, rồi `docker compose up -d`.
 
 ### Cài web như app trên điện thoại
@@ -57,7 +57,7 @@ Trên web, nhật ký mặc định ẩn; bấm **Hiện nhật ký** để xem.
 Vẫn cần mạng và server đang chạy.
 
 ### Bản web: tab "1b. Tải video từ link"
-Dán link (mỗi dòng một link) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
+Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có) → dán link (mỗi dòng một link) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
 
 ### Bản web: tab "4. Watermark + nền"
 Có hai nguồn: *Tải file từ máy lên*, hoặc *Lấy từ link Douyin* (dán link → **Xử lý** → video đã đóng watermark tự lưu về máy bạn, server không giữ lại).

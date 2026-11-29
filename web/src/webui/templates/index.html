@@ -87,8 +87,11 @@
         placeholder="https://www.douyin.com/video/7707862010632899850&#10;https://www.douyin.com/user/self?modal_id=...&#10;https://v.douyin.com/..."></textarea>
     </label>
     <div class="row">
-      <label>Lưu vào thư mục (trong /data/media)
-        <input id="l_folder" type="text" value="video_le">
+      <label>Lưu vào thư mục
+        <select id="l_folder">
+          <option value="video_le">Video lẻ (video_le)</option>
+          <option value="em_be">Em bé (em_be)</option>
+        </select>
       </label>
       <label class="chk"><input id="l_thumbs" type="checkbox"> Tải kèm thumbnail PNG</label>
     </div>
@@ -101,11 +104,11 @@
         <button id="l_reload" class="small">↻ Nạp lại</button></div>
       <video id="l_player" controls playsinline preload="metadata"></video>
       <div class="pctl">
-        <button id="p_prev" title="Video trước">⏮ Trước</button>
-        <button id="p_back" title="Tua lùi 10 giây">⏪ 10s</button>
-        <button id="p_replay" title="Xem lại từ đầu">↻ Xem lại</button>
-        <button id="p_fwd" title="Tua tới 10 giây">10s ⏩</button>
-        <button id="p_next" title="Video sau">Sau ⏭</button>
+        <button id="p_prev" class="ic" title="Video trước" aria-label="Video trước"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h2v14H6zM19 5v14L9 12z"/></svg></button>
+        <button id="p_back" class="ic" title="Tua lùi 10 giây" aria-label="Tua lùi 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 6v12l-8-6zM21 6v12l-8-6z"/></svg><small>10</small></button>
+        <button id="p_replay" class="ic main" title="Xem lại từ đầu" aria-label="Xem lại từ đầu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1.5L7 6l5 4.500V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
+        <button id="p_fwd" class="ic" title="Tua tới 10 giây" aria-label="Tua tới 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6v12l8-6zM3 6v12l8-6z"/></svg><small>10</small></button>
+        <button id="p_next" class="ic" title="Video sau" aria-label="Video sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
       </div>
       <label class="chk"><input id="p_auto" type="checkbox"> Tự phát video kế tiếp</label>
       <div id="l_now" class="muted">Chưa chọn video.</div>
