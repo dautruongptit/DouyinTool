@@ -19,6 +19,14 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 4.3.1
+
+**Sửa lỗi**
+- [Lõi] Dán 1 link mà tải 2 video: link chứa hai ID (ví dụ `/video/<A>?modal_id=<B>`) bị tính là hai. Giờ mỗi link một video, ưu tiên `modal_id` (video đang mở).
+
+**Thay đổi**
+- [Web] [Máy tính] Tab "Tải video từ link" chỉ lưu đúng file video (không kèm `.json`, thumbnail; web vẫn tích được thumbnail).
+
 ## 4.3.0
 
 **Thêm**

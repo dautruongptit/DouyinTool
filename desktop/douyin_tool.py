@@ -528,7 +528,7 @@ def run_gui():
             messagebox.showwarning("Chưa chọn thư mục", "Chọn thư mục lưu video.")
             return
         cfg = dict(text=text, out=out, profile=str(app_data_dir() / "browser_profile"), channel=v_channel.get(),
-                   hidden=v_hidden.get(), thumbs=v_thumbs.get(), sleep=float(v_sleep.get()))
+                   hidden=v_hidden.get(), thumbs=False, info=False, sleep=float(v_sleep.get()))
 
         def wait_user(ready=None):
             q.put(("waiting", None))

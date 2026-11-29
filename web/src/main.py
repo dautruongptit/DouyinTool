@@ -45,7 +45,7 @@ class DownloadReq(BaseModel):
 class LinksReq(BaseModel):
     text: str                     # mỗi dòng một link video
     folder: str = ""             # thư mục trong /data/media
-    thumbs: bool = True
+    thumbs: bool = False          # mặc định chỉ tải đúng file video
 
 
 class Wm(BaseModel):
@@ -177,7 +177,7 @@ def douyin_links(req: LinksReq):
     folder = (req.folder or "").strip() or "video_le"
     out = store.safe_media_path(folder)
     cfg = dict(text=req.text, out=str(out), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
-               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs, sleep=2.0)
+               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs, info=False, sleep=2.0)
 
     def fn(job):
         res = douyin.fetch_videos(cfg, job.log, job.prog, job.wait_user, job.stop)

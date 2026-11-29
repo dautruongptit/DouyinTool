@@ -296,28 +296,35 @@ def resolve_dom_videos(need, browser, log, prog, stop):
 
 
 # ---- Tải video lẻ từ link (douyin.com/video/<id>, ...?modal_id=<id>, v.douyin.com/...) ----
-VIDEO_ID_PATTERNS = [r"[?&#](?:modal_id|vid|aweme_id|item_id)=(\d{15,21})", r"/(?:video|note|share/video)/(\d{15,21})"]
+# Thứ tự ƯU TIÊN: modal_id là video đang mở đè lên trang (video người dùng đang xem), rồi tới tham số khác,
+# cuối cùng mới đến ID trong đường dẫn (/video/<A>?modal_id=<B> nghĩa là đang xem B).
+VIDEO_ID_PATTERNS = [r"[?&#]modal_id=(\d{15,21})", r"[?&#](?:vid|aweme_id|item_id)=(\d{15,21})",
+                     r"/(?:video|note|share/video)/(\d{15,21})"]
 
 
 def parse_video_links(text):
-    """Tách mọi video trong đoạn chữ dán vào (mỗi dòng một link, hoặc lẫn trong chữ chia sẻ).
-    Trả về (danh sách ID video theo thứ tự, danh sách link rút gọn v.douyin.com)."""
+    """Tách video trong đoạn chữ dán vào: MỖI LINK CHỈ RA MỘT VIDEO (mỗi dòng một link, hoặc lẫn trong chữ chia sẻ,
+    hoặc nhiều link dính liền nhau). Trả về (danh sách ID theo thứ tự, danh sách link rút gọn v.douyin.com)."""
     ids, shorts = [], []
-    for line in (text or "").replace("\r", "\n").split("\n"):
+    for line in re.split(r"[\r\n]+|(?=https?://)", text or ""):
         line = line.strip()
         if not line:
             continue
-        found = []
+        found = None
         for pat in VIDEO_ID_PATTERNS:
-            found += re.findall(pat, line)
+            m = re.search(pat, line)
+            if m:
+                found = m.group(1)
+                break
         if not found and re.fullmatch(r"\d{15,21}", line):
-            found = [line]  # chỉ dán số ID
-        for i in found:
-            if i not in ids:
-                ids.append(i)
-        for s in re.findall(r"https?://v\.douyin\.com/[0-9A-Za-z_\-]+/?", line):
-            if not found and s not in shorts:
-                shorts.append(s)
+            found = line  # chỉ dán số ID
+        if found:
+            if found not in ids:
+                ids.append(found)
+            continue
+        m = re.search(r"https?://v\.douyin\.com/[0-9A-Za-z_\-]+/?", line)
+        if m and m.group(0) not in shorts:
+            shorts.append(m.group(0))
     return ids, shorts
 
 
@@ -377,7 +384,7 @@ def fetch_videos(cfg, log, prog, wait_user, stop):
                     raise
                 except Exception as e:
                     log(f"Không mở được link rút gọn {s}: {e}")
-            log(f"Có {len(ids)} video cần lấy thông tin.")
+            log(f"Có {len(ids)} video cần lấy thông tin: {', '.join(ids)}")
             for n, vid in enumerate(ids, 1):
                 if stop.is_set():
                     raise Stopped()
@@ -749,9 +756,10 @@ def download_items(cfg, res, log, prog, stop):
             else:
                 good, err = download_file(s, url, mp4, stop)
                 if good:
-                    (out / f"{name}.json").write_text(
-                        json.dumps({"id": vid, "desc": a.get("desc"), "create_time": a.get("create_time")},
-                                   ensure_ascii=False, indent=2), encoding="utf-8")
+                    if cfg.get("info", True):  # tải từ link: chỉ giữ đúng file video
+                        (out / f"{name}.json").write_text(
+                            json.dumps({"id": vid, "desc": a.get("desc"), "create_time": a.get("create_time")},
+                                       ensure_ascii=False, indent=2), encoding="utf-8")
                     log(f"[{i}/{len(items)}] đã tải: {mp4.name}")
                     ok += 1
                 else:
