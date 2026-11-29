@@ -198,6 +198,16 @@ def subtitle_vtt(video: Path) -> str:
     return "WEBVTT\n\n" + "\n\n".join(cues) + "\n" if cues else ""
 
 
+WATERMARK_FOLDERS = {"HoatHinh": "@TH97", "Video TH97": "@TH97"}   # tải từ đây ra thì đóng chữ này
+
+
+def watermark_text(path: Path) -> str:
+    """Chữ watermark cho video sắp tải về, hoặc "" nếu thư mục của nó không cần."""
+    parent = path.resolve().parent
+    base = config.MEDIA_DIR.resolve()
+    return next((text for name, text in WATERMARK_FOLDERS.items() if parent == base / name), "")
+
+
 def safe_media_path(rel: str) -> Path:
     """Ghép đường dẫn tương đối vào MEDIA_DIR, chặn thoát ra ngoài (path traversal)."""
     base = config.MEDIA_DIR.resolve()

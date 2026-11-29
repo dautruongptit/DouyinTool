@@ -20,8 +20,11 @@ function buttons() {
 // nút tải luôn trỏ tới video đang mở trong trình phát
 function setDownload() {
   const src = player.getAttribute("src"), a = $("v_dl");
+  const rel = src ? new URLSearchParams(src.split("?")[1]).get("rel") : "";
+  a.onclick = null;
   if (src) a.href = src.replace("/api/video?", "/api/download?");
   else a.removeAttribute("href");
+  if (needsMark(rel)) a.onclick = (e) => { e.preventDefault(); downloadMarked(rel, a); };
   a.classList.toggle("off", !src);
 }
 
@@ -78,7 +81,22 @@ function renderList() {
     copy.className = "copy";
     setupCopy(copy, showTitle(v));
     nice.append(words, copy);
+    let wideSave = null;
+    if (needsMark(v.rel)) {                          // thư mục có watermark: thêm nút tải ngay trên thẻ
+      const save = document.createElement("button");
+      save.type = "button";
+      save.className = "copy save";
+      save.title = save.ariaLabel = "Tải về (kèm watermark @TH97)";
+      save.innerHTML = SAVE_ICON;
+      save.onclick = (e) => { e.stopPropagation(); downloadMarked(v.rel, save); };
+      nice.appendChild(save);
+      const wide = save.cloneNode(true);             // cùng nút cho danh sách trên màn rộng
+      wide.className = "ic save-wide";
+      wide.onclick = (e) => { e.stopPropagation(); downloadMarked(v.rel, wide); };
+      wideSave = wide;
+    }
     li.append(shot, stt, name, info, nice);
+    if (wideSave) li.appendChild(wideSave);
     li.classList.toggle("on", i === index);
     li.onclick = () => { if (window.openWatch) window.openWatch(); play(i, true); };
     ul.appendChild(li);

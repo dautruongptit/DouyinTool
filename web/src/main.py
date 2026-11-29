@@ -20,7 +20,7 @@ from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
 from douyin_core import pipeline, subtitles, translate
 
-from . import auth, config, push, store, thumbs
+from . import auth, config, push, store, thumbs, wm
 from .jobs import manager
 
 app = FastAPI(title="Douyin Tool (web)", version=__version__)
@@ -34,6 +34,7 @@ app.add_middleware(auth.AuthGate, auth=auth.Auth(config.APP_DIR, os.environ.get(
 store.clean_temp(0)               # khởi động lại thì dọn sạch file tạm cũ
 store.ensure_default_folders()
 notifier = push.Push(config.APP_DIR)
+marker = wm.Marker(config.APP_DIR / "wm")
 push.FolderWatcher(config.MEDIA_DIR / "em_be", config.APP_DIR / "em_be_seen.json", notifier).start()
 
 
@@ -626,17 +627,32 @@ def subtitles_vtt(request: Request, rel: str):
     return Response(vtt, media_type="text/vtt; charset=utf-8") if vtt else Response(status_code=204)
 
 
+@app.get("/api/wm")
+def watermark_status(request: Request, rel: str):
+    """Chuẩn bị bản có watermark để tải: trả trạng thái, chưa có thì bắt đầu làm."""
+    p = _viewable(request, rel)
+    text = store.watermark_text(p)
+    return marker.status(p, text) if text else {"state": "ready", "pct": 100}
+
+
 @app.get("/api/download")
-def download(request: Request, rel: str):
+def download(request: Request, rel: str, wm: int = 0):
     try:
         p = store.safe_media_path(rel)
     except ValueError as e:
         raise HTTPException(400, str(e))
     if not p.is_file():
         raise HTTPException(404, "Không tìm thấy file.")
+    admin = request.scope.get("admin")
     # khách chỉ tải được VIDEO nằm trong thư mục công khai
-    if not request.scope.get("admin") and not (p.suffix.lower() in store.UPLOAD_EXT and store.guest_may_see(p)):
+    if not admin and not (p.suffix.lower() in store.UPLOAD_EXT and store.guest_may_see(p)):
         raise HTTPException(403, "Chỉ tải được video trong em_be, HoatHinh và Video TH97.")
+    text = store.watermark_text(p)
+    if text and (wm or not admin):          # khách luôn nhận bản có watermark; quản trị khi bấm tải ở trang xem
+        done = marker.ready(p, text)
+        if not done:
+            raise HTTPException(409, "Video đang được chèn watermark, thử lại sau.")
+        return FileResponse(str(done), filename=f"{p.stem}_TH97.mp4", media_type="video/mp4")
     return FileResponse(str(p), filename=p.name)
 
 

@@ -19,6 +19,12 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.13.0
+
+**Thêm**
+- [Web] Tải video ở `HoatHinh` và `Video TH97` từ trang xem thì được chèn watermark chữ `@TH97` di chuyển (như watermark nimokids). Có nút tải trên từng thẻ, hiện % khi máy chủ đang làm; bản đã làm được giữ 7 ngày trong `data/app/wm`.
+- [Lõi] `pipeline.add_watermark`.
+
 ## 5.12.0
 
 **Thêm**

@@ -432,3 +432,7 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
 @keyframes dtp-spin{to{transform:rotate(360deg)}}
 /* đang tải thì ẩn nút phát giữa hình để không chồng lên vòng xoay */
 @container (max-width:600px){ .dtp.loading .dtp-side .ic.play{visibility:hidden} }
+
+/* nút tải bản có watermark + phần trăm trong lúc máy chủ chuẩn bị */
+.wm-pct{font-size:12px;font-weight:700}
+@media (max-width:760px){ .vlist li .save-wide{display:none!important} }

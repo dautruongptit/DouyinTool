@@ -88,3 +88,8 @@
   button.copy:active{background:#2c2c2c}
   button.copy svg{width:20px;height:20px;fill:currentColor}
 }
+
+@media (max-width:760px){
+  .vlist li .nice button.save{color:#7ab4ff}
+  .vlist li .nice:has(button.save) button.copy{width:36px}
+}
