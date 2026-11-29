@@ -33,7 +33,7 @@ document.querySelectorAll(".tab").forEach((t) => {
 });
 
 // ---------- poll job ----------
-const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single"];
+const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links"];
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
@@ -67,6 +67,17 @@ async function poll() {
 }
 
 function onFinish(status, result) {
+  if (state.kind === "links") {
+    const box = $("l_result");
+    if (status === "done" && result) {
+      box.innerHTML = escapeHtml(result.message) + (result.files || []).map((f) =>
+        '<br><a href="/api/download?rel=' + encodeURIComponent(f) + '">Tải về máy: ' +
+        escapeHtml(f.split("/").pop()) + "</a>").join("");
+      loadFolders().catch(() => {});
+    } else {
+      box.textContent = "Chưa tải được, xem nhật ký ở dưới.";
+    }
+  }
   if (state.kind === "single" && status === "done" && result && result.download) {
     $("u_result").innerHTML = 'Xong. <a href="/api/download?rel=' + encodeURIComponent(result.download) +
       '">Tải video về máy</a>';
@@ -156,6 +167,18 @@ $("b_download").onclick = async () => {
     state.kind = "download";
     await post("/api/douyin/download", { ids: Array.from(selected) });
   } catch (e) { state.kind = null; toast(e.message); }
+};
+
+// ---------- TAB 1b: video lẻ từ link ----------
+$("b_links").onclick = async () => {
+  try {
+    await post("/api/douyin/links", {
+      text: $("l_text").value, folder: $("l_folder").value.trim(), thumbs: $("l_thumbs").checked,
+    });
+    state.kind = "links";
+    state.lastBusy = true;
+    $("l_result").textContent = "Đang lấy video... xem tiến độ ở dưới.";
+  } catch (e) { $("l_result").textContent = "Lỗi: " + e.message; toast(e.message); }
 };
 
 // noVNC

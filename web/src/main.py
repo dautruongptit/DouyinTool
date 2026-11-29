@@ -42,6 +42,12 @@ class DownloadReq(BaseModel):
     ids: list
 
 
+class LinksReq(BaseModel):
+    text: str                     # mỗi dòng một link video
+    folder: str = ""             # thư mục trong /data/media
+    thumbs: bool = True
+
+
 class Wm(BaseModel):
     mode: str = "text"            # text | logo | none
     text: str = "nimokids"
@@ -156,6 +162,36 @@ def douyin_list(req: ListReq):
         return f"Lấy danh sách xong: {len(res['items'])} video."
 
     if not manager.start("Lấy danh sách Douyin", fn):
+        _busy_guard()
+    return {"ok": True}
+
+
+@app.post("/api/douyin/links")
+def douyin_links(req: LinksReq):
+    """Tải video lẻ từ link: lấy thông tin rồi tải luôn (một lần bấm)."""
+    _busy_guard()
+    ids, shorts = douyin.parse_video_links(req.text)
+    if not ids and not shorts:
+        raise HTTPException(400, "Không thấy link video Douyin nào. Dán link douyin.com/video/<id>, link có "
+                                 "modal_id=<id> hoặc v.douyin.com/...")
+    folder = (req.folder or "").strip() or "video_le"
+    out = store.safe_media_path(folder)
+    cfg = dict(text=req.text, out=str(out), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
+               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs, sleep=2.0)
+
+    def fn(job):
+        res = douyin.fetch_videos(cfg, job.log, job.prog, job.wait_user, job.stop)
+        if not res["items"]:
+            raise RuntimeError("Không lấy được video nào từ các link này. Mở 'Màn hình Chrome' kiểm tra đăng nhập.")
+        msg = douyin.download_items(cfg, res, job.log, job.prog, job.stop)
+        if res["failed"]:
+            msg += f" | Không lấy được link: {', '.join(res['failed'][:10])}"
+        base = config.MEDIA_DIR.resolve()
+        files = [f.resolve().relative_to(base).as_posix()
+                 for a in res["items"] for f in sorted(out.glob(f"*_{a['aweme_id']}_*.mp4"))]
+        return {"message": msg, "files": files}
+
+    if not manager.start("Tải video từ link", fn):
         _busy_guard()
     return {"ok": True}
 

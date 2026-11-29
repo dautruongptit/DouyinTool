@@ -19,6 +19,14 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 4.2.0
+
+**Thêm**
+- [Web] Tab "1b. Tải video từ link": dán link, bấm một nút để tải video không logo Douyin, có link tải về máy.
+
+**Sửa lỗi**
+- [Web] Khung "cần đăng nhập / captcha" hiện được ở mọi tab; đường link trong trang dễ đọc hơn trên nền tối.
+
 ## 4.1.0
 
 **Thêm**

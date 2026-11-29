@@ -13,12 +13,18 @@
 
 <nav class="tabs">
   <button class="tab active" data-tab="t1">1. Tải kênh Douyin</button>
+  <button class="tab" data-tab="t1b">1b. Tải video từ link</button>
   <button class="tab" data-tab="t2">2. Ghép video + watermark</button>
   <button class="tab" data-tab="t3">3. Phụ đề SRT</button>
   <button class="tab" data-tab="t4">4. Watermark + nền</button>
 </nav>
 
 <main>
+    <div id="login_banner" class="banner hidden">
+      Douyin cần đăng nhập / giải captcha.
+      <button id="b_novnc">Mở màn hình Chrome</button>
+      <button id="b_continue" class="primary">Tôi đã đăng nhập xong — Tiếp tục</button>
+    </div>
   <!-- ================= TAB 1 ================= -->
   <section id="t1" class="panel active">
     <label>Link kênh Douyin
@@ -41,12 +47,6 @@
       <button id="b_login" title="Mở Chrome trên server để đăng nhập Douyin một lần (quét mã QR)">Đăng nhập Douyin (1 lần)</button>
     </div>
 
-    <div id="login_banner" class="banner hidden">
-      Douyin cần đăng nhập / giải captcha.
-      <button id="b_novnc">Mở màn hình Chrome</button>
-      <button id="b_continue" class="primary">Tôi đã đăng nhập xong — Tiếp tục</button>
-    </div>
-
     <div id="d_status" class="muted">Chưa có danh sách. Dán link kênh rồi bấm “Lấy danh sách video”.</div>
 
     <div class="tbl-wrap">
@@ -63,6 +63,23 @@
       <button id="d_uncheck_all">Bỏ chọn tất cả</button>
       <button id="d_check_new">Chỉ chọn video chưa tải</button>
     </div>
+  </section>
+
+  <!-- ================= TAB 1b: video lẻ từ link ================= -->
+  <section id="t1b" class="panel">
+    <label>Link video (mỗi dòng một link)
+      <textarea id="l_text" rows="6" style="width:100%;resize:vertical"
+        placeholder="https://www.douyin.com/video/7707862010632899850&#10;https://www.douyin.com/user/self?modal_id=...&#10;https://v.douyin.com/..."></textarea>
+    </label>
+    <div class="row">
+      <label>Lưu vào thư mục (trong /data/media)
+        <input id="l_folder" type="text" value="video_le">
+      </label>
+      <label class="chk"><input id="l_thumbs" type="checkbox" checked> Tải kèm thumbnail PNG</label>
+    </div>
+    <div class="btns"><button id="b_links" class="primary">Tải video</button></div>
+    <div id="l_result" class="muted">Video tải về không có logo Douyin. Chỉ tải video của tác giả đã đồng ý.
+      Nếu Douyin bắt đăng nhập, bấm “Mở màn hình Chrome” ở khung hiện ra.</div>
   </section>
 
   <!-- ================= TAB 2 ================= -->
