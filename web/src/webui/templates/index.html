@@ -212,6 +212,19 @@
   <pre id="log"></pre>
 </footer>
 
+<!-- ================= Hộp xác nhận xoá ================= -->
+<div id="del_modal" class="modal hidden">
+  <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="del_title">
+    <h3 id="del_title">Xóa video?</h3>
+    <p id="del_name"></p>
+    <p class="muted">File sẽ bị xóa hẳn khỏi server (kèm thumbnail nếu có), không khôi phục được.</p>
+    <div class="btns">
+      <button id="del_cancel">Hủy</button>
+      <button id="del_ok" class="danger">Xóa</button>
+    </div>
+  </div>
+</div>
+
 <!-- ================= noVNC modal ================= -->
 <div id="vnc_modal" class="modal hidden">
   <div class="modal-box">

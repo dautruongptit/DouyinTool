@@ -48,6 +48,10 @@ class LinksReq(BaseModel):
     thumbs: bool = False          # mặc định chỉ tải đúng file video
 
 
+class DeleteReq(BaseModel):
+    rel: str                      # đường dẫn video trong /data/media
+
+
 class Wm(BaseModel):
     mode: str = "text"            # text | logo | none
     text: str = "nimokids"
@@ -423,6 +427,19 @@ def video(rel: str):
         raise HTTPException(404, "Không tìm thấy video.")
     kind = {".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska"}.get(p.suffix.lower(), "video/mp4")
     return FileResponse(str(p), media_type=kind)
+
+
+@app.post("/api/video/delete")
+def video_delete(req: DeleteReq):
+    if manager.busy():
+        raise HTTPException(409, "Đang có việc chạy. Chờ xong rồi mới xoá.")
+    try:
+        gone = store.delete_video(req.rel)
+    except ValueError as e:
+        raise HTTPException(404, str(e))
+    except OSError as e:
+        raise HTTPException(500, f"Không xoá được file: {e.strerror or e}")
+    return {"ok": True, "deleted": gone}
 
 
 @app.get("/api/download")

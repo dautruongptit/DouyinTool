@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 4.4.0
+
+**Thêm**
+- [Web] Nút **Xóa** ở danh sách video (tab "1b"), có hộp xác nhận; xóa hẳn file trên server kèm `.json` và thumbnail. Không xóa được khi đang có việc chạy.
+
 ## 4.3.1
 
 **Sửa lỗi**

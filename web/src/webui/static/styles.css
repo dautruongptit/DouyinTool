@@ -101,3 +101,12 @@ footer{position:sticky;bottom:0;background:#0c1220;border-top:1px solid var(--li
   main{padding:10px 12px}
   #log{max-height:80px}
 }
+
+/* nút xoá + hộp xác nhận */
+.vlist button.del{padding:3px 8px;font-size:12px;background:transparent;border:1px solid #a13c3c;color:#ff8a8a}
+.confirm-box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;
+  width:min(440px,92vw);margin:auto}
+.confirm-box h3{margin:0 0 8px}
+.confirm-box p{margin:6px 0;overflow-wrap:anywhere}
+.confirm-box .btns{justify-content:flex-end}
+button.danger{background:#c0392b;border-color:#c0392b;color:#fff}

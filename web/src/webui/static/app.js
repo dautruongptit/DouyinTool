@@ -199,13 +199,51 @@ async function loadPlayerList(selectRel) {
   d.videos.forEach((v) => {
     const li = document.createElement("li");
     li.innerHTML = "<span title=\"" + escapeHtml(v.name) + "\">" + escapeHtml(v.name) + "</span><small>" + v.mb +
-      " MB</small><a href=\"/api/download?rel=" + encodeURIComponent(v.rel) + "\">Tải về</a>";
-    li.onclick = (e) => { if (e.target.tagName !== "A") playVideo(v, li); };
+      " MB</small><a href=\"/api/download?rel=" + encodeURIComponent(v.rel) + "\">Tải về</a>" +
+      "<button class=\"del\" title=\"Xóa khỏi server\">Xóa</button>";
+    li.onclick = (e) => { if (e.target.tagName !== "A" && e.target.tagName !== "BUTTON") playVideo(v, li); };
+    li.querySelector(".del").onclick = () => askDelete(v);
     ul.appendChild(li);
     if (v.rel === selectRel) playVideo(v, li);
   });
   if (!selectRel && !$("l_player").getAttribute("src")) $("l_now").textContent = "Bấm một video để xem.";
 }
+
+// ---- xoá video: luôn hỏi lại bằng hộp xác nhận ----
+let pendingDelete = null;
+
+function askDelete(v) {
+  pendingDelete = v;
+  $("del_name").textContent = v.name + " (" + v.mb + " MB)";
+  $("del_modal").classList.remove("hidden");
+  $("del_cancel").focus();            // phím Enter mặc định là Hủy
+}
+
+function closeDelete() {
+  pendingDelete = null;
+  $("del_modal").classList.add("hidden");
+}
+
+$("del_cancel").onclick = closeDelete;
+$("del_modal").onclick = (e) => { if (e.target === $("del_modal")) closeDelete(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && pendingDelete) closeDelete(); });
+
+$("del_ok").onclick = async () => {
+  const v = pendingDelete;
+  if (!v) return;
+  closeDelete();
+  const p = $("l_player");
+  if (p.getAttribute("src") === "/api/video?rel=" + encodeURIComponent(v.rel)) {  // đang phát thì nhả file trước
+    p.removeAttribute("src");
+    p.load();
+    $("l_now").textContent = "Bấm một video để xem.";
+  }
+  try {
+    await post("/api/video/delete", { rel: v.rel });
+    toast("Đã xóa: " + v.name);
+  } catch (e) { toast("Không xóa được: " + e.message); alert("Không xóa được: " + e.message); }
+  loadPlayerList().catch((e) => toast(e.message));
+};
 
 $("l_reload").onclick = () => loadPlayerList().catch((e) => toast(e.message));
 $("l_folder").onchange = () => loadPlayerList().catch((e) => toast(e.message));

@@ -81,6 +81,20 @@ def list_videos(folder: str, limit: int = 50) -> list:
              "mb": round(f.stat().st_size / 1e6, 1)} for f in files[:limit]]
 
 
+def delete_video(rel: str) -> list:
+    """Xoá hẳn 1 video trong media cùng file đi kèm (.json, thumbnail). Trả tên các file đã xoá."""
+    p = safe_media_path(rel)
+    if not p.is_file() or p.suffix.lower() not in UPLOAD_EXT:
+        raise ValueError("Không tìm thấy video.")
+    extra = [p.with_suffix(".json"), p.parent / f"{p.stem}.cover.jpg", p.parent / "thumbnails" / f"{p.stem}.png"]
+    gone = []
+    for f in [p] + extra:
+        if f.is_file():
+            f.unlink()
+            gone.append(f.name)
+    return gone
+
+
 def safe_media_path(rel: str) -> Path:
     """Ghép đường dẫn tương đối vào MEDIA_DIR, chặn thoát ra ngoài (path traversal)."""
     base = config.MEDIA_DIR.resolve()
