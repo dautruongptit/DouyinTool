@@ -7,10 +7,12 @@
   const ICON = {
     play: svg("M7 4l13 8-13 8z"),
     pause: svg("M6 5h4v14H6zM14 5h4v14h-4z"),
+    again: svg("M12 5V1.500L7 6l5 4.500V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"),
     sound: svg("M3 9v6h4l5 5V4L7 9H3zm13.500 3a4.500 4.500 0 0 0-2.500-4v8a4.500 4.500 0 0 0 2.500-4zM14 3.200v2.100a7 7 0 0 1 0 13.400v2.100a9 9 0 0 0 0-17.600z"),
     mute: svg("M3 9v6h4l5 5V4L7 9H3zm13.400 3L14 9.600 15.400 8.200l2.400 2.400 2.400-2.400 1.400 1.400L19.200 12l2.400 2.400-1.400 1.400-2.400-2.400-2.400 2.400L14 14.400z"),
     gear: svg("M19.400 13a7.500 7.500 0 0 0 0-2l2.100-1.600-2-3.500-2.500 1a7.600 7.600 0 0 0-1.700-1L15 3.300h-4l-.4 2.600a7.600 7.600 0 0 0-1.700 1l-2.500-1-2 3.500L6.600 11a7.500 7.500 0 0 0 0 2l-2.100 1.600 2 3.500 2.500-1c.5.4 1.1.7 1.700 1l.4 2.600h4l.4-2.600a7.600 7.600 0 0 0 1.700-1l2.500 1 2-3.500zM13 15.500a3.500 3.500 0 1 1 0-7 3.500 3.500 0 0 1 0 7z"),
     theater: svg("M3 6h18v12H3zm2 2v8h14V8z"),
+    rotate: svg("M7.500 21.500A11 11 0 0 1 1 12.500h1.500a9.500 9.500 0 0 0 4 7zM16.500 2.500A11 11 0 0 1 23 11.500h-1.500a9.500 9.500 0 0 0-4-7zM10.200 3L3 10.200 13.800 21l7.200-7.200zm3.600 15.900L5.100 10.200l5.100-5.100 8.700 8.700z"),
     full: svg("M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"),
   };
   const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
@@ -44,7 +46,6 @@
     if (!video) return;
     const take = (id) => document.getElementById(prefix + "_" + id);
     const autoLabel = take("auto").closest("label");
-    const autoHome = { parent: autoLabel.parentNode, next: autoLabel.nextSibling };
     const oldRow = take("prev").parentNode;
 
     autoLabel.title = "Auto play: tự phát video kế tiếp";   // khung hẹp chỉ còn công tắc
@@ -80,21 +81,20 @@
     const gear = button("gear", "Tốc độ phát", ICON.gear);
     const theater = button("theater", "Chế độ rạp (T)", ICON.theater);
     const full = button("full", "Toàn màn hình (F)", ICON.full);
+    const rotate = button("rotate", "Xoay ngang / dọc", ICON.rotate);
+    rotate.hidden = true;                               // chỉ hiện khi đang toàn màn hình
     const menu = el("div", "dtp-menu", "<div>Tốc độ</div>");
     menu.hidden = true;
     box.appendChild(menu);
 
     ["back", "fwd"].forEach((id) => take(id).classList.add("seek"));
     left.append(play, take("prev"), take("next"), take("back"), take("fwd"), take("replay"), sound, volume, time);
-    right.append(cc, gear, theater, take("dl"), full);
+    right.append(cc, gear, theater, take("dl"), rotate, full);
     oldRow.remove();
 
-    function placeAuto() {                              // màn rộng: Auto play trong thanh; điện thoại: chỗ cũ
-      if (wide.matches) right.insertBefore(autoLabel, right.firstChild);
-      else autoHome.parent.insertBefore(autoLabel, autoHome.parent.contains(autoHome.next) ? autoHome.next : autoHome.parent.firstChild);
-    }
-    wide.addEventListener("change", placeAuto);
-    placeAuto();
+    // công tắc Auto play luôn nằm trong thanh điều khiển, không kèm chữ (di chuột / giữ để xem tên)
+    take("auto").setAttribute("aria-label", "Auto play");
+    right.insertBefore(autoLabel, right.firstChild);
 
     // ---- phát, tiếng, thời gian ----
     const toggle = () => { if (video.paused) video.play().catch(() => {}); else video.pause(); };
@@ -114,7 +114,7 @@
     }
     ["timeupdate", "progress", "loadedmetadata", "emptied", "seeked"].forEach((n) => video.addEventListener(n, paint));
     video.addEventListener("play", () => { play.innerHTML = ICON.pause; wake(); });
-    video.addEventListener("pause", () => { play.innerHTML = ICON.play; wake(); });
+    video.addEventListener("pause", () => { play.innerHTML = video.ended ? ICON.again : ICON.play; wake(); });
     video.addEventListener("emptied", () => { play.innerHTML = ICON.play; });
     video.addEventListener("volumechange", () => {
       sound.innerHTML = video.muted || !video.volume ? ICON.mute : ICON.sound;
@@ -125,10 +125,12 @@
     volume.oninput = () => { video.volume = Number(volume.value); video.muted = !video.volume; };
 
     // ---- kéo thanh thời gian ----
+    const rotated = () => box.classList.contains("rot") && matchMedia("(orientation: portrait)").matches;
+    const along = (e, r) => (rotated() ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width);
     const seekTo = (e) => {
       const r = track.getBoundingClientRect();
-      if (isFinite(video.duration) && r.width) {
-        video.currentTime = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * video.duration;
+      if (isFinite(video.duration) && r.width && r.height) {
+        video.currentTime = Math.min(1, Math.max(0, along(e, r))) * video.duration;
       }
     };
     track.addEventListener("pointerdown", (e) => {
@@ -205,15 +207,53 @@
       const on = document.querySelector(theaterBox).classList.toggle("theater");
       theater.classList.toggle("on", on);
     };
+    // iPhone không cho phóng một khung tuỳ ý lên toàn màn hình (chỉ có trình phát của Apple, mất vuốt/xoay),
+    // nên ở đó tự phủ khung phát kín màn hình bằng CSS ("pseudo").
+    const isFull = () => document.fullscreenElement === box || box.classList.contains("pseudo");
+    function paintFull() {
+      const on = isFull();
+      box.classList.toggle("is-full", on);
+      rotate.hidden = !on;
+      if (!on) {
+        box.classList.remove("rot");
+        try { screen.orientation.unlock(); } catch (e) {}
+      }
+      wake();
+    }
+    function pseudo(on) {
+      box.classList.toggle("pseudo", on);
+      document.body.classList.toggle("dtp-full", on);
+      paintFull();
+    }
     const fullscreen = () => {
+      if (box.classList.contains("pseudo")) return pseudo(false);
       if (document.fullscreenElement) return document.exitFullscreen();
-      if (box.requestFullscreen) return box.requestFullscreen().catch(() => {});
-      if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();   // iPhone: trình phát của Apple
+      if (box.requestFullscreen) return box.requestFullscreen().catch(() => pseudo(true));
+      pseudo(true);
     };
     full.onclick = fullscreen;
+    document.addEventListener("fullscreenchange", paintFull);
+    window.addEventListener("popstate", () => { if (box.classList.contains("pseudo")) pseudo(false); });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && box.classList.contains("pseudo")) pseudo(false);
+    });
+    rotate.onclick = async () => {
+      if (box.classList.contains("rot")) { box.classList.remove("rot"); return; }
+      const portrait = matchMedia("(orientation: portrait)").matches;
+      if (document.fullscreenElement === box) {          // Android: xoay hẳn màn hình
+        try {
+          await screen.orientation.lock(portrait ? "landscape" : "portrait");
+          return;
+        } catch (e) {
+          await document.exitFullscreen().catch(() => {});   // không khoá được thì xoay bằng CSS
+          pseudo(true);
+        }
+      }
+      box.classList.add("rot");
+    };
 
-    // ---- ẩn thanh khi đang phát; chạm / nhấp lên hình ----
-    let hideTimer = 0, lastTap = 0, tapTimer = 0;
+    // ---- ẩn thanh khi đang phát; chạm / vuốt trên hình ----
+    let hideTimer = 0, lastTap = 0, tapTimer = 0, start = null;
     function wake() {
       box.classList.remove("idle");
       clearTimeout(hideTimer);
@@ -227,9 +267,31 @@
       void flash.offsetWidth;                            // chạy lại hiệu ứng
       flash.classList.add("show");
     };
+    function changeVideo(next) {                         // vuốt sang trái = video sau, sang phải = video trước
+      const b = take(next ? "next" : "prev");
+      if (b.disabled) { showFlash(next ? "Hết danh sách" : "Đang ở video đầu"); return; }
+      showFlash(next ? "Video sau ⏭" : "⏮ Video trước");
+      b.click();
+      wake();
+    }
+    video.addEventListener("pointerdown", (e) => {
+      start = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY, t: Date.now() } : null;
+    });
+    video.addEventListener("pointercancel", () => { start = null; });
     video.addEventListener("pointerup", (e) => {
       if (e.pointerType !== "touch") { toggle(); box.focus({ preventScroll: true }); return; }
-      const now = Date.now(), r = video.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+      if (!start) return;
+      let dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (rotated()) [dx, dy] = [dy, -dx];               // đổi về hệ trục của video đã xoay
+      const quick = Date.now() - start.t < 800;
+      start = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        clearTimeout(tapTimer);
+        if (isFull() && quick) changeVideo(dx < 0);
+        return;
+      }
+      if (Math.abs(dx) > 12 || Math.abs(dy) > 12) return;     // kéo / cuộn, không phải chạm
+      const now = Date.now(), x = along(e, video.getBoundingClientRect());
       if (now - lastTap < 300 && (x < 0.38 || x > 0.62)) {   // chạm đúp hai bên: tua
         clearTimeout(tapTimer);
         seek(x < 0.5 ? -10 : 10);
@@ -238,9 +300,10 @@
         return;
       }
       lastTap = now;
-      const hidden = box.classList.contains("idle");
-      tapTimer = setTimeout(() => {
-        if (hidden || video.paused) wake(); else box.classList.add("idle");
+      tapTimer = setTimeout(() => {                      // chạm một lần: phát / tạm dừng
+        showFlash(video.paused ? "▶ Phát" : "⏸ Tạm dừng");
+        toggle();
+        wake();
       }, 300);
     });
     video.addEventListener("dblclick", () => { if (matchMedia("(pointer: fine)").matches) fullscreen(); });

@@ -19,6 +19,20 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.9.0
+
+**Thay đổi**
+- [Web] Nút trình phát và nút trong danh sách to hơn; trên khung hẹp "trước / phát / sau" là nút lớn giữa hình.
+- [Web] Công tắc Auto play nằm trong khung video, không kèm chữ.
+
+## 5.8.0
+
+**Thêm**
+- [Web] Toàn màn hình: vuốt ngang để sang video sau / trước, nút xoay ngang. iPhone dùng khung toàn màn hình riêng (thay trình phát của Apple) nên vẫn vuốt và xoay được.
+
+**Thay đổi**
+- [Web] Trên điện thoại, chạm một lần vào video là phát / tạm dừng; chạm đúp hai bên vẫn tua.
+
 ## 5.7.0
 
 **Thay đổi**

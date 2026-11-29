@@ -349,27 +349,65 @@ input.vsearch{width:100%;margin-top:8px;flex:none}
   #t1b .split.theater #l_player{height:68vh;max-height:68vh}
   #t1b.panel.active{overflow:auto}
 }
-@media (max-width:760px){
-  .dtp .dtp-side .ic{width:32px;height:32px}
-  .dtp .dtp-side .ic.seek,.dtp .ic.theater,.dtp .ic.sound,.dtp-vol{display:none}
-  .dtp-time{font-size:11px;padding:0 3px}
-  .dtp-bar{padding-left:4px;padding-right:4px}
-  .dtp-side{gap:0}
-}
-@media (max-width:360px){ .dtp .dtp-side .ic{width:29px;height:32px} .dtp-time{font-size:10px} }
 /* thanh co theo bề rộng CỦA KHUNG VIDEO (khung ở tab 1b chỉ rộng nửa trang) */
 .dtp{container-type:inline-size;width:100%}
-@container (max-width:720px){
-  .dtp-vol{display:none}
-  .dtp .switch{font-size:0;gap:0;margin:0 2px}
+/* ====== toàn màn hình: vuốt đổi video, xoay ngang (áp dụng mọi cỡ màn) ====== */
+.dtp.is-full video{height:100%!important;max-height:none!important;min-height:0!important;touch-action:none}
+.dtp.is-full .dtp-bar{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
+.dtp.is-full .dtp-menu{max-height:60%}
+.dtp.pseudo{position:fixed!important;top:0;left:0;width:100vw;height:100vh;height:100dvh;z-index:1000;
+  margin:0!important;border-radius:0!important;display:flex;align-items:center}
+body.dtp-full .viewer-play{z-index:1000!important}
+body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
+@media (orientation:portrait){
+  .dtp.pseudo.rot{top:50%;left:50%;width:100vh;width:100dvh;height:100vw;height:100dvw;
+    transform:translate(-50%,-50%) rotate(90deg)}
 }
+
+/* ====== nút to hơn, công tắc không chữ ====== */
+.dtp .dtp-side .ic{width:44px;height:44px}
+.dtp .dtp-side .ic svg{width:27px;height:27px}
+.dtp .dtp-side .ic.seek svg{width:21px;height:21px}
+.dtp .dtp-side .ic.seek small{font-size:11px}
+.dtp .ic.cc b{font-size:13px}
+.dtp-time{font-size:14px}
+.dtp .switch{font-size:0;gap:0;margin:0 6px}
+.dtp .switch .knob{width:46px;height:26px;border-radius:13px}
+.dtp .switch .knob::after{width:20px;height:20px}
+.dtp .switch input:checked+.knob::after{transform:translateX(20px)}
+.dtp-track{height:22px}
+.dtp-track::before,.dtp-track .buf,.dtp-track .done{top:8px;height:6px;border-radius:3px}
+.dtp-track .knob{top:3px;width:16px;height:16px;margin-left:-8px}
+.dtp-menu{bottom:76px;font-size:15px}
+.dtp-menu button{padding:10px 16px;font-size:15px}
+.vrow{display:none}
+.ic svg{width:19px;height:19px}
+.vlist .ic,.vlist button.del.ic{width:40px;height:40px;min-height:40px}
+@container (max-width:760px){ .dtp-vol{display:none} }
+@container (max-width:700px){ .dtp .dtp-side .ic.seek{display:none} }
+/* khung hẹp (điện thoại): trước / phát / sau thành nút lớn GIỮA hình, thanh dưới còn các nút phụ */
 @container (max-width:600px){
-  .dtp .dtp-side .ic.seek{display:none}
-  .dtp .dtp-side .ic{width:31px}
-  .dtp-side{gap:0}
+  .dtp video{min-height:230px!important}
+  .dtp-bar{top:0;display:flex;flex-direction:column;justify-content:flex-end;pointer-events:none;
+    background:linear-gradient(transparent 55%,rgba(0,0,0,.8))}
+  .dtp-track,.dtp-row .ic,.dtp-row .switch,.dtp-time{pointer-events:auto}
+  .dtp.idle .dtp-bar *{pointer-events:none!important}
+  .dtp .dtp-side{gap:0}
+  .dtp .dtp-side .ic.seek,.dtp .dtp-side .ic.sound,.dtp .dtp-side .ic.theater,
+  .dtp .dtp-side #v_replay,.dtp .dtp-side #p_replay{display:none}
+  .dtp .dtp-side .ic.play,.dtp .dtp-side #v_prev,.dtp .dtp-side #v_next,.dtp .dtp-side #p_prev,.dtp .dtp-side #p_next{
+    position:absolute;top:calc(50% - 14px);transform:translate(-50%,-50%);background:rgba(0,0,0,.45);width:56px;height:56px}
+  .dtp .dtp-side .ic.play{left:50%;width:70px;height:70px}
+  .dtp .dtp-side .ic.play svg{width:40px;height:40px}
+  .dtp .dtp-side #v_prev,.dtp .dtp-side #p_prev{left:calc(50% - 92px)}
+  .dtp .dtp-side #v_next,.dtp .dtp-side #p_next{left:calc(50% + 92px)}
+  .dtp .dtp-side #v_prev svg,.dtp .dtp-side #v_next svg,.dtp .dtp-side #p_prev svg,.dtp .dtp-side #p_next svg{width:32px;height:32px}
+  .dtp .dtp-side .ic:disabled{opacity:.3}
+  .dtp-time{font-size:13px;padding:0 2px}
+  .dtp .switch{margin:0 4px}
 }
-@container (max-width:380px){
-  .dtp .dtp-side .ic.sound,.dtp .dtp-side .ic.theater,.dtp .dtp-side #v_replay,.dtp .dtp-side #p_replay{display:none}
-  .dtp .dtp-side .ic{width:29px}
-  .dtp-time{font-size:10px;padding:0 2px}
+@container (max-width:340px){
+  .dtp .dtp-side .ic:not(.play):not(#v_prev):not(#v_next):not(#p_prev):not(#p_next){width:38px}
+  .dtp-time{font-size:11px}
+  .dtp .switch{margin:0 2px}
 }

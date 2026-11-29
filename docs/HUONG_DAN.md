@@ -55,7 +55,8 @@ Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **
 
 ### Trình phát
 - Phím tắt: **cách** phát/dừng · **← →** tua 10 giây · **F** toàn màn hình · **M** tắt tiếng · **T** chế độ rạp · **C** phụ đề.
-- Điện thoại: chạm đúp bên trái/phải video để tua 10 giây.
+- Điện thoại: chạm một lần để phát / tạm dừng; chạm đúp bên trái/phải để tua 10 giây.
+- Toàn màn hình: vuốt sang trái xem video sau, sang phải xem video trước; nút xoay để xem ngang.
 - Nút **CC** chỉ hiện khi có file phụ đề cùng tên video (trong thư mục `subtitles/` hoặc cạnh video).
 
 ### Đăng nhập
