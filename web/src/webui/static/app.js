@@ -74,6 +74,8 @@ function onFinish(status, result) {
         '<br><a href="/api/download?rel=' + encodeURIComponent(f) + '">Tải về máy: ' +
         escapeHtml(f.split("/").pop()) + "</a>").join("");
       loadFolders().catch(() => {});
+      const first = (result.files || [])[0];
+      loadPlayerList(first).catch(() => {});      // hiện luôn video vừa tải ở khung bên phải
     } else {
       box.textContent = "Chưa tải được, xem nhật ký ở dưới.";
     }
@@ -180,6 +182,39 @@ $("b_links").onclick = async () => {
     $("l_result").textContent = "Đang lấy video... xem tiến độ ở dưới.";
   } catch (e) { $("l_result").textContent = "Lỗi: " + e.message; toast(e.message); }
 };
+
+// ---------- khung xem video bên phải (tab 1b) ----------
+function playVideo(v, li) {
+  $("l_player").src = "/api/video?rel=" + encodeURIComponent(v.rel);
+  $("l_now").textContent = v.name;
+  $("l_list").querySelectorAll("li").forEach((x) => x.classList.toggle("on", x === li));
+}
+
+async function loadPlayerList(selectRel) {
+  const folder = $("l_folder").value.trim() || "video_le";
+  const d = await get("/api/videos?folder=" + encodeURIComponent(folder));
+  const ul = $("l_list");
+  ul.innerHTML = "";
+  if (!d.videos.length) { $("l_now").textContent = "Thư mục này chưa có video."; return; }
+  d.videos.forEach((v) => {
+    const li = document.createElement("li");
+    li.innerHTML = "<span title=\"" + escapeHtml(v.name) + "\">" + escapeHtml(v.name) + "</span><small>" + v.mb +
+      " MB</small><a href=\"/api/download?rel=" + encodeURIComponent(v.rel) + "\">Tải về</a>";
+    li.onclick = (e) => { if (e.target.tagName !== "A") playVideo(v, li); };
+    ul.appendChild(li);
+    if (v.rel === selectRel) playVideo(v, li);
+  });
+  if (!selectRel && !$("l_player").getAttribute("src")) $("l_now").textContent = "Bấm một video để xem.";
+}
+
+$("l_reload").onclick = () => loadPlayerList().catch((e) => toast(e.message));
+$("l_folder").onchange = () => loadPlayerList().catch((e) => toast(e.message));
+$("l_player").onerror = () => {
+  if ($("l_player").getAttribute("src")) {
+    $("l_now").textContent = "Trình duyệt không phát được video này (có thể do chuẩn nén). Bấm “Tải về” để xem trên máy.";
+  }
+};
+loadPlayerList().catch(() => {});
 
 // noVNC
 $("b_novnc").onclick = () => {

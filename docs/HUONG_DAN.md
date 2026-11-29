@@ -42,7 +42,7 @@ Quy trình chung: **Tải video Douyin → Ghép thành video dài có watermark
 4. **Tự dò vị trí chữ Trung** → **Xem thử** → **Xuất video**. Video nằm ở thư mục `sub_viet` cạnh video gốc.
 
 ### Bản web: tab "1b. Tải video từ link"
-Dán link (mỗi dòng một link) → **Tải video** → bấm các dòng **Tải về máy**. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
+Dán link (mỗi dòng một link) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
 
 ### Bản web: tab "4. Watermark + nền"
 Chọn video chính → (tuỳ chọn) chọn video nền → chỉnh độ đậm nền và mức thu video chính → **Tải lên và xử lý** → **Tải video về máy**. File tải lên và file xuất nằm trong `media/upload/`, thỉnh thoảng nên xoá bớt. Bản web chưa có đăng nhập: nên đặt Cloudflare Access trước khi mở ra Internet.

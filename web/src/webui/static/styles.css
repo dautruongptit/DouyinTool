@@ -79,3 +79,25 @@ footer{position:sticky;bottom:0;background:#0c1220;border-top:1px solid var(--li
   display:flex;flex-direction:column;overflow:hidden}
 .modal-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
 #vnc_frame{flex:1;border:0;width:100%;background:#000}
+
+/* tab tải từ link: bên trái nhập link, bên phải xem video */
+.split{display:flex;gap:18px;align-items:stretch;height:100%}
+.split-left{flex:1 1 55%;min-width:0;overflow:auto}
+.split-right{flex:1 1 45%;min-width:0;display:flex;flex-direction:column;min-height:0;
+  border-left:1px solid var(--line);padding-left:18px}
+.side-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#l_player{width:100%;flex:0 1 auto;min-height:160px;max-height:55vh;background:#000;border-radius:8px;margin-top:8px}
+.vlist{list-style:none;margin:8px 0 0;padding:0;flex:1 1 90px;min-height:90px;overflow:auto}
+.vlist li{display:flex;gap:8px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line);cursor:pointer}
+.vlist li.on{background:#1c2a47}
+.vlist li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:760px){
+  .split{flex-direction:column;height:auto}
+  .split-left,.split-right{flex:none;overflow:visible}
+  .split-right{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:12px}
+  .vlist{max-height:220px}
+  nav.tabs{overflow-x:auto;flex-wrap:nowrap}
+  nav.tabs .tab{white-space:nowrap;flex:none}
+  main{padding:10px 12px}
+  #log{max-height:80px}
+}

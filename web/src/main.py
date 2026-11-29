@@ -404,6 +404,27 @@ def job_continue():
     return {"ok": False}
 
 
+@app.get("/api/videos")
+def videos(folder: str = "video_le"):
+    try:
+        return {"videos": store.list_videos(folder)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/video")
+def video(rel: str):
+    """Phát video ngay trên trang (không ép tải về); FileResponse hỗ trợ tua (Range)."""
+    try:
+        p = store.safe_media_path(rel)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
+        raise HTTPException(404, "Không tìm thấy video.")
+    kind = {".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska"}.get(p.suffix.lower(), "video/mp4")
+    return FileResponse(str(p), media_type=kind)
+
+
 @app.get("/api/download")
 def download(rel: str):
     p = store.safe_media_path(rel)

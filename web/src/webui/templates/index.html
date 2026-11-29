@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Douyin Tool v{{ version }}</title>
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v={{ version }}">
 </head>
 <body>
 <header>
@@ -67,6 +67,8 @@
 
   <!-- ================= TAB 1b: video lẻ từ link ================= -->
   <section id="t1b" class="panel">
+    <div class="split">
+    <div class="split-left">
     <label>Link video (mỗi dòng một link)
       <textarea id="l_text" rows="6" style="width:100%;resize:vertical"
         placeholder="https://www.douyin.com/video/7707862010632899850&#10;https://www.douyin.com/user/self?modal_id=...&#10;https://v.douyin.com/..."></textarea>
@@ -80,6 +82,15 @@
     <div class="btns"><button id="b_links" class="primary">Tải video</button></div>
     <div id="l_result" class="muted">Video tải về không có logo Douyin. Chỉ tải video của tác giả đã đồng ý.
       Nếu Douyin bắt đăng nhập, bấm “Mở màn hình Chrome” ở khung hiện ra.</div>
+    </div>
+    <aside class="split-right">
+      <div class="side-head"><b>Xem video trên server</b>
+        <button id="l_reload" class="small">↻ Nạp lại</button></div>
+      <video id="l_player" controls playsinline preload="metadata"></video>
+      <div id="l_now" class="muted">Chưa chọn video.</div>
+      <ul id="l_list" class="vlist"></ul>
+    </aside>
+    </div>
   </section>
 
   <!-- ================= TAB 2 ================= -->
@@ -213,6 +224,6 @@
 </div>
 
 <script>window.APP = { version: "{{ version }}" };</script>
-<script src="/static/app.js"></script>
+<script src="/static/app.js?v={{ version }}"></script>
 </body>
 </html>

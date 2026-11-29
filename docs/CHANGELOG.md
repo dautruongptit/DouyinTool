@@ -19,6 +19,19 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 4.3.0
+
+**Thêm**
+- [Web] Tab "1b. Tải video từ link" có khung bên phải: xem video trên server ngay trong trang (tự hiện video vừa tải), danh sách video mới nhất, nút tải về.
+
+**Sửa lỗi**
+- [Web] Trên điện thoại thanh tab vuốt ngang được, nhật ký thu gọn.
+
+## 4.2.1
+
+**Sửa lỗi**
+- [Web] Sau khi cập nhật server, Cloudflare vẫn trả `app.js`/`styles.css` bản cũ nên nút mới bấm không phản hồi. Giờ đường dẫn kèm `?v=<phiên bản>`.
+
 ## 4.2.0
 
 **Thêm**

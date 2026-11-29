@@ -69,6 +69,18 @@ def save_chunk(token: str, name: str, offset: int, total: int, data: bytes) -> d
     return {"received": received, "done": done, "rel": f"upload/{final.name}"}
 
 
+def list_videos(folder: str, limit: int = 50) -> list:
+    """Video trong một thư mục media, mới tải nhất đứng trước: [{rel, name, mb}]."""
+    base = safe_media_path("")
+    p = safe_media_path(folder)
+    if not p.is_dir():
+        return []
+    files = [f for f in p.iterdir() if f.is_file() and f.suffix.lower() in UPLOAD_EXT]
+    files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
+    return [{"rel": f.resolve().relative_to(base).as_posix(), "name": f.name,
+             "mb": round(f.stat().st_size / 1e6, 1)} for f in files[:limit]]
+
+
 def safe_media_path(rel: str) -> Path:
     """Ghép đường dẫn tương đối vào MEDIA_DIR, chặn thoát ra ngoài (path traversal)."""
     base = config.MEDIA_DIR.resolve()
