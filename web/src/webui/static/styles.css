@@ -272,8 +272,8 @@ input.vsearch{width:100%;margin-top:8px;flex:none}
 }
 
 #b_notify.on{border-color:#3b82f6;background:#1c2a47}
-@media (max-width:760px){ #b_notify{font-size:0;padding:5px 8px} #b_notify::first-letter{font-size:16px}
-  #b_notify::before{content:"🔕";font-size:16px} #b_notify.on::before{content:"🔔"} }
+@media (max-width:760px){ #b_notify:not([data-icon]){font-size:0;padding:5px 8px}
+  #b_notify:not([data-icon])::before{content:"🔕";font-size:16px} #b_notify.on:not([data-icon])::before{content:"🔔"} }
 
 /* trang khách: màn rộng tab 5 nằm dòng dưới; điện thoại nằm GIỮA "Douyin Tool" và "Đăng nhập" trên một dòng */
 .viewer-head{flex-wrap:wrap;row-gap:10px}
@@ -286,3 +286,8 @@ input.vsearch{width:100%;margin-top:8px;flex:none}
   .viewer-head a{white-space:nowrap;font-size:13px}
   .viewer-body{padding-top:8px}
 }
+
+/* chuông ở trang khách */
+.viewer-head #b_notify{margin-left:auto;flex:none;width:36px;height:36px;min-height:36px;padding:0;font-size:16px}
+@media (max-width:760px){ .viewer-head #b_notify{margin-left:0;width:34px;height:34px;min-height:34px}
+  .viewer-head{gap:6px} .viewer-head h1{font-size:15px} }

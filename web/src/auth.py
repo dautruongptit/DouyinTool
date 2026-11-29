@@ -28,9 +28,10 @@ COOKIE = "dt_session"
 SESSION_SECONDS = 7 * 24 * 3600
 MAX_FAILS, LOCK_SECONDS = 5, 300          # sai 5 lần thì khoá địa chỉ đó 5 phút
 
-# Khách (chưa đăng nhập) chỉ được vào đúng những chỗ này
-PUBLIC_GET = {"/", "/view", "/login", "/health", "/api/folders", "/api/videos", "/api/video", "/api/download", "/api/me", "/sw.js"}
-PUBLIC_POST = {"/api/login", "/api/logout"}
+# Khách (chưa đăng nhập) chỉ được vào đúng những chỗ này (xem, tải video công khai, nhận thông báo)
+PUBLIC_GET = {"/", "/view", "/login", "/health", "/api/folders", "/api/videos", "/api/video", "/api/download", "/api/me", "/sw.js",
+              "/api/push/key"}
+PUBLIC_POST = {"/api/login", "/api/logout", "/api/push/subscribe", "/api/push/unsubscribe"}
 PUBLIC_PREFIX = ("/static/",)
 
 

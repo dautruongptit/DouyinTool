@@ -1,6 +1,6 @@
 """Thông báo đẩy (Web Push) khi thư mục em_be có video mới.
 
-- Chỉ quản trị bật được trên một thiết bị; đăng xuất rồi thiết bị đó vẫn nhận.
+- Ai xem trang cũng bật được (không cần đăng nhập); có giới hạn số lần đăng ký để chống spam.
 - Khoá VAPID tự tạo một lần, nằm trong /data/app (mất file này thì các máy phải bật lại).
 - Nội dung đi qua máy chủ đẩy của trình duyệt (Google/Apple/Mozilla) ở dạng mã hoá.
 - Theo dõi bằng cách quét thư mục, nên bắt được mọi cách đưa file vào (tải link, render, chép tay).
@@ -15,7 +15,8 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm"}
-MAX_SUBS = 20
+MAX_SUBS = 200
+MAX_PER_HOUR = 10          # số lần đăng ký tối đa của một địa chỉ trong 1 giờ
 # Chỉ gửi tới máy chủ đẩy thật của trình duyệt: không để ai bắt server gọi tới địa chỉ tuỳ ý.
 PUSH_HOSTS = ("fcm.googleapis.com", ".push.apple.com", ".push.services.mozilla.com", ".notify.windows.com")
 KEY_RE = re.compile(r"^[A-Za-z0-9_\-+/]{10,200}={0,2}$")
@@ -34,6 +35,7 @@ class Push:
         self.key_file = data_dir / "vapid_private.pem"
         self.subs_file = data_dir / "push_subs.json"
         self.lock = threading.Lock()
+        self.hits = {}                       # địa chỉ -> các lần đăng ký gần đây
 
     # ---------- khoá ----------
     def _key(self):
@@ -60,6 +62,13 @@ class Push:
         return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
     # ---------- đăng ký ----------
+    def too_many(self, who: str, now: float = None) -> bool:
+        now = now or time.time()
+        recent = [t for t in self.hits.get(who, []) if now - t < 3600]
+        blocked = len(recent) >= MAX_PER_HOUR
+        self.hits[who] = recent if blocked else recent + [now]
+        return blocked
+
     def load(self) -> list:
         try:
             return json.loads(self.subs_file.read_text(encoding="utf-8"))
@@ -79,7 +88,9 @@ class Push:
                 "origin": origin if origin.startswith("https://") else ""}
         with self.lock:
             subs = [s for s in self.load() if s["endpoint"] != endpoint]
-            self._save((subs + [item])[-MAX_SUBS:])
+            if len(subs) >= MAX_SUBS:        # không đẩy thiết bị đã đăng ký trước ra
+                raise ValueError("Đã đủ số thiết bị nhận thông báo.")
+            self._save(subs + [item])
 
     def remove(self, endpoint: str) -> None:
         with self.lock:

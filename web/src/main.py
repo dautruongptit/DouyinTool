@@ -164,7 +164,7 @@ def login_page(request: Request):
 
 
 # ----------------------------------------------------------------------------
-# Thông báo đẩy khi em_be có video mới (đăng ký: chỉ quản trị)
+# Thông báo đẩy khi em_be có video mới (ai xem trang cũng đăng ký được)
 # ----------------------------------------------------------------------------
 @app.get("/sw.js")
 def service_worker():
@@ -183,6 +183,9 @@ def push_key():
 
 @app.post("/api/push/subscribe")
 def push_subscribe(req: SubscribeReq, request: Request):
+    who = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?")
+    if notifier.too_many(who):
+        raise HTTPException(429, "Đăng ký quá nhiều lần. Thử lại sau 1 giờ.")
     try:
         notifier.add(req.subscription, request.headers.get("origin", ""))
     except ValueError as e:

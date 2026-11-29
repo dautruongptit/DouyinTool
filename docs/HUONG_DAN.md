@@ -48,7 +48,7 @@ Trên web, nhật ký mặc định ẩn; bấm **Hiện nhật ký** để xem.
 Danh sách video xếp theo thời gian tải về, mới nhất là số 1; gõ vào ô tìm kiếm để lọc theo tên (không cần dấu), ngày hoặc STT.
 
 ### Thông báo khi Em bé có video mới
-Đăng nhập trên thiết bị cần nhận → bấm **Thông báo** → **Cho phép**. Sẽ có một thông báo thử ngay. Đăng xuất rồi vẫn nhận. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
+Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
 
 ### Đăng nhập
 - Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.

@@ -630,62 +630,6 @@ function escapeHtml(s) {
   return (s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
 
-// ---------- thông báo đẩy khi em_be có video mới ----------
-const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-
-function paintNotify(on) {
-  const b = $("b_notify");
-  b.textContent = on ? "🔔 Đang báo" : "🔕 Thông báo";
-  b.setAttribute("aria-pressed", String(on));
-  b.classList.toggle("on", on);
-}
-
-async function currentSubscription() {
-  const reg = await navigator.serviceWorker.getRegistration("/");
-  return reg ? reg.pushManager.getSubscription() : null;
-}
-
-function keyBytes(base64) {
-  const raw = atob((base64 + "=".repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
-  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
-}
-
-$("b_notify").onclick = async () => {
-  if (!pushSupported) {
-    alert("Trình duyệt này chưa nhận được thông báo.\n\niPhone: thêm trang vào màn hình chính (iOS 16.4 trở lên), " +
-      "rồi mở từ biểu tượng và bấm lại nút này.");
-    return;
-  }
-  const b = $("b_notify");
-  b.disabled = true;
-  try {
-    const old = await currentSubscription();
-    if (old) {                                   // đang bật -> tắt
-      await post("/api/push/unsubscribe", { endpoint: old.endpoint });
-      await old.unsubscribe();
-      paintNotify(false);
-      alert("Đã tắt thông báo trên thiết bị này.");
-      return;
-    }
-    if ((await Notification.requestPermission()) !== "granted") {
-      alert("Bạn chưa cho phép thông báo. Mở cài đặt trang trong trình duyệt để bật lại.");
-      return;
-    }
-    await navigator.serviceWorker.register("/sw.js");
-    const reg = await navigator.serviceWorker.ready;
-    const key = (await get("/api/push/key")).key;
-    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
-    const d = await post("/api/push/subscribe", { subscription: sub.toJSON() });
-    paintNotify(true);
-    if (!d.sent) alert("Đã đăng ký nhưng chưa gửi thử được. Xem nhật ký server.");
-  } catch (e) {
-    alert("Không bật được thông báo: " + e.message);
-  } finally {
-    b.disabled = false;
-  }
-};
-if (pushSupported) currentSubscription().then((s) => paintNotify(!!s)).catch(() => {});
-
 $("b_logout").onclick = async () => {
   await fetch("/api/logout", { method: "POST" });
   location.replace("/");

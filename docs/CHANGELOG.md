@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.5.0
+
+**Thay đổi**
+- [Web] Không cần đăng nhập vẫn bật được thông báo (nút chuông ở trang khách). Chống spam: tối đa 10 lần đăng ký/giờ mỗi địa chỉ, 200 thiết bị.
+
 ## 5.4.0
 
 **Thay đổi**
