@@ -13,7 +13,16 @@ async function get(path) {
 function buttons() {
   $("v_prev").disabled = index <= 0;
   $("v_next").disabled = !list.length || index === list.length - 1;
+  setDownload();
   ["v_back", "v_fwd", "v_replay"].forEach((id) => { $(id).disabled = !player.getAttribute("src"); });
+}
+
+// nút tải luôn trỏ tới video đang mở trong trình phát
+function setDownload() {
+  const src = player.getAttribute("src"), a = $("v_dl");
+  if (src) a.href = src.replace("/api/video?", "/api/download?");
+  else a.removeAttribute("href");
+  a.classList.toggle("off", !src);
 }
 
 function play(i, autoplay) {
@@ -24,7 +33,7 @@ function play(i, autoplay) {
   $("v_now").textContent = "#" + list[i].stt + " — " + list[i].name;
   $("v_list").querySelectorAll("li").forEach((li, n) => {
     li.classList.toggle("on", n === i);
-    if (n === i) li.scrollIntoView({ block: "nearest" });
+    if (n === i && autoplay) li.scrollIntoView({ block: "nearest" });   // chỉ cuộn khi người dùng tự chuyển video
   });
   buttons();
 }
@@ -56,9 +65,11 @@ function renderList() {
     li.onclick = () => play(i, true);
     ul.appendChild(li);
   });
+  // chưa có video thì ẩn hẳn khung xem; có video mà chưa chọn thì chọn sẵn video đầu (không tự phát)
+  document.querySelector(".viewer-play").classList.toggle("no-video", !allVideos.length);
   if (!playing) {
-    $("v_now").textContent = list.length ? "Bấm một video để xem."
-      : (allVideos.length ? "Không có video nào khớp từ khoá." : "Thư mục này chưa có video.");
+    if (list.length) play(0, false);
+    else $("v_now").textContent = allVideos.length ? "Không có video nào khớp từ khoá." : "Thư mục này chưa có video.";
   }
   buttons();
 }
@@ -95,5 +106,20 @@ window.refreshList = async () => {
   $("v_folder").innerHTML = "";
   await start(chosen);
 };
+
+// điện thoại: ô thư mục nằm cạnh công tắc Auto play; màn rộng: trên danh sách như cũ
+const narrow = window.matchMedia("(max-width: 760px)");
+function placeFolder() {
+  const box = $("v_folder_box");
+  if (narrow.matches) $("v_row").appendChild(box);
+  else document.querySelector(".viewer-list").prepend(box);
+}
+narrow.addEventListener("change", placeFolder);
+placeFolder();
+
+// bấm vào thông báo khi trang đang mở -> nạp lại danh sách
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "refresh") window.refreshList(); });
+}
 
 start().catch((e) => { $("v_now").textContent = "Không tải được danh sách: " + e.message; });

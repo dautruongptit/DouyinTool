@@ -20,7 +20,7 @@ from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
 from douyin_core import pipeline, subtitles
 
-from . import auth, config, store
+from . import auth, config, push, store
 from .jobs import manager
 
 app = FastAPI(title="Douyin Tool (web)", version=__version__)
@@ -33,6 +33,8 @@ app.add_middleware(auth.AuthGate, auth=auth.Auth(config.APP_DIR, os.environ.get(
                                                  os.environ.get("ADMIN_PASSWORD_HASH", "")))
 store.clean_temp(0)               # khởi động lại thì dọn sạch file tạm cũ
 store.ensure_default_folders()
+notifier = push.Push(config.APP_DIR)
+push.FolderWatcher(config.MEDIA_DIR / "em_be", config.APP_DIR / "em_be_seen.json", notifier).start()
 
 
 # ----------------------------------------------------------------------------
@@ -53,6 +55,14 @@ class LinksReq(BaseModel):
     text: str                     # mỗi dòng một link video
     folder: str = ""             # thư mục trong /data/media
     thumbs: bool = False          # mặc định chỉ tải đúng file video
+
+
+class SubscribeReq(BaseModel):
+    subscription: dict
+
+
+class UnsubscribeReq(BaseModel):
+    endpoint: str
 
 
 class DeleteReq(BaseModel):
@@ -151,6 +161,44 @@ def view(request: Request):
 @app.get("/login", response_class=HTMLResponse)
 def login_page(request: Request):
     return templates.TemplateResponse(request, "login.html", {"version": __version__})
+
+
+# ----------------------------------------------------------------------------
+# Thông báo đẩy khi em_be có video mới (đăng ký: chỉ quản trị)
+# ----------------------------------------------------------------------------
+@app.get("/sw.js")
+def service_worker():
+    # phải nằm ở gốc để quản được cả trang; no-cache để Cloudflare không giữ bản cũ
+    return FileResponse(str(config.STATIC_DIR / "sw.js"), media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/api/push/key")
+def push_key():
+    try:
+        return {"key": notifier.public_key()}
+    except ImportError:
+        raise HTTPException(503, "Server chưa cài thư viện thông báo. Chạy: docker compose build")
+
+
+@app.post("/api/push/subscribe")
+def push_subscribe(req: SubscribeReq, request: Request):
+    try:
+        notifier.add(req.subscription, request.headers.get("origin", ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    try:
+        sent = notifier.send("Đã bật thông báo", "Bạn sẽ được báo khi Em bé có video mới.",
+                             only=str(req.subscription.get("endpoint", "")))
+    except ImportError:
+        raise HTTPException(503, "Server chưa cài thư viện thông báo. Chạy: docker compose build")
+    return {"ok": True, "sent": sent}
+
+
+@app.post("/api/push/unsubscribe")
+def push_unsubscribe(req: UnsubscribeReq):
+    notifier.remove(req.endpoint)
+    return {"ok": True}
 
 
 @app.get("/health")
@@ -531,10 +579,16 @@ def video_delete(req: DeleteReq):
 
 
 @app.get("/api/download")
-def download(rel: str):
-    p = store.safe_media_path(rel)
+def download(request: Request, rel: str):
+    try:
+        p = store.safe_media_path(rel)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
     if not p.is_file():
         raise HTTPException(404, "Không tìm thấy file.")
+    # khách chỉ tải được VIDEO nằm trong thư mục công khai
+    if not request.scope.get("admin") and not (p.suffix.lower() in store.UPLOAD_EXT and store.guest_may_see(p)):
+        raise HTTPException(403, "Chỉ tải được video trong em_be và video_le.")
     return FileResponse(str(p), filename=p.name)
 
 

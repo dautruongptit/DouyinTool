@@ -29,7 +29,7 @@ SESSION_SECONDS = 7 * 24 * 3600
 MAX_FAILS, LOCK_SECONDS = 5, 300          # sai 5 lần thì khoá địa chỉ đó 5 phút
 
 # Khách (chưa đăng nhập) chỉ được vào đúng những chỗ này
-PUBLIC_GET = {"/", "/view", "/login", "/health", "/api/folders", "/api/videos", "/api/video", "/api/me"}
+PUBLIC_GET = {"/", "/view", "/login", "/health", "/api/folders", "/api/videos", "/api/video", "/api/download", "/api/me", "/sw.js"}
 PUBLIC_POST = {"/api/login", "/api/logout"}
 PUBLIC_PREFIX = ("/static/",)
 

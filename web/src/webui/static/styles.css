@@ -231,3 +231,58 @@ input.vsearch{width:100%;margin-top:8px;flex:none}
   .vlist li small{order:2;flex:1 1 auto;padding-left:28px}
   .vlist li .ic{order:3}
 }
+
+/* tab 1b màn rộng: chia đôi; tiến độ + nhật ký ở dưới nửa trái */
+@media (min-width:761px){
+  #t1b .split-left,#t1b .split-right{flex:1 1 0}
+  #t1b .split-left{display:flex;flex-direction:column}
+  #t1b .split-left>*{flex:none}
+  #t1b .split-left>footer{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;margin:12px 0 0;
+    padding:10px 0 0;background:none;border-top:1px solid var(--line)}
+  #t1b .split-left>footer #log{flex:1 1 120px;min-height:120px;max-height:none}
+  #l_result{overflow-wrap:anywhere}
+  #l_player{max-height:52vh}
+}
+
+/* thư mục chưa có video: ẩn khung xem và các nút, chỉ còn dòng thông báo */
+.no-video video,.no-video .pctl,.no-video>.chk,.no-video .sel-row,.no-video input.vsearch{display:none!important}
+
+/* nút tải trong thanh điều khiển */
+.pctl a.ic{flex:none;width:36px;height:36px;border-radius:50%;background:#1c2a47;border:1px solid var(--line);color:#7ab4ff}
+.pctl a.ic svg{width:17px;height:17px}
+.pctl a.ic.off{opacity:.35;pointer-events:none}
+/* công tắc Auto play */
+.switch{display:inline-flex;flex-direction:row;align-items:center;gap:8px;cursor:pointer;white-space:nowrap;
+  margin:0;position:relative}
+.switch input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+.switch .knob{flex:none;width:40px;height:22px;border-radius:11px;background:#39465f;position:relative;transition:background .15s}
+.switch .knob::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;
+  background:#fff;transition:transform .15s}
+.switch input:checked+.knob{background:#3b82f6}
+.switch input:checked+.knob::after{transform:translateX(18px)}
+.switch input:focus-visible+.knob{outline:2px solid #7ab4ff;outline-offset:2px}
+.vrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.no-video .switch{display:none!important}
+@media (max-width:760px){
+  .pctl{gap:6px}
+  .pctl a.ic{width:42px;height:42px}
+  .vrow label#v_folder_box{display:flex;flex-direction:row;align-items:center;gap:6px;margin:0;flex:1;
+    justify-content:flex-end;white-space:nowrap}
+  .vrow label#v_folder_box select{width:auto;max-width:60%;margin:0}
+}
+
+#b_notify.on{border-color:#3b82f6;background:#1c2a47}
+@media (max-width:760px){ #b_notify{font-size:0;padding:5px 8px} #b_notify::first-letter{font-size:16px}
+  #b_notify::before{content:"🔕";font-size:16px} #b_notify.on::before{content:"🔔"} }
+
+/* trang khách: màn rộng tab 5 nằm dòng dưới; điện thoại nằm GIỮA "Douyin Tool" và "Đăng nhập" trên một dòng */
+.viewer-head{flex-wrap:wrap;row-gap:10px}
+.viewer-head .viewer-tabs{order:3;width:100%;padding:0}
+@media (max-width:760px){
+  .viewer-head{flex-wrap:nowrap;gap:8px;padding:8px 12px}
+  .viewer-head h1{font-size:16px;white-space:nowrap}
+  .viewer-head .viewer-tabs{order:0;width:auto;flex:1;min-width:0;justify-content:center}
+  .viewer-head .viewer-tab{padding:6px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .viewer-head a{white-space:nowrap;font-size:13px}
+  .viewer-body{padding-top:8px}
+}

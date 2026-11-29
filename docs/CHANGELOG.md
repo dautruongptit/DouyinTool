@@ -19,6 +19,22 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.4.0
+
+**Thay đổi**
+- [Web] Trang khách trên điện thoại: tab "5. Video Douyin" nằm giữa "Douyin Tool" và "Đăng nhập" trên một dòng.
+
+**Thêm**
+- [Web] Thông báo đẩy khi thư mục `em_be` có video mới (nút "Thông báo" ở đầu trang quản trị). Cần thư viện `pywebpush` (có trong requirements, phải build lại image).
+
+## 5.3.0
+
+**Thay đổi**
+- [Web] Nút tải video cạnh nút "sau"; **khách tải được video** trong `em_be`, `video_le`.
+- [Web] "Auto play" dạng công tắc; trên điện thoại ô thư mục nằm cạnh công tắc; bỏ dòng "Bấm một video để xem".
+- [Web] Vào trang xem video là chọn sẵn video đầu tiên (không tự phát); thư mục chưa có video thì ẩn khung xem.
+- [Web] Tab "1b" trên màn rộng chia đôi: tiến độ và nhật ký nằm dưới phần tải ở nửa trái, khung xem video chiếm cả nửa phải.
+
 ## 5.2.0
 
 **Thay đổi**

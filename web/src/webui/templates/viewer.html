@@ -19,9 +19,9 @@
 </script>
 <div class="viewer-head">
   <h1>Douyin Tool</h1>
+  <nav class="viewer-tabs"><span class="viewer-tab">5. Video Douyin</span></nav>
   <a href="/login">Đăng nhập</a>
 </div>
-<nav class="viewer-tabs"><span class="viewer-tab">5. Video Douyin</span></nav>
 <div class="viewer-body">
   <div class="viewer-play">
     <video id="v_player" controls playsinline preload="metadata"></video>
@@ -31,12 +31,15 @@
         <button id="v_replay" class="ic main" title="Xem lại từ đầu" aria-label="Xem lại từ đầu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5V1.5L7 6l5 4.500V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
         <button id="v_fwd" class="ic" title="Tua tới 10 giây" aria-label="Tua tới 10 giây"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 6v12l8-6zM3 6v12l8-6z"/></svg><small>10</small></button>
         <button id="v_next" class="ic" title="Video sau" aria-label="Video sau"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h2v14h-2zM5 5v14l10-7z"/></svg></button>
+        <a id="v_dl" class="ic off" title="Tải video về máy" aria-label="Tải video về máy" download><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v9l3.500-3.500 1.400 1.400L12 16.800l-5.900-5.900 1.400-1.400L11 13zM5 18h14v2H5z"/></svg></a>
       </div>
-    <label class="chk"><input id="v_auto" type="checkbox" checked> Tự phát video kế tiếp</label>
-    <div id="v_now" class="muted">Chưa chọn video.</div>
+    <div class="vrow" id="v_row">
+      <label class="switch"><input id="v_auto" type="checkbox" role="switch" checked><span class="knob" aria-hidden="true"></span> Auto play</label>
+    </div>
+    <div id="v_now" class="muted"></div>
   </div>
   <div class="viewer-list">
-    <label>Thư mục
+    <label id="v_folder_box">Thư mục
       <select id="v_folder"></select>
     </label>
     <input id="v_search" type="text" class="vsearch" placeholder="Tìm theo tên video hoặc STT..." aria-label="Tìm video">

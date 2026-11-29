@@ -70,6 +70,7 @@ document.querySelectorAll(".tab").forEach((t) => {
     t.classList.add("active");
     $(t.dataset.tab).classList.add("active");
     $("cur_tab").textContent = t.textContent;
+    placeFooter();
     if (t.dataset.tab === "t5") {                    // chỉ nạp khi mở tab; mở lại thì cập nhật danh sách mới
       const f = $("f_viewer");
       if (!f.getAttribute("src")) f.src = f.dataset.src;
@@ -78,6 +79,20 @@ document.querySelectorAll(".tab").forEach((t) => {
     setMenu(false);                 // điện thoại: chọn xong thì đóng menu
   };
 });
+
+// ---------- tab 1b (màn rộng): tiến độ + nhật ký nằm dưới phần tải ở nửa trái, khung video chiếm cả nửa phải ----------
+const footerEl = document.querySelector("footer");
+const footerHome = { parent: footerEl.parentNode, next: footerEl.nextSibling };
+const wideScreen = window.matchMedia("(min-width: 761px)");
+
+function placeFooter() {
+  const inLeft = wideScreen.matches && $("t1b").classList.contains("active");
+  const left = document.querySelector("#t1b .split-left");
+  if (inLeft && footerEl.parentNode !== left) left.appendChild(footerEl);
+  else if (!inLeft && footerEl.parentNode !== footerHome.parent) footerHome.parent.insertBefore(footerEl, footerHome.next);
+}
+wideScreen.addEventListener("change", placeFooter);
+placeFooter();
 
 // ---------- menu trên điện thoại (màn hẹp: các tab nằm trong ngăn kéo bên trái) ----------
 function setMenu(open) {
@@ -261,7 +276,7 @@ function playVideo(v, autoplay) {
   $("l_now").textContent = "#" + v.stt + " — " + v.name;
   $("l_list").querySelectorAll("li").forEach((li, n) => {
     li.classList.toggle("on", n === i);
-    if (n === i) li.scrollIntoView({ block: "nearest" });
+    if (n === i && autoplay) li.scrollIntoView({ block: "nearest" });
   });
   refreshPlayerButtons();
 }
@@ -271,6 +286,10 @@ function refreshPlayerButtons() {
   $("p_prev").disabled = i <= 0;
   $("p_next").disabled = !plist.length || i === plist.length - 1;
   ["p_back", "p_fwd", "p_replay"].forEach((id) => { $(id).disabled = !current; });
+  const a = $("p_dl");                                    // nút tải: video đang mở
+  if (current) a.href = "/api/download?rel=" + encodeURIComponent(current);
+  else a.removeAttribute("href");
+  a.classList.toggle("off", !current);
 }
 
 function step(delta) {       // -1 = video trước (phía trên), +1 = video sau (phía dưới)
@@ -290,7 +309,7 @@ function stopPlayer() {
   current = "";
   p.removeAttribute("src");
   p.load();
-  $("l_now").textContent = "Bấm một video để xem.";
+  $("l_now").textContent = "";
   refreshPlayerButtons();
 }
 
@@ -333,13 +352,15 @@ function renderList() {
     ul.appendChild(li);
   });
   refreshSelection();
+  document.querySelector("#t1b .split-right").classList.toggle("no-video", !allVideos.length);
   const i = plist.findIndex((v) => v.rel === current);
-  if (i >= 0) {
+  if (!current && plist.length) {
+    playVideo(plist[0], false);          // chọn sẵn video đầu, người dùng bấm mới phát
+  } else if (i >= 0) {
     ul.children[i].classList.add("on");
     $("l_now").textContent = "#" + plist[i].stt + " — " + plist[i].name;
   } else if (!current) {
-    $("l_now").textContent = plist.length ? "Bấm một video để xem."
-      : (allVideos.length ? "Không có video nào khớp từ khoá." : "Thư mục này chưa có video.");
+    $("l_now").textContent = allVideos.length ? "Không có video nào khớp từ khoá." : "Thư mục này chưa có video.";
   }
   refreshPlayerButtons();
 }
@@ -608,6 +629,62 @@ $("b_single").onclick = async () => {
 function escapeHtml(s) {
   return (s || "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 }
+
+// ---------- thông báo đẩy khi em_be có video mới ----------
+const pushSupported = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+
+function paintNotify(on) {
+  const b = $("b_notify");
+  b.textContent = on ? "🔔 Đang báo" : "🔕 Thông báo";
+  b.setAttribute("aria-pressed", String(on));
+  b.classList.toggle("on", on);
+}
+
+async function currentSubscription() {
+  const reg = await navigator.serviceWorker.getRegistration("/");
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+function keyBytes(base64) {
+  const raw = atob((base64 + "=".repeat((4 - (base64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+
+$("b_notify").onclick = async () => {
+  if (!pushSupported) {
+    alert("Trình duyệt này chưa nhận được thông báo.\n\niPhone: thêm trang vào màn hình chính (iOS 16.4 trở lên), " +
+      "rồi mở từ biểu tượng và bấm lại nút này.");
+    return;
+  }
+  const b = $("b_notify");
+  b.disabled = true;
+  try {
+    const old = await currentSubscription();
+    if (old) {                                   // đang bật -> tắt
+      await post("/api/push/unsubscribe", { endpoint: old.endpoint });
+      await old.unsubscribe();
+      paintNotify(false);
+      alert("Đã tắt thông báo trên thiết bị này.");
+      return;
+    }
+    if ((await Notification.requestPermission()) !== "granted") {
+      alert("Bạn chưa cho phép thông báo. Mở cài đặt trang trong trình duyệt để bật lại.");
+      return;
+    }
+    await navigator.serviceWorker.register("/sw.js");
+    const reg = await navigator.serviceWorker.ready;
+    const key = (await get("/api/push/key")).key;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(key) });
+    const d = await post("/api/push/subscribe", { subscription: sub.toJSON() });
+    paintNotify(true);
+    if (!d.sent) alert("Đã đăng ký nhưng chưa gửi thử được. Xem nhật ký server.");
+  } catch (e) {
+    alert("Không bật được thông báo: " + e.message);
+  } finally {
+    b.disabled = false;
+  }
+};
+if (pushSupported) currentSubscription().then((s) => paintNotify(!!s)).catch(() => {});
 
 $("b_logout").onclick = async () => {
   await fetch("/api/logout", { method: "POST" });
