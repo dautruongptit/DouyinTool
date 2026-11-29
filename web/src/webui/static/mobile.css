@@ -76,3 +76,15 @@
   .m-folders button.on{color:#7ab4ff;font-weight:700;background:#2c2c2c}
   body.dtp-full .m-folders{display:none}
 }
+
+/* tiêu đề + nút chép (chỉ biểu tượng) */
+@media (max-width:760px){
+  .vlist li .nice{display:flex;align-items:flex-start;gap:4px;padding-right:4px}
+  .vlist li .nice .words{flex:1;min-width:0}
+  .m-title-row{display:flex;align-items:flex-start;gap:6px}
+  .m-title-row h2{flex:1;min-width:0}
+  button.copy{flex:none;display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;min-height:40px;
+    padding:0;background:none;border:0;border-radius:50%;color:#bbb}
+  button.copy:active{background:#2c2c2c}
+  button.copy svg{width:20px;height:20px;fill:currentColor}
+}

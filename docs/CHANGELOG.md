@@ -19,6 +19,13 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.12.0
+
+**Thêm**
+- [Web] Tải ở tab "1b" thì tiêu đề video được dịch sang tiếng Việt và lưu (`data/app/titles_vi.json`). Có `ANTHROPIC_API_KEY` trong `.env` thì dùng Claude, không thì Google miễn phí. Tiêu đề được gửi ra dịch vụ dịch.
+- [Web] Trên điện thoại hiện tiêu đề tiếng Việt, có nút biểu tượng để sao chép; tìm kiếm được theo tiêu đề Việt.
+- [Lõi] `translate.translate_titles`.
+
 ## 5.11.0
 
 **Thêm**

@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
-from douyin_core import pipeline, subtitles
+from douyin_core import pipeline, subtitles, translate
 
 from . import auth, config, push, store, thumbs
 from .jobs import manager
@@ -275,6 +275,10 @@ def douyin_links(req: LinksReq):
         base = config.MEDIA_DIR.resolve()
         files = [f.resolve().relative_to(base).as_posix()
                  for a in res["items"] for f in sorted(out.glob(f"*_{a['aweme_id']}_*.mp4"))]
+        have = store.load_titles()                   # dịch tiêu đề các video chưa có bản tiếng Việt
+        titles = {a["aweme_id"]: a.get("desc") or "" for a in res["items"] if a["aweme_id"] not in have}
+        store.save_titles(translate.translate_titles(titles, job.log, job.stop,
+                                                     api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip()))
         return {"message": msg, "files": files}
 
     if not manager.start("Tải video từ link", fn):

@@ -50,6 +50,9 @@ Danh sách video xếp theo thời gian tải về, mới nhất là số 1; gõ
 ### Thông báo khi Em bé có video mới
 Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
 
+### Tiêu đề tiếng Việt
+Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng Claude thay vì Google miễn phí: thêm `ANTHROPIC_API_KEY=...` vào `.env` rồi `docker compose up -d`.
+
 ### Xem trên điện thoại
 Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **←** để quay lại. Thanh dưới: **Trang chủ** về Em bé; nút giữa (tên thư mục đang xem) mở danh sách để đổi thư mục.
 

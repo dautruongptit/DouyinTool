@@ -93,6 +93,29 @@ def save_chunk(token: str, name: str, offset: int, total: int, data: bytes) -> d
     return {"received": received, "done": done, "rel": f"upload/{final.name}"}
 
 
+# ---- tiêu đề tiếng Việt: lưu riêng trong data/app, không đổi tên file video ----
+TITLES_FILE = config.APP_DIR / "titles_vi.json"
+_titles_lock = threading.Lock()
+
+
+def title_key(name: str) -> str:
+    """Mã video Douyin trong tên file (giữ được tiêu đề khi chép sang thư mục khác); không có thì dùng tên file."""
+    m = re.match(r"^\d{8}_(\d{10,})(?:_|\.|$)", name)
+    return m.group(1) if m else Path(name).stem
+
+
+def load_titles() -> dict:
+    try:
+        return json.loads(TITLES_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def save_titles(new: dict) -> None:
+    with _titles_lock:
+        TITLES_FILE.write_text(json.dumps({**load_titles(), **new}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
 def list_videos(folder: str, limit: int = 1000) -> list:
     """Video trong một thư mục media, MỚI TẢI VỀ NHẤT đứng trước: [{rel, name, mb, time}].
     time = lúc file được ghi xuống máy chủ (giây epoch)."""
@@ -102,7 +125,8 @@ def list_videos(folder: str, limit: int = 1000) -> list:
         return []
     files = [f for f in p.iterdir() if f.is_file() and f.suffix.lower() in UPLOAD_EXT]
     files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
-    return [{"rel": f.resolve().relative_to(base).as_posix(), "name": f.name,
+    titles = load_titles()
+    return [{"rel": f.resolve().relative_to(base).as_posix(), "name": f.name, "title": titles.get(title_key(f.name), ""),
              "mb": round(f.stat().st_size / 1e6, 1), "time": int(f.stat().st_mtime)} for f in files[:limit]]
 
 

@@ -31,7 +31,8 @@ function play(i, autoplay) {
   player.src = "/api/video?rel=" + encodeURIComponent(list[i].rel);
   if (autoplay) player.play().catch(() => {});
   $("v_now").textContent = "#" + list[i].stt + " — " + list[i].name;
-  $("m_title").textContent = niceTitle(list[i].name);
+  $("m_title").textContent = showTitle(list[i]);
+  setupCopy($("m_copy"), showTitle(list[i]));
   $("m_meta").textContent = whenText(list[i].time) + " · " + list[i].mb + " MB";
   $("v_list").querySelectorAll("li").forEach((li, n) => {
     li.classList.toggle("on", n === i);
@@ -69,9 +70,14 @@ function renderList() {
     shot.dataset.rel = v.rel;
     nice.className = "nice";
     const title = document.createElement("b"), sub = document.createElement("small");
-    title.textContent = niceTitle(v.name);
+    title.textContent = showTitle(v);
     sub.textContent = "#" + v.stt + " · " + whenText(v.time) + " · " + v.mb + " MB";
-    nice.append(title, sub);
+    const words = document.createElement("div"), copy = document.createElement("button");
+    words.className = "words";
+    words.append(title, sub);
+    copy.className = "copy";
+    setupCopy(copy, showTitle(v));
+    nice.append(words, copy);
     li.append(shot, stt, name, info, nice);
     li.classList.toggle("on", i === index);
     li.onclick = () => { if (window.openWatch) window.openWatch(); play(i, true); };

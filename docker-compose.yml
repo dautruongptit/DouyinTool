@@ -9,6 +9,7 @@ services:
       - "127.0.0.1:${WEB_PORT}:${WEB_PORT}"   # chỉ nghe localhost; Cloudflare Tunnel trỏ vào đây
     environment:
       - APP_PORT=${WEB_PORT}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}      # để trống = dịch tiêu đề bằng Google miễn phí
       - ADMIN_USER=${ADMIN_USER:-}                    # để trống = tài khoản mặc định
       - ADMIN_PASSWORD_HASH=${ADMIN_PASSWORD_HASH:-}  # chuỗi băm, tạo bằng: python -m web.auth
       - DOUYIN_TOOL_DATA_DIR=/data        # core (app_data_dir) đọc biến này

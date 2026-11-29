@@ -4,6 +4,7 @@ Cả hai cách đều GỬI LỜI THOẠI ra dịch vụ bên ngoài. Cách th�
 Mốc thời gian giữ nguyên theo file gốc, mỗi câu gốc ra đúng một câu dịch.
 """
 import json
+import re
 import shutil
 import textwrap
 import time
@@ -89,7 +90,7 @@ def ensure_anthropic(log):
     return pip_install(["anthropic"], log)
 
 
-def claude_translate(texts, log, prog, stop, api_key=None, client=None):
+def claude_translate(texts, log, prog, stop, api_key=None, client=None, prompt=PROMPT):
     if client is None:
         if not ensure_anthropic(log):
             raise RuntimeError("Cài thư viện anthropic thất bại. Mở PowerShell chạy: py -3.13 -m pip install anthropic")
@@ -103,7 +104,7 @@ def claude_translate(texts, log, prog, stop, api_key=None, client=None):
         ask = {"cau_truoc_da_dich": context, "can_dich": items}
         try:
             res = client.beta.messages.create(
-                model=CLAUDE_MODEL, max_tokens=16000, system=PROMPT,
+                model=CLAUDE_MODEL, max_tokens=16000, system=prompt,
                 betas=["server-side-fallback-2026-07-01"], fallbacks="default",
                 output_config={"effort": "medium", "format": {"type": "json_schema", "schema": SCHEMA}},
                 messages=[{"role": "user", "content": json.dumps(ask, ensure_ascii=False)}])
@@ -124,6 +125,48 @@ def claude_translate(texts, log, prog, stop, api_key=None, client=None):
         out += [got[x["id"]] for x in items]
         prog(len(out), len(texts))
     return out
+
+
+TITLE_PROMPT = ("Bạn dịch tiêu đề video ngắn từ tiếng Trung sang tiếng Việt. Dịch tự nhiên, ngắn gọn, đúng ý, "
+                "không thêm lời bình, không thêm hashtag. Trả về đúng một bản dịch cho mỗi id.")
+CHINESE = re.compile(r"[\u3400-\u9fff]")
+
+
+def clean_title(text):
+    """Bỏ hashtag, gộp khoảng trắng; tiêu đề chỉ toàn hashtag thì giữ chữ của hashtag."""
+    plain = " ".join(re.sub(r"#\S+", " ", text or "").split())
+    if not plain:
+        plain = " ".join((text or "").replace("#", " ").split())
+    return plain[:200]
+
+
+def translate_titles(titles, log, stop, api_key=None, post=None, client=None):
+    """titles: {khoá: tiêu đề gốc}. Trả {khoá: tiếng Việt} cho những cái dịch được.
+    Có API key Claude thì dùng Claude, không (hoặc lỗi) thì Google miễn phí. Lỗi không làm hỏng việc tải video."""
+    todo = {k: clean_title(v) for k, v in titles.items()}
+    todo = {k: v for k, v in todo.items() if v and CHINESE.search(v)}   # không có chữ Trung thì khỏi dịch
+    if not todo:
+        return {}
+    keys, texts = list(todo), list(todo.values())
+    quiet = lambda *a: None
+    if api_key or client:
+        try:
+            vi = claude_translate(texts, log, quiet, stop, api_key=api_key, client=client, prompt=TITLE_PROMPT)
+            log(f"Đã dịch {len(vi)} tiêu đề bằng Claude.")
+            return dict(zip(keys, vi))
+        except Stopped:
+            raise
+        except Exception as e:
+            log(f"Dịch tiêu đề bằng Claude lỗi: {e} -> thử Google.")
+    try:
+        vi = google_translate(texts, log, quiet, stop, post=post)
+    except Stopped:
+        raise
+    except Exception as e:
+        log(f"Chưa dịch được tiêu đề (giữ tên gốc): {e}")
+        return {}
+    log(f"Đã dịch {len(vi)} tiêu đề bằng Google.")
+    return dict(zip(keys, vi))
 
 
 def wrap_vi(text, width=42):
