@@ -19,6 +19,18 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 4.6.0
+
+**Thêm**
+- [Web] Cài web như app (PWA): biểu tượng ngoài màn hình chính, mở toàn màn hình. Không chạy offline (không dùng service worker).
+- [Web] Trên điện thoại nút và ô tích to hơn, ô nhập không làm iPhone tự phóng to.
+
+## 4.5.0
+
+**Thêm**
+- [Web] Tab "1b": tích chọn nhiều video để tải về một lần (tải lần lượt từng file).
+- [Web] Trình phát có nút video trước / sau, tua lùi / tới 10 giây, xem lại; tuỳ chọn tự phát video kế tiếp.
+
 ## 4.4.0
 
 **Thêm**

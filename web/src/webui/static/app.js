@@ -184,30 +184,118 @@ $("b_links").onclick = async () => {
 };
 
 // ---------- khung xem video bên phải (tab 1b) ----------
-function playVideo(v, li) {
-  $("l_player").src = "/api/video?rel=" + encodeURIComponent(v.rel);
-  $("l_now").textContent = v.name;
-  $("l_list").querySelectorAll("li").forEach((x) => x.classList.toggle("on", x === li));
+let plist = [];              // video trong danh sách, đúng thứ tự đang hiện
+let current = "";            // rel của video đang xem
+const picked = new Set();    // rel các video đã tích để tải về
+
+function playVideo(v, autoplay) {
+  current = v.rel;
+  const p = $("l_player");
+  p.src = "/api/video?rel=" + encodeURIComponent(v.rel);
+  if (autoplay) p.play().catch(() => {});
+  const i = plist.findIndex((x) => x.rel === v.rel);
+  $("l_now").textContent = (i + 1) + "/" + plist.length + " — " + v.name;
+  $("l_list").querySelectorAll("li").forEach((li, n) => {
+    li.classList.toggle("on", n === i);
+    if (n === i) li.scrollIntoView({ block: "nearest" });
+  });
+  refreshPlayerButtons();
+}
+
+function refreshPlayerButtons() {
+  const i = plist.findIndex((x) => x.rel === current);
+  $("p_prev").disabled = i <= 0;
+  $("p_next").disabled = !plist.length || i === plist.length - 1;
+  ["p_back", "p_fwd", "p_replay"].forEach((id) => { $(id).disabled = i < 0; });
+}
+
+function step(delta) {       // -1 = video trước (phía trên), +1 = video sau (phía dưới)
+  const i = plist.findIndex((x) => x.rel === current);
+  const v = plist[i < 0 ? 0 : i + delta];
+  if (v) playVideo(v, true);
+}
+
+function seek(sec) {
+  const p = $("l_player");
+  if (!current || !isFinite(p.duration)) return;
+  p.currentTime = Math.min(p.duration, Math.max(0, p.currentTime + sec));
+}
+
+function stopPlayer() {
+  const p = $("l_player");
+  current = "";
+  p.removeAttribute("src");
+  p.load();
+  $("l_now").textContent = "Bấm một video để xem.";
+  refreshPlayerButtons();
+}
+
+function refreshSelection() {
+  $("l_dl").disabled = picked.size === 0;
+  $("l_dl").textContent = picked.size ? "Tải về " + picked.size + " video" : "Tải về đã chọn";
+  $("l_all").checked = plist.length > 0 && picked.size === plist.length;
 }
 
 async function loadPlayerList(selectRel) {
   const folder = $("l_folder").value.trim() || "video_le";
   const d = await get("/api/videos?folder=" + encodeURIComponent(folder));
+  plist = d.videos || [];
+  const have = new Set(plist.map((v) => v.rel));
+  Array.from(picked).forEach((r) => { if (!have.has(r)) picked.delete(r); });
   const ul = $("l_list");
   ul.innerHTML = "";
-  if (!d.videos.length) { $("l_now").textContent = "Thư mục này chưa có video."; return; }
-  d.videos.forEach((v) => {
+  plist.forEach((v) => {
     const li = document.createElement("li");
-    li.innerHTML = "<span title=\"" + escapeHtml(v.name) + "\">" + escapeHtml(v.name) + "</span><small>" + v.mb +
-      " MB</small><a href=\"/api/download?rel=" + encodeURIComponent(v.rel) + "\">Tải về</a>" +
-      "<button class=\"del\" title=\"Xóa khỏi server\">Xóa</button>";
-    li.onclick = (e) => { if (e.target.tagName !== "A" && e.target.tagName !== "BUTTON") playVideo(v, li); };
+    li.innerHTML = '<input type="checkbox" class="pick" aria-label="Chọn video">' +
+      '<span title="' + escapeHtml(v.name) + '">' + escapeHtml(v.name) + "</span><small>" + v.mb +
+      ' MB</small><a href="/api/download?rel=' + encodeURIComponent(v.rel) + '">Tải về</a>' +
+      '<button class="del" title="Xóa khỏi server">Xóa</button>';
+    const cb = li.querySelector(".pick");
+    cb.checked = picked.has(v.rel);
+    cb.onchange = () => { cb.checked ? picked.add(v.rel) : picked.delete(v.rel); refreshSelection(); };
+    li.onclick = (e) => { if (!["A", "BUTTON", "INPUT"].includes(e.target.tagName)) playVideo(v, true); };
     li.querySelector(".del").onclick = () => askDelete(v);
     ul.appendChild(li);
-    if (v.rel === selectRel) playVideo(v, li);
   });
-  if (!selectRel && !$("l_player").getAttribute("src")) $("l_now").textContent = "Bấm một video để xem.";
+  refreshSelection();
+  const sel = plist.find((v) => v.rel === (selectRel || current));
+  if (selectRel && sel) playVideo(sel, false);
+  else if (sel) { const i = plist.indexOf(sel); ul.children[i].classList.add("on"); $("l_now").textContent = (i + 1) + "/" + plist.length + " — " + sel.name; }
+  else if (current) stopPlayer();
+  else $("l_now").textContent = plist.length ? "Bấm một video để xem." : "Thư mục này chưa có video.";
+  refreshPlayerButtons();
 }
+
+$("p_prev").onclick = () => step(-1);
+$("p_next").onclick = () => step(1);
+$("p_back").onclick = () => seek(-10);
+$("p_fwd").onclick = () => seek(10);
+$("p_replay").onclick = () => { const p = $("l_player"); p.currentTime = 0; p.play().catch(() => {}); };
+$("l_player").onended = () => { if ($("p_auto").checked) step(1); };
+
+$("l_all").onchange = () => {
+  picked.clear();
+  if ($("l_all").checked) plist.forEach((v) => picked.add(v.rel));
+  $("l_list").querySelectorAll(".pick").forEach((cb) => { cb.checked = $("l_all").checked; });
+  refreshSelection();
+};
+
+$("l_dl").onclick = async () => {
+  // Tải lần lượt từng file (không nén zip, để điện thoại nhận thẳng video).
+  const rels = plist.filter((v) => picked.has(v.rel)).map((v) => v.rel);
+  $("l_dl").disabled = true;
+  for (const rel of rels) {
+    const a = document.createElement("a");
+    a.href = "/api/download?rel=" + encodeURIComponent(rel);
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    await new Promise((r) => setTimeout(r, 900));
+  }
+  toast("Đã gửi " + rels.length + " video xuống máy. Nếu chỉ thấy 1 file, bấm cho phép “tải nhiều tệp” trên trình duyệt.");
+  refreshSelection();
+};
 
 // ---- xoá video: luôn hỏi lại bằng hộp xác nhận ----
 let pendingDelete = null;
@@ -232,12 +320,7 @@ $("del_ok").onclick = async () => {
   const v = pendingDelete;
   if (!v) return;
   closeDelete();
-  const p = $("l_player");
-  if (p.getAttribute("src") === "/api/video?rel=" + encodeURIComponent(v.rel)) {  // đang phát thì nhả file trước
-    p.removeAttribute("src");
-    p.load();
-    $("l_now").textContent = "Bấm một video để xem.";
-  }
+  if (current === v.rel) stopPlayer();   // đang phát thì nhả file trước
   try {
     await post("/api/video/delete", { rel: v.rel });
     toast("Đã xóa: " + v.name);

@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Douyin Tool v{{ version }}</title>
+  <!-- cài web như app (PWA); use-credentials để vẫn tải được khi bật Cloudflare Access -->
+  <link rel="manifest" href="/static/manifest.json?v={{ version }}" crossorigin="use-credentials">
+  <meta name="theme-color" content="#0f1626">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Douyin Tool">
+  <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png?v={{ version }}">
+  <link rel="icon" type="image/png" href="/static/icons/icon-192.png?v={{ version }}">
   <link rel="stylesheet" href="/static/styles.css?v={{ version }}">
 </head>
 <body>
@@ -87,7 +95,19 @@
       <div class="side-head"><b>Xem video trên server</b>
         <button id="l_reload" class="small">↻ Nạp lại</button></div>
       <video id="l_player" controls playsinline preload="metadata"></video>
+      <div class="pctl">
+        <button id="p_prev" title="Video trước">⏮ Trước</button>
+        <button id="p_back" title="Tua lùi 10 giây">⏪ 10s</button>
+        <button id="p_replay" title="Xem lại từ đầu">↻ Xem lại</button>
+        <button id="p_fwd" title="Tua tới 10 giây">10s ⏩</button>
+        <button id="p_next" title="Video sau">Sau ⏭</button>
+      </div>
+      <label class="chk"><input id="p_auto" type="checkbox"> Tự phát video kế tiếp</label>
       <div id="l_now" class="muted">Chưa chọn video.</div>
+      <div class="sel-row">
+        <label class="chk"><input id="l_all" type="checkbox"> Chọn tất cả</label>
+        <button id="l_dl" class="primary" disabled>Tải về đã chọn</button>
+      </div>
       <ul id="l_list" class="vlist"></ul>
     </aside>
     </div>

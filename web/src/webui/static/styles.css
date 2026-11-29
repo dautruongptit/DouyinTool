@@ -110,3 +110,27 @@ footer{position:sticky;bottom:0;background:#0c1220;border-top:1px solid var(--li
 .confirm-box p{margin:6px 0;overflow-wrap:anywhere}
 .confirm-box .btns{justify-content:flex-end}
 button.danger{background:#c0392b;border-color:#c0392b;color:#fff}
+
+/* điều khiển trình phát + chọn nhiều */
+#l_player{max-height:40vh}
+.pctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pctl button{flex:1 1 auto;padding:6px 8px;font-size:13px;white-space:nowrap}
+.sel-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.vlist input.pick{flex:none;width:16px;height:16px}
+.split-right{overflow:auto}
+.vlist{min-height:120px}
+@media (max-width:760px){
+  .split-right{overflow:visible}
+  #l_player{max-height:50vh}
+}
+
+/* điện thoại / chạy như app: nút to dễ bấm, ô nhập 16px để iPhone không tự phóng to */
+@media (max-width:760px){
+  header{padding-top:max(10px, env(safe-area-inset-top))}
+  nav.tabs .tab{min-height:44px}
+  button{min-height:40px}
+  .vlist button.del{min-height:34px}
+  .vlist li{min-height:46px}
+  .vlist input.pick,.chk input{width:20px;height:20px}
+  input[type=text],input[type=number],textarea,select{font-size:16px}
+}

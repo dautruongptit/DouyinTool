@@ -41,8 +41,14 @@ Quy trình chung: **Tải video Douyin → Ghép thành video dài có watermark
 3. Chọn cách có sub tiếng Việt: *Tự đưa file vào* (không gửi gì ra ngoài), *Google Translate* hoặc *API Claude* (lời thoại được gửi ra ngoài; Claude cần API key, tính phí). Mở file ra soát lại.
 4. **Tự dò vị trí chữ Trung** → **Xem thử** → **Xuất video**. Video nằm ở thư mục `sub_viet` cạnh video gốc.
 
+### Cài web như app trên điện thoại
+- **Android (Chrome):** mở trang → menu ⋮ → **Cài đặt ứng dụng** (hoặc *Thêm vào màn hình chính*).
+- **iPhone (Safari):** mở trang → nút **Chia sẻ** → **Thêm vào MH chính**.
+
+Vẫn cần mạng và server đang chạy.
+
 ### Bản web: tab "1b. Tải video từ link"
-Dán link (mỗi dòng một link) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
+Dán link (mỗi dòng một link) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
 
 ### Bản web: tab "4. Watermark + nền"
 Chọn video chính → (tuỳ chọn) chọn video nền → chỉnh độ đậm nền và mức thu video chính → **Tải lên và xử lý** → **Tải video về máy**. File tải lên và file xuất nằm trong `media/upload/`, thỉnh thoảng nên xoá bớt. Bản web chưa có đăng nhập: nên đặt Cloudflare Access trước khi mở ra Internet.
