@@ -86,7 +86,7 @@ function renderList() {
       const save = document.createElement("button");
       save.type = "button";
       save.className = "copy save";
-      save.title = save.ariaLabel = "Tải về (kèm watermark @TH97)";
+      save.title = save.ariaLabel = "Tải về (chọn watermark)";
       save.innerHTML = SAVE_ICON;
       save.onclick = (e) => { e.stopPropagation(); downloadMarked(v.rel, save); };
       nice.appendChild(save);

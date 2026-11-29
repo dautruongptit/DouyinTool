@@ -628,31 +628,36 @@ def subtitles_vtt(request: Request, rel: str):
 
 
 @app.get("/api/wm")
-def watermark_status(request: Request, rel: str):
-    """Chuẩn bị bản có watermark để tải: trả trạng thái, chưa có thì bắt đầu làm."""
+def watermark_status(request: Request, rel: str, text: str = ""):
+    """Chuẩn bị bản có watermark chữ `text`: trả trạng thái, chưa có thì bắt đầu làm."""
     p = _viewable(request, rel)
-    text = store.watermark_text(p)
-    return marker.status(p, text) if text else {"state": "ready", "pct": 100}
+    mark = store.clean_watermark(text)
+    if not mark or not store.watermark_text(p):
+        return {"state": "ready", "pct": 100}
+    who = "" if request.scope.get("admin") else (
+        request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "?"))
+    return marker.status(p, mark, who)
 
 
 @app.get("/api/download")
-def download(request: Request, rel: str, wm: int = 0):
+def download(request: Request, rel: str, text: str = ""):
+    """text rỗng = bản gốc; có text (chỉ HoatHinh, Video TH97) = bản đã đóng chữ đó."""
     try:
         p = store.safe_media_path(rel)
     except ValueError as e:
         raise HTTPException(400, str(e))
     if not p.is_file():
         raise HTTPException(404, "Không tìm thấy file.")
-    admin = request.scope.get("admin")
     # khách chỉ tải được VIDEO nằm trong thư mục công khai
-    if not admin and not (p.suffix.lower() in store.UPLOAD_EXT and store.guest_may_see(p)):
+    if not request.scope.get("admin") and not (p.suffix.lower() in store.UPLOAD_EXT and store.guest_may_see(p)):
         raise HTTPException(403, "Chỉ tải được video trong em_be, HoatHinh và Video TH97.")
-    text = store.watermark_text(p)
-    if text and (wm or not admin):          # khách luôn nhận bản có watermark; quản trị khi bấm tải ở trang xem
-        done = marker.ready(p, text)
+    mark = store.clean_watermark(text)
+    if mark and store.watermark_text(p):
+        done = marker.ready(p, mark)
         if not done:
             raise HTTPException(409, "Video đang được chèn watermark, thử lại sau.")
-        return FileResponse(str(done), filename=f"{p.stem}_TH97.mp4", media_type="video/mp4")
+        tail = re.sub(r"[^\w\-]+", "_", mark).strip("_") or "wm"
+        return FileResponse(str(done), filename=f"{p.stem}_{tail}.mp4", media_type="video/mp4")
     return FileResponse(str(p), filename=p.name)
 
 

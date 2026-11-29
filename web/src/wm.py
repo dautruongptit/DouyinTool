@@ -11,6 +11,8 @@ from pathlib import Path
 from douyin_core import pipeline
 
 MAX_WAITING = 6                      # số video tối đa đang làm + đang chờ
+MAX_PER_HOUR = 12                    # số bản MỚI một địa chỉ được yêu cầu trong 1 giờ (chữ tự điền nên phải chặn spam)
+MAX_FILES = 60                       # số bản có watermark giữ tối đa, quá thì xoá bản lâu không dùng nhất
 KEEP_SECONDS = 7 * 24 * 3600         # bản có watermark quá 7 ngày không dùng thì xoá
 
 
@@ -19,6 +21,7 @@ class Marker:
         self.cache = Path(cache_dir)
         self.jobs = {}               # khoá -> {"state": queued|working|error, "pct": int}
         self.lock = threading.Lock()
+        self.hits = {}               # địa chỉ -> thời điểm các lần yêu cầu bản mới
         self.slot = threading.Semaphore(1)
 
     def _key(self, video: Path, text: str) -> str:
@@ -31,7 +34,7 @@ class Marker:
         out = self.cache / f"{self._key(video, text)}.mp4"
         return out if out.is_file() else None
 
-    def status(self, video: Path, text: str) -> dict:
+    def status(self, video: Path, text: str, who: str = "") -> dict:
         """Trạng thái; chưa có thì xếp hàng làm."""
         done = self.ready(video, text)
         if done:
@@ -47,14 +50,21 @@ class Marker:
                 return job
             if sum(j["state"] != "error" for j in self.jobs.values()) >= MAX_WAITING:
                 return {"state": "busy", "pct": 0}
+            if who:
+                now = time.time()
+                recent = [t for t in self.hits.get(who, []) if now - t < 3600]
+                if len(recent) >= MAX_PER_HOUR:
+                    return {"state": "busy", "pct": 0}
+                self.hits[who] = recent + [now]
             self.jobs[key] = {"state": "queued", "pct": 0}
         threading.Thread(target=self._work, args=(key, video, text), daemon=True).start()
         return {"state": "queued", "pct": 0}
 
     def _clean(self):
-        for f in self.cache.glob("*.mp4"):
+        files = sorted(self.cache.glob("*.mp4"), key=lambda f: f.stat().st_mtime, reverse=True)
+        for n, f in enumerate(files):
             try:
-                if time.time() - f.stat().st_mtime > KEEP_SECONDS:
+                if n >= MAX_FILES - 1 or time.time() - f.stat().st_mtime > KEEP_SECONDS:
                     f.unlink()
             except OSError:
                 pass

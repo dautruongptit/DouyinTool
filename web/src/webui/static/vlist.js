@@ -73,13 +73,50 @@ function clickLink(href) {
 
 const preparing = new Set();
 
+const DEFAULT_MARK = "@TH97";
+
+// hộp hỏi trước khi tải: điền chữ watermark, tải không chữ, hoặc hủy. Trả chữ (""= không watermark) hoặc null (hủy)
+function askMark() {
+  return new Promise((done) => {
+    const back = document.createElement("div");
+    back.className = "wm-back";
+    back.innerHTML = '<form class="wm-box" role="dialog" aria-modal="true" aria-label="Tải video">' +
+      '<label>Chữ watermark<input class="wm-text" type="text" maxlength="40" autocomplete="off"></label>' +
+      '<button type="submit" class="primary">Tải kèm watermark</button>' +
+      '<button type="button" class="wm-none">Tải không watermark</button>' +
+      '<button type="button" class="wm-cancel">Hủy</button></form>';
+    const input = back.querySelector(".wm-text");
+    let last = DEFAULT_MARK;
+    try { last = localStorage.getItem("wm_text") || DEFAULT_MARK; } catch (e) {}
+    input.value = last;
+    const close = (value) => { back.remove(); done(value); };
+    back.querySelector("form").onsubmit = (e) => {
+      e.preventDefault();
+      const text = input.value.trim();
+      if (text) { try { localStorage.setItem("wm_text", text); } catch (err) {} }
+      close(text);                                     // ô trống = không watermark
+    };
+    back.querySelector(".wm-none").onclick = () => close("");
+    back.querySelector(".wm-cancel").onclick = () => close(null);
+    back.onclick = (e) => { e.stopPropagation(); if (e.target === back) close(null); };
+    back.onkeydown = (e) => { if (e.key === "Escape") { e.stopPropagation(); close(null); } };
+    (document.fullscreenElement || document.body).appendChild(back);   // đang toàn màn hình vẫn thấy
+    input.focus();
+    input.select();
+  });
+}
+
 // button: nút vừa bấm, hiện % trong lúc chờ
 async function downloadMarked(rel, button) {
-  const q = "rel=" + encodeURIComponent(rel);
   if (preparing.has(rel)) return;
+  const text = await askMark();
+  if (text === null) return;
+  let q = "rel=" + encodeURIComponent(rel);
+  if (!text) { clickLink("/api/download?" + q); return; }
+  q += "&text=" + encodeURIComponent(text);
   preparing.add(rel);
   const icon = button.innerHTML;
-  const show = (text) => { button.innerHTML = '<span class="wm-pct">' + text + "</span>"; };
+  const show = (label) => { button.innerHTML = '<span class="wm-pct">' + label + "</span>"; };
   try {
     for (;;) {
       const r = await fetch("/api/wm?" + q);
@@ -87,11 +124,11 @@ async function downloadMarked(rel, button) {
       const s = await r.json();
       if (s.state === "ready") break;
       if (s.state === "error") throw new Error("Máy chủ không chèn được watermark cho video này.");
-      if (s.state === "busy") throw new Error("Máy chủ đang bận, thử lại sau ít phút.");
+      if (s.state === "busy") throw new Error("Máy chủ đang bận hoặc bạn yêu cầu quá nhiều, thử lại sau.");
       show(s.state === "queued" ? "…" : s.pct + "%");
       await new Promise((ok) => setTimeout(ok, 1500));
     }
-    clickLink("/api/download?" + q + "&wm=1");   // iPhone chặn tự tải thì bấm lại nút: lần này tải ngay
+    clickLink("/api/download?" + q);   // iPhone chặn tự tải thì bấm lại nút và chọn như cũ: lần này tải ngay
   } catch (e) {
     alert("Không tải được: " + e.message);
   } finally {

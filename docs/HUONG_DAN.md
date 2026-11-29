@@ -54,7 +54,7 @@ Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → b�
 Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng Claude thay vì Google miễn phí: thêm `ANTHROPIC_API_KEY=...` vào `.env` rồi `docker compose up -d`.
 
 ### Tải video có watermark
-Ở **Hoạt hình** và **TH97**, bấm nút tải thì video được chèn `@TH97` rồi mới tải; lần đầu phải chờ (nút hiện %), lần sau tải ngay.
+Ở **Hoạt hình** và **TH97**, bấm nút tải sẽ hiện hộp: sửa chữ (điền sẵn `@TH97`) rồi **Tải kèm watermark**, hoặc **Tải không watermark**. Chèn chữ lần đầu phải chờ (nút hiện %), lần sau cùng chữ thì tải ngay.
 
 ### Xem trên điện thoại
 Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **←** để quay lại. Thanh dưới: **Trang chủ** về Em bé; nút giữa (tên thư mục đang xem) mở danh sách để đổi thư mục.

@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.14.0
+
+**Thay đổi**
+- [Web] Bấm tải video ở `HoatHinh`, `Video TH97` hiện hộp: điền chữ watermark (điền sẵn `@TH97`), hoặc tải không watermark. Ai cũng chọn được, kể cả khách. Giới hạn 12 bản mới/giờ mỗi địa chỉ, giữ tối đa 60 bản.
+
 ## 5.13.0
 
 **Thêm**

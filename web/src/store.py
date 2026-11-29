@@ -201,8 +201,17 @@ def subtitle_vtt(video: Path) -> str:
 WATERMARK_FOLDERS = {"HoatHinh": "@TH97", "Video TH97": "@TH97"}   # tải từ đây ra thì đóng chữ này
 
 
+WATERMARK_MAX = 40
+
+
+def clean_watermark(text: str) -> str:
+    """Chữ người dùng tự điền: bỏ ký tự điều khiển và ký tự ffmpeg không nhận, cắt còn 40 ký tự."""
+    text = "".join(c for c in (text or "") if c.isprintable() and c not in "':\\%")
+    return " ".join(text.split())[:WATERMARK_MAX]
+
+
 def watermark_text(path: Path) -> str:
-    """Chữ watermark cho video sắp tải về, hoặc "" nếu thư mục của nó không cần."""
+    """Chữ watermark ĐIỀN SẴN cho video của thư mục này, hoặc "" nếu thư mục không có hộp chọn watermark."""
     parent = path.resolve().parent
     base = config.MEDIA_DIR.resolve()
     return next((text for name, text in WATERMARK_FOLDERS.items() if parent == base / name), "")
