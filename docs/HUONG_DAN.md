@@ -79,7 +79,7 @@ Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **
 Vẫn cần mạng và server đang chạy.
 
 ### Bản web: tab "1b. Tải video từ link"
-Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có) → dán link (mỗi dòng một link) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
+Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có) → dán link (mỗi dòng một link; nút **📋 Dán** thay ô link bằng thứ bạn vừa sao chép) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
 
 ### Bản web: tab "4. Watermark + nền"
 Có hai nguồn: *Tải file từ máy lên*, hoặc *Lấy từ link Douyin* (dán link → **Xử lý** → video đã đóng watermark tự lưu về máy bạn, server không giữ lại).

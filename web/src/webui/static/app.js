@@ -278,6 +278,23 @@ $("b_links").onclick = async () => {
   }
 };
 
+// nút Dán: thay toàn bộ ô link bằng thứ đang sao chép (không đọc được thì giữ chữ cũ, bôi chọn để dán tay là đè lên)
+$("b_paste").onclick = async () => {
+  const area = $("l_text"), note = $("l_paste_note");
+  let text = "";
+  try { text = (await navigator.clipboard.readText()).trim(); }
+  catch (e) {
+    area.focus();
+    area.select();
+    note.textContent = "Trình duyệt chưa cho đọc bộ nhớ tạm. Nhấn giữ vào ô link rồi chọn Dán.";
+    return;
+  }
+  if (!text) { note.textContent = "Bộ nhớ tạm đang trống, hãy sao chép link trước."; return; }
+  area.value = text;
+  note.textContent = "Đã dán, chữ cũ đã được thay.";
+};
+$("l_text").addEventListener("input", () => { $("l_paste_note").textContent = ""; });
+
 // ---------- khung xem video bên phải (tab 1b) ----------
 let allVideos = [];          // mọi video trong thư mục, mới tải nhất đứng trước (stt = 1)
 let plist = [];              // video đang hiện (sau khi lọc theo ô tìm kiếm)

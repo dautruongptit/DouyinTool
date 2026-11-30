@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.17.0
+
+**Thêm**
+- [Web] Tab "1b": nút "Dán" thay ô link bằng nội dung đang sao chép (xoá chữ cũ).
+
 ## 5.16.1
 
 **Sửa lỗi**
