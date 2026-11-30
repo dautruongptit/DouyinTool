@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.16.1
+
+**Sửa lỗi**
+- [Web] Tab "1b": bấm "Tải video" thì nút đổi ngay thành "Đang gửi..." (trước đây mạng chậm thì không thấy gì); quá 30 giây hoặc mất mạng thì báo lỗi tiếng Việt.
+
 ## 5.16.0
 
 **Thêm**

@@ -111,7 +111,7 @@ const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
-  ACTION_BTNS.forEach((id) => { if ($(id)) $(id).disabled = b || !!state.uploading; });
+  ACTION_BTNS.forEach((id) => { if ($(id)) $(id).disabled = b || !!state.uploading || (id === "b_links" && !!state.sending); });
   $("b_stop").disabled = !b;
   if (!b) refreshDownloadBtn();
 }
@@ -251,14 +251,31 @@ $("b_download").onclick = async () => {
 
 // ---------- TAB 1b: video lẻ từ link ----------
 $("b_links").onclick = async () => {
+  const b = $("b_links"), box = $("l_result");
+  state.sending = true;
+  b.disabled = true;                                  // phản hồi ngay khi chạm, kể cả khi mạng chậm
+  b.textContent = "Đang gửi...";
+  box.textContent = "Đang gửi yêu cầu lên máy chủ...";
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), 30000);
   try {
-    await post("/api/douyin/links", {
+    await api("/api/douyin/links", { method: "POST", signal: giveUp.signal, body: JSON.stringify({
       text: $("l_text").value, folder: $("l_folder").value, thumbs: $("l_thumbs").checked,
-    });
+    }) });
     state.kind = "links";
     state.lastBusy = true;
-    $("l_result").textContent = "Đang lấy video... xem tiến độ ở dưới.";
-  } catch (e) { $("l_result").textContent = "Lỗi: " + e.message; toast(e.message); }
+    box.textContent = "Đang lấy video... xem tiến độ ở dưới.";
+  } catch (e) {
+    const msg = e.name === "AbortError" ? "Máy chủ không trả lời sau 30 giây. Kiểm tra mạng rồi bấm lại."
+      : e.name === "TypeError" ? "Không nối được tới máy chủ. Kiểm tra mạng rồi bấm lại." : e.message;
+    box.textContent = "Lỗi: " + msg;
+    toast(msg);
+    b.disabled = state.lastBusy || !!state.uploading;
+  } finally {
+    clearTimeout(timer);
+    state.sending = false;
+    b.textContent = "Tải video";
+  }
 };
 
 // ---------- khung xem video bên phải (tab 1b) ----------
