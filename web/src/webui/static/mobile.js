@@ -30,7 +30,7 @@
 
   // ---- thanh dưới: Trang chủ (luôn là Em bé) · nút thư mục mở danh sách · Đăng nhập ----
   const HOME_FOLDER = "em_be";
-  const SHORT = { "Video TH97": "TH97" };               // tên ngắn cho vừa thanh dưới
+  const SHORT = { "Video TH97": "TH97", "VocabImage Studio": "Vocab" };               // tên ngắn cho vừa thanh dưới
   const sel = $("v_folder"), menu = $("m_folders"), folderButton = $("m_folder");
   const homeButton = document.querySelector('.m-nav [data-nav="home"]');
   const label = (option) => SHORT[option.value] || option.textContent;

@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.18.0
+
+**Thêm**
+- [Web] Thư mục `VocabImage Studio`: khách xem và tải được; bấm tải có hộp chọn watermark, điền sẵn `@VocabImage Studio`.
+
 ## 5.17.0
 
 **Thêm**

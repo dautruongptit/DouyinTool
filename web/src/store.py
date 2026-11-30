@@ -31,7 +31,8 @@ def update_settings(**kw) -> None:
     save_settings(s)
 
 
-DEFAULT_FOLDERS = ("em_be", "HoatHinh", "Video TH97", "NimoKids")   # công khai: khách xem / tải được
+DEFAULT_FOLDERS = ("em_be", "HoatHinh", "Video TH97", "NimoKids",
+                   "VocabImage Studio")   # công khai: khách xem / tải được
 PRIVATE_FOLDERS = ("video_le",)                          # tạo sẵn nhưng chỉ quản trị thấy
 
 
@@ -199,7 +200,8 @@ def subtitle_vtt(video: Path) -> str:
 
 
 WATERMARK_FOLDERS = {"HoatHinh": "@TH97", "Video TH97": "@TH97",   # tải từ đây ra có hộp chọn watermark,
-                     "NimoKids": "@nimokids"}                  # điền sẵn chữ này
+                     "NimoKids": "@nimokids",                  # điền sẵn chữ này
+                     "VocabImage Studio": "@VocabImage Studio"}
 
 
 WATERMARK_MAX = 40

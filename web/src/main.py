@@ -551,7 +551,7 @@ def job_continue():
 @app.get("/api/videos")
 def videos(request: Request, folder: str = "em_be"):
     if not request.scope.get("admin") and folder not in store.DEFAULT_FOLDERS:
-        raise HTTPException(403, "Chỉ xem được thư mục em_be, HoatHinh, Video TH97 và NimoKids.")
+        raise HTTPException(403, "Chỉ xem được các thư mục công khai.")
     try:
         return {"videos": store.list_videos(folder)}
     except ValueError as e:
@@ -568,7 +568,7 @@ def video(request: Request, rel: str):
     if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
         raise HTTPException(404, "Không tìm thấy video.")
     if not request.scope.get("admin") and not store.guest_may_see(p):
-        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
+        raise HTTPException(403, "Chỉ xem được video trong các thư mục công khai.")
     kind = {".webm": "video/webm", ".mov": "video/quicktime", ".mkv": "video/x-matroska"}.get(p.suffix.lower(), "video/mp4")
     return FileResponse(str(p), media_type=kind)
 
@@ -595,7 +595,7 @@ def _viewable(request: Request, rel: str) -> Path:
     if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
         raise HTTPException(404, "Không tìm thấy video.")
     if not request.scope.get("admin") and not store.guest_may_see(p):
-        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
+        raise HTTPException(403, "Chỉ xem được video trong các thư mục công khai.")
     return p
 
 
@@ -622,7 +622,7 @@ def subtitles_vtt(request: Request, rel: str):
     if not p.is_file() or p.suffix.lower() not in store.UPLOAD_EXT:
         raise HTTPException(404, "Không tìm thấy video.")
     if not request.scope.get("admin") and not store.guest_may_see(p):
-        raise HTTPException(403, "Chỉ xem được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
+        raise HTTPException(403, "Chỉ xem được video trong các thư mục công khai.")
     vtt = store.subtitle_vtt(p)
     return Response(vtt, media_type="text/vtt; charset=utf-8") if vtt else Response(status_code=204)
 
@@ -641,7 +641,7 @@ def watermark_status(request: Request, rel: str, text: str = "", style: str = "c
 
 @app.get("/api/download")
 def download(request: Request, rel: str, text: str = "", style: str = "chay"):
-    """text rỗng = bản gốc; có text (chỉ HoatHinh, Video TH97) = bản đã đóng chữ đó."""
+    """text rỗng = bản gốc; có text (chỉ thư mục có watermark) = bản đã đóng chữ đó."""
     try:
         p = store.safe_media_path(rel)
     except ValueError as e:
@@ -650,7 +650,7 @@ def download(request: Request, rel: str, text: str = "", style: str = "chay"):
         raise HTTPException(404, "Không tìm thấy file.")
     # khách chỉ tải được VIDEO nằm trong thư mục công khai
     if not request.scope.get("admin") and not (p.suffix.lower() in store.UPLOAD_EXT and store.guest_may_see(p)):
-        raise HTTPException(403, "Chỉ tải được video trong em_be, HoatHinh, Video TH97 và NimoKids.")
+        raise HTTPException(403, "Chỉ tải được video trong các thư mục công khai.")
     mark = store.clean_watermark(text)
     if mark and store.watermark_text(p):
         done = marker.ready(p, mark, "chim" if style == "chim" else "chay")

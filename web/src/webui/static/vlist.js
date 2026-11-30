@@ -58,7 +58,7 @@ function setupCopy(button, text) {
 }
 
 // ---- thư mục phải đóng watermark khi tải: bấm nút -> máy chủ chuẩn bị -> tự tải (khớp store.WATERMARK_FOLDERS) ----
-const FOLDER_MARKS = { HoatHinh: "@TH97", "Video TH97": "@TH97", NimoKids: "@nimokids" };   // chữ điền sẵn
+const FOLDER_MARKS = { HoatHinh: "@TH97", "Video TH97": "@TH97", NimoKids: "@nimokids", "VocabImage Studio": "@VocabImage Studio" };   // chữ điền sẵn
 const defaultMark = (rel) => FOLDER_MARKS[(rel || "").split("/")[0]] || "";
 const needsMark = (rel) => !!defaultMark(rel);
 const SAVE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4h2v9l3.5-3.5 1.4 1.4L12 16.8l-5.9-5.9 1.4-1.4L11 13zM5 18h14v2H5z"/></svg>';

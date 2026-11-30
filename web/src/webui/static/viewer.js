@@ -114,8 +114,8 @@ function renderList() {
 $("v_search").oninput = renderList;
 
 // tab này chỉ có các thư mục công khai, em_be đứng đầu (khớp store.DEFAULT_FOLDERS)
-const VIEW_FOLDERS = ["em_be", "HoatHinh", "Video TH97", "NimoKids"];
-const FOLDER_LABELS = { em_be: "Em bé", HoatHinh: "Hoạt hình", "Video TH97": "Video TH97", NimoKids: "Nimo Kids" };
+const VIEW_FOLDERS = ["em_be", "HoatHinh", "Video TH97", "NimoKids", "VocabImage Studio"];
+const FOLDER_LABELS = { em_be: "Em bé", HoatHinh: "Hoạt hình", "Video TH97": "Video TH97", NimoKids: "Nimo Kids", "VocabImage Studio": "VocabImage Studio" };
 
 async function start(prefer) {
   const have = (await get("/api/folders")).folders || [];
