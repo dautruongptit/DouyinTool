@@ -1,10 +1,12 @@
 """Ghép các bước lại thành một lần bấm: tải video từ link -> đóng watermark (và video nền nếu có)."""
 import shutil
+import tempfile
 from pathlib import Path
 
 from .common import Stopped
-from .compile import run_compile, video_size
+from .compile import detect_cn_region, ensure_rapidocr, read_srt, run_compile, srt_mismatch, video_size
 from .douyin import download_items, fetch_videos
+from .voiceover import list_voices, run_voiceover, speakable
 
 
 def link_to_watermarked(cfg, log, prog, stop, wait_user):
@@ -55,3 +57,99 @@ def add_watermark(src, out, text, log, prog, stop, crf=23, style="chay"):
                              opacity=0.35, speed=0.15, margin=max(10, round(30 * k)))),
                 log, prog, stop)
     return Path(out)
+
+
+# ---------------------------------------------------------------------- video + file .vi.srt -> sub Việt / thuyết minh
+def vsub_cfg(video, out, srt_folder, top=88.0, height=9.0, size=5.0, wm_text="nimokids", font=None):
+    """Cấu hình run_compile để che dòng chữ Trung (làm mờ, bám theo từng câu) và chèn sub Việt lên 1 video, giữ nguyên
+    khung hình. srt_folder chứa <tên video>.vi.srt. top/height/size tính bằng % chiều cao; wm_text rỗng = không watermark;
+    font: file .ttf cho chữ phụ đề (None = font mặc định)."""
+    w, h = video_size(video)
+    text = (wm_text or "").strip()
+    return dict(folder=str(video), out=str(out), target=10 ** 9, tol=0.15, order="oldest", size=f"{w}x{h}", fps=30,
+                exact=False, crf=21,
+                wm=dict(mode="text" if text else "none", text=text, font=None, fontsize=max(12, int(h * 0.041)), logo="",
+                        logo_h=110, opacity=0.35, speed=0.15, margin=30),
+                cover=dict(top=float(top), height=float(height), width=100.0, style="blur", fit=True, pad=0.5),
+                vsub=dict(folder=str(srt_folder), size=float(size), font=font), titles=None)
+
+
+def find_region(video, log, stop):
+    """Dò vị trí dòng chữ Trung in sẵn -> dict(top, height) theo % chiều cao, hoặc None nếu không thấy."""
+    if not ensure_rapidocr(log):
+        return None
+    r = detect_cn_region([Path(video)], log, stop)
+    if not r:
+        log("Không dò thấy dòng chữ Trung: dùng vị trí đã đặt trong ô.")
+        return None
+    region = dict(top=float(r["top"]), height=float(r["height"]))
+    log(f"Chữ Trung ở {region['top']:g}% → {region['top'] + region['height']:.1f}% chiều cao.")
+    return region
+
+
+def sub_outputs(video, out_dir):
+    """Tên file xuất của 3 kiểu: chỉ sub, chỉ thuyết minh, cả hai."""
+    stem, d = Path(video).stem, Path(out_dir)
+    return dict(sub=d / f"{stem}_vi.mp4", dub=d / f"{stem}_thuyetminh.mp4", both=d / f"{stem}_vi_thuyetminh.mp4")
+
+
+def sub_video(cfg, log, prog, stop):
+    """1 video + 1 file phụ đề tiếng Việt -> video chèn sub và/hoặc video thuyết minh.
+    cfg: video, srt, out_dir, burn (chèn sub), auto_region (tự dò vị trí chữ Trung), top, height, size, font, wm_text,
+    dub (lồng tiếng), voice, models, duck (0..1).
+    Chỉ burn -> <tên>_vi.mp4; chỉ dub -> <tên>_thuyetminh.mp4 (giữ nguyên hình); cả hai -> MỘT file
+    <tên>_vi_thuyetminh.mp4 (chèn sub vào file trung gian ở thư mục tạm rồi lồng tiếng). Trả về file đã tạo."""
+    video, srt = Path(cfg["video"]), Path(cfg["srt"])
+    burn, dub = bool(cfg.get("burn")), bool(cfg.get("dub"))
+    if not (burn or dub):
+        raise RuntimeError("Chọn ít nhất một việc: chèn sub Việt hoặc lồng thuyết minh.")
+    if not video.is_file():
+        raise RuntimeError("Không thấy video.")
+    cues = read_srt(srt)
+    if not cues:
+        raise RuntimeError("Không đọc được câu nào trong file phụ đề. Cần file .srt có mốc thời gian.")
+    if dub:                                          # báo thiếu giọng NGAY, đừng để chèn sub xong mới báo
+        if cfg.get("voice") not in list_voices(cfg.get("models")):
+            raise RuntimeError("Chưa có giọng đọc: mỗi giọng cần 2 file <tên>.onnx và <tên>.onnx.json trong thư mục giọng.")
+        if not any(speakable(t) for _, _, t in cues):
+            raise RuntimeError("File phụ đề không có câu tiếng Việt nào để đọc (có thể chưa dịch).")
+    out_dir = Path(cfg["out_dir"])
+    out_dir.mkdir(parents=True, exist_ok=True)
+    outs = sub_outputs(video, out_dir)
+    final = outs["both" if burn and dub else ("sub" if burn else "dub")]
+    subs = Path(tempfile.mkdtemp(prefix="douyin_tool_vs_"))
+    try:
+        own = subs / f"{video.stem}.vi.srt"
+        shutil.copyfile(srt, own)
+        log(f"Phụ đề: {len(cues)} câu.")
+        zh = video.parent / "subtitles" / f"{video.stem}.srt"
+        if zh.is_file():
+            warning = srt_mismatch(read_srt(zh), cues)
+            if warning:
+                log(f"CẢNH BÁO: {warning}")
+        source = video
+        split = 600 if burn and dub else 1000
+        if burn:
+            out = subs / "co_sub.mp4" if dub else final            # còn lồng tiếng thì đây chỉ là file trung gian
+            if cfg.get("auto_region"):
+                found = find_region(video, log, stop)
+                if found:
+                    cfg = {**cfg, **found}
+            log("Che chữ Trung và chèn phụ đề tiếng Việt...")
+            quiet = (lambda m: None if m.startswith("XONG:") else log(m)) if dub else log   # khỏi báo tên file trung gian
+            run_compile(vsub_cfg(video, out, subs, cfg.get("top", 88.0), cfg.get("height", 9.0), cfg.get("size", 5.0),
+                                 cfg.get("wm_text", ""), cfg.get("font")), quiet,
+                        lambda v, m: prog(int(split * v / max(1, m)), 1000), stop)
+            source = out
+        if dub:
+            base = split if burn else 0
+            log("Lồng thuyết minh...")
+            run_voiceover(dict(video=str(source), srt=str(own), out=str(final), voice=cfg["voice"], models=cfg.get("models"),
+                               duck=cfg.get("duck", 0.2)), log,
+                          lambda v, m: prog(base + int((1000 - base) * v / max(1, m)), 1000), stop)
+        made = [final]
+        prog(1000, 1000)
+        return made
+    finally:
+        shutil.rmtree(subs, ignore_errors=True)
+

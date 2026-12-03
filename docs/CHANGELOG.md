@@ -19,6 +19,32 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.0.0
+
+**Bỏ**
+- [Máy tính] Tab "3. Phụ đề SRT" (đã có tab Sub Douyin). Bản web vẫn giữ tab Phụ đề SRT.
+- [Máy tính] Bước dịch cũ trong Sub Douyin (Google, API Claude, dán qua chat) và [Lõi] `chatflow.py`. Dịch ở ngoài rồi đưa file `.vi.srt` vào.
+
+**Thêm**
+- [Web] Tab "6. Sub Việt + thuyết minh": chọn video trên server hoặc tải từ máy lên, tải lên file `.vi.srt`, che chữ Trung + chèn sub Việt (xem thử 1 khung), lồng thuyết minh, tải video về. Giọng đọc lấy từ `data/models/tts` trên server (cần `docker compose build` để cài `piper-tts`).
+- [Máy tính] **Kéo thả** video / file `.srt` vào cửa sổ (`tkinterdnd2`, file `.bat` tự cài).
+- [Máy tính] Tên file sub (số câu, giờ tạo) hiện ngay dưới hàng nút Bước 1, có icon **✕** để xóa (giữ `.bak`); tên video đã xuất hiện dưới hàng nút Bước 2; bấm tên để mở thư mục.
+- [Máy tính] Cảnh báo đỏ khi sub Trung và sub Việt **lệch số câu** (kèm mốc giây thiếu); file `.srt` toàn chữ Trung thì hỏi lại trước khi dùng làm sub Việt.
+- [Máy tính][Web] Chọn **font chữ** cho sub Việt (máy tính chọn thêm được file `.ttf`, kiểm tra đủ chữ tiếng Việt).
+- [Máy tính] Nút **Xóa nhật ký**.
+- [Web] Tab 3: hiện tên các file sub vừa tạo ngay dưới nút, bấm để tải về.
+- [Lõi] `pipeline.vsub_cfg`, `pipeline.sub_video`, `compile.sub_fonts`, `compile.srt_mismatch`.
+
+**Thay đổi**
+- [Máy tính] Tab đổi tên thành **3. Sub Douyin**, còn 2 bước: 1. sub tiếng Trung và chọn file `.vi.srt`; 2. xuất video với 3 nút **Xuất sub + thuyết minh** / **Chỉ sub** / **Chỉ thuyết minh**.
+- [Lõi] Làm cả sub lẫn thuyết minh thì ra MỘT file `<tên>_vi_thuyetminh.mp4` (cả bản web).
+- [Máy tính][Web] Mặc định: watermark tắt, cỡ chữ sub 8%, tiếng gốc khi đang đọc 30%; máy tính dùng font Segoe UI đậm.
+- [Máy tính] Mở lại tool, Sub Douyin chỉ nhớ đường dẫn video; các lựa chọn khác về mặc định.
+
+**Sửa lỗi**
+- [Lõi] "Tạo sub khớp sub gốc" quét OCR **cả video**. Trước đó chỉ quét trong khoảng Whisper nghe thấy tiếng, nên đoạn có sub trên hình mà Whisper không nghe ra (mở đầu có nhạc) bị mất câu.
+- [Máy tính][Web] Xem thử / xuất sub tự dò vị trí chữ Trung (bỏ tích được để đặt tay), tránh chữ Trung lộ ra trên sub Việt.
+
 ## 5.19.0
 
 **Thêm**

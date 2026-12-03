@@ -30,6 +30,9 @@ VNC_PORT = int(os.environ.get("VNC_PORT", "5900"))
 # Model Whisper mặc định cho tab Phụ đề (server không CUDA)
 DEFAULT_WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "medium")
 
+# giọng đọc Piper cho lồng thuyết minh: mỗi giọng 2 file <tên>.onnx + <tên>.onnx.json
+TTS_DIR = Path(os.environ.get("DOUYIN_TTS_DIR") or DATA_DIR / "models" / "tts")
+
 # Trên server luôn chạy Chromium bản Playwright (không có "chrome" kênh hệ thống),
 # cửa sổ hiện trên màn ảo Xvfb (không đặt ra ngoài màn hình) để noVNC xem được.
 # Mặc định dùng Google Chrome thật (cài trong image) vì Chromium bundled bị Douyin trả danh sách rỗng.

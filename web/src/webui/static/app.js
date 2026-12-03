@@ -107,7 +107,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(fa
 $("cur_tab").textContent = document.querySelector(".tab.active").textContent;
 
 // ---------- poll job ----------
-const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links"];
+const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_vsub", "v6_detect"];
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
@@ -164,6 +164,20 @@ function onFinish(status, result) {
     $("u_result").innerHTML = 'Xong. <a href="/api/download?rel=' + encodeURIComponent(result.download) +
       '">Tải video về máy</a>';
   }
+  if (state.kind === "vdetect" && status === "done" && result && result.region) {
+    $("v6_top").value = result.region.top;
+    $("v6_height").value = result.region.height;
+    $("v6_result").textContent = "Đã điền vị trí chữ Trung. Bấm “Xem thử” để kiểm tra.";
+  }
+  if (state.kind === "vsub" && status === "done" && result && result.files) {
+    $("v6_result").innerHTML = escapeHtml(result.message) + result.files.map((f) =>
+      '<br><a href="/api/download?rel=' + encodeURIComponent(f) + '">Tải về máy: ' + escapeHtml(f.split("/").pop()) + "</a>").join("");
+    loadFolders().catch(() => {});
+  }
+  if ((state.kind === "vdetect" || state.kind === "vsub") && status !== "done") {
+    $("v6_result").textContent = "Chưa xong, bấm “Hiện nhật ký” để xem lý do.";
+  }
+  if (state.kind === "sub") showSubFiles(status, result);
   if (state.kind === "list" && status === "done") loadVideos();
   if (state.kind === "download" && status === "done") loadVideos();
   if (state.kind === "compose" && status === "done" && result && result.download) {
@@ -567,9 +581,22 @@ $("b_render").onclick = async () => {
 };
 
 // ================= TAB 3: phụ đề =================
+// tên các file sub vừa tạo, ngay dưới nút, bấm để tải về máy
+function showSubFiles(status, result) {
+  const box = $("s_result");
+  if (status !== "done" || !result) { box.textContent = "Chưa tạo xong, bấm “Hiện nhật ký” để xem lý do."; return; }
+  const list = (title, files) => files && files.length
+    ? "<div><b>" + title + " (" + files.length + "):</b>" + files.map((f) =>
+        '<br><a href="/api/download?rel=' + encodeURIComponent(f) + '">' + escapeHtml(f.split("/").pop()) + "</a>" +
+        '<span class="muted"> — ' + escapeHtml(f.split("/").slice(0, -1).join("/")) + "</span>").join("") + "</div>"
+    : "";
+  const html = list("✔ File sub vừa tạo", result.files) + list("Đã có từ trước, bỏ qua", result.old);
+  box.innerHTML = html || escapeHtml(result.message || "Không có file phụ đề nào.");
+}
 $("b_sub").onclick = async () => {
   try {
     state.kind = "sub";
+    $("s_result").textContent = "Đang tạo phụ đề... xem tiến độ ở dưới.";
     const src = $("s_src").value.trim();
     const body = {
       model: $("s_model").value, lang: $("s_lang").value, task: $("s_task").value,
@@ -584,7 +611,8 @@ $("b_sub").onclick = async () => {
       body.src_folder = src;                                 // là 1 thư mục
     }
     await post("/api/subtitle", body);
-  } catch (e) { state.kind = null; toast(e.message); }
+    state.lastBusy = true;                                     // video ngắn có thể xong trước lần hỏi kế tiếp
+  } catch (e) { state.kind = null; $("s_result").textContent = "Lỗi: " + e.message; toast(e.message); }
 };
 
 // ================= TAB 4: 1 video tải lên =================
@@ -668,6 +696,127 @@ $("b_single").onclick = async () => {
     state.uploading = false;
   }
 };
+
+// ================= TAB 6: video + file .vi.srt -> sub Việt, thuyết minh =================
+let v6Srt = null;                    // nội dung file phụ đề (base64)
+const v6Mode = () => document.querySelector("input[name=v6_src]:checked").value;
+const v6Say = (m) => { $("v6_result").textContent = m; };
+
+document.querySelectorAll("input[name=v6_src]").forEach((r) => {
+  r.onchange = () => {
+    $("v6_server_box").classList.toggle("hidden", v6Mode() !== "server");
+    $("v6_file_box").classList.toggle("hidden", v6Mode() !== "file");
+  };
+});
+
+async function v6LoadVideos() {
+  const folder = $("v6_folder").value;
+  const d = folder ? await get("/api/videos?folder=" + encodeURIComponent(folder)) : { videos: [] };
+  const sel = $("v6_video"), cur = sel.value;
+  sel.innerHTML = "";
+  (d.videos || []).forEach((v) => {
+    const o = document.createElement("option"); o.value = v.rel; o.textContent = v.name; sel.appendChild(o);
+  });
+  if (Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
+}
+
+async function v6Open() {
+  const d = await get("/api/folders");
+  const sel = $("v6_folder"), cur = sel.value;
+  sel.innerHTML = "";
+  (d.folders || []).forEach((f) => { const o = document.createElement("option"); o.value = o.textContent = f; sel.appendChild(o); });
+  if (cur) sel.value = cur;
+  else if ((d.folders || []).includes("video_le")) sel.value = "video_le";
+  await v6LoadVideos();
+  const v = await get("/api/sub/voices");
+  const font = $("v6_font"), picked = font.value;
+  font.innerHTML = "";
+  (v.fonts || []).forEach((n) => { const o = document.createElement("option"); o.value = o.textContent = n; font.appendChild(o); });
+  if ((v.fonts || []).includes(picked)) font.value = picked;
+  const voice = $("v6_voice"), had = voice.value;
+  voice.innerHTML = "";
+  v.voices.forEach((n) => { const o = document.createElement("option"); o.value = o.textContent = n; voice.appendChild(o); });
+  voice.value = v.voices.includes(had) ? had : (v.voices.includes("ngochuyennew") ? "ngochuyennew" : (v.voices[0] || ""));
+  $("v6_voice_hint").textContent = v.voices.length ? ""
+    : "Máy chủ chưa có giọng đọc: chép <tên>.onnx và <tên>.onnx.json vào " + v.dir + " rồi mở lại tab này.";
+}
+document.querySelector('.tab[data-tab="t6"]').addEventListener("click", () => v6Open().catch((e) => v6Say("Lỗi: " + e.message)));
+$("v6_folder").onchange = () => v6LoadVideos().catch((e) => v6Say("Lỗi: " + e.message));
+
+function toBase64(buffer) {
+  const bytes = new Uint8Array(buffer);
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 32768) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  return btoa(text);
+}
+$("v6_srt").onchange = async () => {
+  const file = $("v6_srt").files[0];
+  v6Srt = null;
+  $("v6_srt_info").textContent = "";
+  if ($("v6_result").textContent.startsWith("Lỗi")) v6Say("");       // chọn file mới thì bỏ báo lỗi cũ
+  if (!file) return;
+  if (file.size > 2 * 1024 * 1024) { $("v6_srt_info").textContent = "File phụ đề lớn hơn 2 MB, hãy kiểm tra lại."; return; }
+  const buffer = await file.arrayBuffer();
+  const count = (new TextDecoder().decode(buffer).match(/-->/g) || []).length;
+  if (!count) { $("v6_srt_info").textContent = "File này không có mốc thời gian, không phải phụ đề .srt."; return; }
+  v6Srt = toBase64(buffer);
+  $("v6_srt_info").textContent = "Đã chọn " + file.name + " (" + count + " câu).";
+};
+
+// video đang chọn -> đường dẫn trên server (tải file lên nếu cần)
+async function v6Video() {
+  if (v6Mode() === "server") {
+    if (!$("v6_video").value) throw new Error("Hãy chọn video trên server.");
+    return $("v6_video").value;
+  }
+  const file = $("v6_file").files[0];
+  if (!file) throw new Error("Hãy chọn file video để tải lên.");
+  return uploadFile(file, "video");
+}
+async function v6Body() {
+  if (!v6Srt) throw new Error("Hãy chọn file phụ đề .vi.srt.");
+  return {
+    video: await v6Video(), srt: v6Srt, burn: $("v6_burn").checked, dub: $("v6_dub").checked, auto: $("v6_auto").checked,
+    top: parseFloat($("v6_top").value || "88"), height: parseFloat($("v6_height").value || "9"),
+    size: parseFloat($("v6_size").value || "8"), font: $("v6_font").value, wm: $("v6_wm").value.trim(),
+    voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "30", 10),
+  };
+}
+// khoá nút trong lúc tải video lên / gửi yêu cầu
+async function v6Do(work) {
+  state.uploading = true;
+  setBusy(state.lastBusy);
+  try { await work(); }
+  catch (e) { state.kind = null; v6Say("Lỗi: " + e.message); toast(e.message); }
+  finally { state.uploading = false; setBusy(state.lastBusy); }
+}
+$("v6_detect").onclick = () => v6Do(async () => {
+  const video = await v6Video();
+  await post("/api/sub/detect", { video });
+  state.kind = "vdetect"; state.lastBusy = true;
+  v6Say("Đang dò vị trí chữ Trung...");
+});
+$("v6_preview").onclick = () => v6Do(async () => {
+  const body = await v6Body();
+  v6Say("Đang dựng khung hình xem thử...");
+  const r = await fetch("/api/sub/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { let m = "Lỗi " + r.status; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
+  const region = (r.headers.get("X-Region") || "").split(",");
+  if (region.length === 2) { $("v6_top").value = region[0]; $("v6_height").value = region[1]; }
+  const img = $("v6_img");
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(await r.blob());
+  img.classList.remove("hidden");
+  v6Say("Xem khung hình bên trên: sub Việt phải che đúng dòng chữ Trung.");
+});
+$("b_vsub").onclick = () => v6Do(async () => {
+  if (!$("v6_burn").checked && !$("v6_dub").checked) throw new Error("Chọn ít nhất một việc: chèn sub Việt hoặc lồng thuyết minh.");
+  if ($("v6_dub").checked && !$("v6_voice").value) throw new Error("Máy chủ chưa có giọng đọc. Bỏ ô “Lồng thuyết minh” hoặc chép giọng lên máy chủ.");
+  const body = await v6Body();
+  await post("/api/sub/run", body);
+  state.kind = "vsub"; state.lastBusy = true;
+  v6Say("Đang xử lý... xem tiến độ ở dưới.");
+});
 
 // ---------- helpers ----------
 function escapeHtml(s) {

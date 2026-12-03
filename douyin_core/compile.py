@@ -1,5 +1,6 @@
 """Ghép nhiều video thành 1 video tổng + watermark (chữ / logo PNG) di chuyển.
 Không chứa giao diện: dùng chung cho bản máy tính (Tkinter) và bản web trên server."""
+import os
 import random
 import re
 import shutil
@@ -58,9 +59,67 @@ def pick_clips(files, target, tol):
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SRT_TIME = re.compile(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)")
 
+def _font_names(font_path):
+    """(họ, kiểu) đọc từ chính file font, vd ('Times New Roman', 'Bold'); không đọc được thì None."""
+    try:
+        from PIL import ImageFont
+        return ImageFont.truetype(str(font_path), 12).getname()
+    except Exception:
+        return None
+
 def font_family(font_path):
     """Tên họ font để libass chọn đúng file font đã chép vào thư mục tạm."""
+    names = _font_names(font_path) if font_path else None
+    if names and names[0]:
+        return names[0]
     return "Arial" if font_path and Path(font_path).name.lower().startswith("arial") else "DejaVu Sans"
+
+def font_is_bold(font_path):
+    names = _font_names(font_path) if font_path else None
+    return "bold" in (names[1] or "").lower() if names else True
+
+def sub_fonts():
+    """Các font có sẵn trên máy dùng cho phụ đề tiếng Việt: {tên hiển thị: đường dẫn}, font mặc định đứng đầu."""
+    if os.name == "nt":
+        folder = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
+        found = [("Arial đậm", folder / "arialbd.ttf"), ("Arial", folder / "arial.ttf"),
+                 ("Times New Roman đậm", folder / "timesbd.ttf"), ("Tahoma đậm", folder / "tahomabd.ttf"),
+                 ("Verdana đậm", folder / "verdanab.ttf"), ("Segoe UI đậm", folder / "segoeuib.ttf"),
+                 ("Calibri đậm", folder / "calibrib.ttf")]
+    else:
+        folder = Path("/usr/share/fonts/truetype/dejavu")
+        found = [("DejaVu Sans đậm", folder / "DejaVuSans-Bold.ttf"), ("DejaVu Sans", folder / "DejaVuSans.ttf"),
+                 ("DejaVu Serif đậm", folder / "DejaVuSerif-Bold.ttf"), ("Arial đậm", Path("/Library/Fonts/Arial Bold.ttf"))]
+    return {name: str(path) for name, path in found if path.is_file()}
+
+def font_has_vietnamese(font_path):
+    """Font có đủ chữ tiếng Việt không (chữ thiếu bị vẽ thành ô vuông)."""
+    try:
+        from PIL import ImageFont
+        font = ImageFont.truetype(str(font_path), 32)
+        missing = bytes(font.getmask("\U000e0fff"))             # chắc chắn không có -> hình của "ô thiếu chữ"
+        return all(bytes(font.getmask(ch)) != missing and font.getmask(ch).getbbox() for ch in "ăâđêôơưệữợẵỷĐ")
+    except Exception:
+        return False
+
+def sub_font(vsub):
+    """Font phụ đề được chọn (vsub["font"]), không có hoặc mất file thì font mặc định."""
+    chosen = (vsub or {}).get("font")
+    return chosen if chosen and Path(chosen).is_file() else default_font()
+
+def srt_mismatch(zh_cues, vi_cues, show=6):
+    """So sub Trung với sub Việt. Bằng số câu -> None; lệch -> câu thông báo kèm vài mốc giây thiếu ở mỗi bên."""
+    if len(zh_cues) == len(vi_cues):
+        return None
+
+    def alone(one, other):
+        return [f"{a:.1f}" for a, b, _ in one if not any(min(b, y) - max(a, x) > 0.2 for x, y, _ in other)]
+
+    text = f"Số câu lệch: sub Trung {len(zh_cues)} câu, sub Việt {len(vi_cues)} câu."
+    for label, times in (("Thiếu bản Việt ở giây", alone(zh_cues, vi_cues)), ("Chỉ có ở bản Việt tại giây", alone(vi_cues, zh_cues))):
+        if times:
+            text += f" {label}: {', '.join(times[:show])}{'...' if len(times) > show else ''}."
+    return text
 
 def find_srt(folder, stem):
     """Tìm file phụ đề tiếng Việt của video: ưu tiên tên.vi.srt, rồi tên.vie.srt, rồi tên.srt."""
@@ -232,14 +291,14 @@ def shift_layout(lay, t):
     return dict(lay, wrapped=[(a - t, b - t, ln) for a, b, ln in lay["wrapped"]],
                 boxes=[(a - t, b - t) + tuple(r) for a, b, *r in lay.get("boxes", [])])
 
-def make_ass(w, h, lay, family):
+def make_ass(w, h, lay, family, bold=True):
     fs = lay["fs"]
     head = ("[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n"
             "[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,"
             "Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,"
-            "MarginV,Encoding\nStyle: Vi,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,1,0,0,0,100,100,0,0,1,%d,1,5,0,0,0,1"
+            "MarginV,Encoding\nStyle: Vi,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,%d,0,0,0,100,100,0,0,1,%d,1,5,0,0,0,1"
             "\n\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n"
-            % (w, h, family, fs, max(2, fs // 14)))
+            % (w, h, family, fs, 1 if bold else 0, max(2, fs // 14)))
     rows = []
     if lay.get("boxes") and lay.get("cover_style") == "box":
         # Hộp đen bám câu: vẽ ngay trong file phụ đề, dưới lớp chữ (Layer 0 < Layer 1)
@@ -448,10 +507,10 @@ def run_compile(cfg, log, prog, stop, dry=False):
             make_text_mark(wm["text"], wm["fontsize"], mark, wm.get("font") or default_font(), int(w * 0.9))
             wm["logo"] = str(mark)
 
-        sf = default_font()
+        sf = sub_font(vs)
         lay = plan_layout(w, h, cover, vs, cues, sf)
         if vs:
-            (tmp / "sub_vi.ass").write_text(make_ass(w, h, lay, font_family(sf)), encoding="utf-8")
+            (tmp / "sub_vi.ass").write_text(make_ass(w, h, lay, font_family(sf), font_is_bold(sf)), encoding="utf-8")
             if lay["boxes"]:
                 (tmp / "cover_mask.ass").write_text(make_mask_ass(w, h, lay, font_family(sf)), encoding="utf-8")
             (tmp / "fonts").mkdir(exist_ok=True)
@@ -689,7 +748,7 @@ def preview_frame(cfg, log, dest):
                 wm["font"] = None
         elif wm["mode"] == "logo" and not (wm.get("logo") and Path(wm["logo"]).exists()):
             wm["mode"] = "none"
-        sf = default_font()
+        sf = sub_font(vs)
         lay = plan_layout(w, h, cover, vs if cues else None, cues, sf)
         if cues:
             (tmp / "fonts").mkdir(exist_ok=True)
@@ -707,7 +766,7 @@ def preview_frame(cfg, log, dest):
         # -ss đặt trước -i làm mốc thời gian về 0, nên dịch mốc phụ đề lùi đúng t giây rồi mới dựng khung
         if cues:
             lay2 = shift_layout(lay, t)
-            (tmp / "sub_vi.ass").write_text(make_ass(w, h, lay2, font_family(sf)), encoding="utf-8")
+            (tmp / "sub_vi.ass").write_text(make_ass(w, h, lay2, font_family(sf), font_is_bold(sf)), encoding="utf-8")
             if lay2["boxes"]:
                 (tmp / "cover_mask.ass").write_text(make_mask_ass(w, h, lay2, font_family(sf)), encoding="utf-8")
         cmd += ["-filter_complex", fc, "-map", "[vout]", "-frames:v", "1", str(Path(dest).resolve())]

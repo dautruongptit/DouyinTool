@@ -28,24 +28,28 @@ Quy trình chung: **Tải video Douyin → Ghép thành video dài có watermark
 5. Windows hiện "Windows protected your PC": bấm *More info* → *Run anyway*.
 6. Tool báo lỗi khi mở: xem file `desktop\douyin_tool_error.log`.
 
-### Ba tab
+### Các tab
 1. **Tải kênh Douyin:** dán link kênh → *1. Lấy danh sách video* → tích chọn video (có nút *Chỉ chọn video chưa tải*, *Đảo chọn dòng*) → *2. Tải video đã chọn*. Nếu Douyin bắt đăng nhập hoặc captcha, xử lý trong cửa sổ Chrome hiện ra rồi bấm tiếp tục.
 2. **Ghép video + watermark:** chọn thư mục video nguồn, đặt thời lượng, watermark chữ hoặc logo PNG (có nút *Tạo logo Nimo Kids*). Khung **Chữ trong video** gồm:
    - *Che phụ đề cũ* (làm mờ hoặc hộp đen), *Tự dò vị trí chữ Trung*, *Xem thử 1 khung hình*;
    - *Chèn phụ đề tiếng Việt* từ file SRT.
-3. **Phụ đề SRT:** chọn thư mục hoặc file video, chọn model Whisper (có GPU NVIDIA thì chạy nhanh) → tạo phụ đề.
+3. **Sub Douyin:** làm một video: tạo sub, chèn sub Việt, lồng thuyết minh (xem mục dưới).
 
-### Tab "Sub Douyin" (làm một video)
-1. **Chọn video...**
-2. **Tạo sub tiếng Trung.**
-3. Chọn cách có sub tiếng Việt: *Tự đưa file vào* (không gửi gì ra ngoài), *Google Translate* hoặc *API Claude* (lời thoại được gửi ra ngoài; Claude cần API key, tính phí). Mở file ra soát lại.
-4. **Tự dò vị trí chữ Trung** → **Xem thử** → **Xuất video**. Video nằm ở thư mục `sub_viet` cạnh video gốc.
+Bản máy tính đánh số: 1, 1b (tải video từ link), 2, 3.
 
-Trên điện thoại, bấm **☰** ở góc trên trái để chọn tab.
+### Tab "3. Sub Douyin" (làm một video)
+1. **Chọn video...** (hoặc **kéo thả** video, file `.srt`, hay cả hai vào cửa sổ).
+2. **Bước 1:** *Tạo sub tiếng Trung*, hoặc *Tạo sub khớp sub gốc (Whisper + OCR)* nếu video có sub in sẵn.
+3. Dịch file `.srt` tiếng Trung ở ngoài (Subtitle Edit, nhờ người dịch...), rồi bấm **Chọn file .vi.srt...** ở Bước 1, cạnh *Mở thư mục phụ đề* (hoặc lưu sẵn thành `subtitles/<tên video>.vi.srt`). Chọn lại file khác bất cứ lúc nào; bấm **✕** cạnh tên file để xóa (bản `.bak` vẫn giữ). Nếu sub Trung và sub Việt lệch số câu, tool hiện cảnh báo đỏ kèm mốc giây. Watermark mặc định tắt; đóng tool thì chỉ nhớ đường dẫn video.
+4. **Bước 2:** chỉnh phụ đề (cỡ chữ, *Font chữ sub*, *Xem thử 1 khung hình*; vị trí chữ Trung tự dò khi xuất) và giọng thuyết minh (*Nghe thử giọng*), rồi bấm một trong ba nút:
 
-Trên web, nhật ký mặc định ẩn; bấm **Hiện nhật ký** để xem.
+| Nút | File trong thư mục `sub_viet` | Nội dung |
+|---|---|---|
+| **Xuất sub + thuyết minh** | `<tên>_vi_thuyetminh.mp4` | che chữ Trung, chèn sub Việt và đọc thuyết minh |
+| **Chỉ sub** | `<tên>_vi.mp4` | che chữ Trung, chèn sub Việt, giữ tiếng gốc |
+| **Chỉ thuyết minh** | `<tên>_thuyetminh.mp4` | giữ nguyên hình, chỉ thêm giọng đọc (nhanh nhất) |
 
-Danh sách video xếp theo thời gian tải về, mới nhất là số 1; gõ vào ô tìm kiếm để lọc theo tên (không cần dấu), ngày hoặc STT.
+Tên video đã xuất hiện ngay dưới hàng nút; bấm vào tên để mở thư mục.
 
 ### Thông báo khi Em bé có video mới
 Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
@@ -53,11 +57,12 @@ Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → b�
 ### Tiêu đề tiếng Việt
 Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng Claude thay vì Google miễn phí: thêm `ANTHROPIC_API_KEY=...` vào `.env` rồi `docker compose up -d`.
 
-### Lồng thuyết minh tiếng Việt (bản máy tính)
-Tab **Sub Douyin**, **Bước 4**: chọn **Giọng** (mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng, mặc định `tts-model` cạnh thư mục dự án) → **Nghe thử giọng** → **Lồng thuyết minh**. Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, giảm tiếng gốc khi đang đọc (mặc định còn 20%) và ghi `sub_viet/<tên>_thuyetminh.mp4`, video gốc giữ nguyên. Nếu đã làm Bước 3 thì mặc định lồng lên video đã chèn sub. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
+### Bản web: tab "6. Sub Việt + thuyết minh"
+Chọn video trên server hoặc tải từ máy lên → chọn file **.vi.srt** → (chèn sub) *Tự dò vị trí chữ Trung* → *Xem thử* → (thuyết minh) chọn giọng → **Xử lý** → bấm **Tải về máy**. Chọn cả hai ô ra một file `_vi_thuyetminh.mp4`; chỉ chọn một ô thì ra riêng `_vi.mp4` hoặc `_thuyetminh.mp4`. Video xuất nằm trong `media/upload/sub_viet/`.
+Để lồng thuyết minh, server cần giọng đọc: chép cặp file `<tên>.onnx` và `<tên>.onnx.json` vào `<DATA_PATH>/models/tts/`. Server chạy CPU nên chèn sub video dài sẽ lâu.
 
-### Dịch phụ đề bằng chat AI, không cần API (bản máy tính)
-Tab **Sub Douyin**, bước 2, khung **Dịch bằng chat AI**: bấm **Nhập trả lời + chép khối kế tiếp** (lần đầu nó chỉ chép khối đầu) → dán vào chat (ví dụ chat.deepseek.com, bạn tự đăng nhập) → copy câu trả lời → bấm nút đó lần nữa (nhập bản dịch và chép luôn khối kế). Lặp lại tới khi đủ câu thì tool tự ghi file `.vi.srt` (giữ nguyên mốc thời gian). Phần đã dịch được nhớ trong file `.chat_dich.json` cạnh file sub nên đóng tool giữa chừng vẫn làm tiếp được. Tool không đăng nhập hay dùng token của bạn.
+### Lồng thuyết minh tiếng Việt (bản máy tính)
+Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, giảm tiếng gốc khi đang đọc (mặc định còn 30%); video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
 
 ### Sub tiếng Trung khớp sub gốc (bản máy tính)
 Tab **Sub Douyin**, bước 1: với video có sub Trung in sẵn trên hình, bấm **Tạo sub khớp sub gốc (Whisper + OCR)** thay cho nút nghe giọng nói. Câu hiện và tắt đúng lúc sub gốc, đúng mặt chữ. Tự chọn thiết bị: có card NVIDIA (và `paddleocr`) thì chạy GPU; không có thì chạy CPU bằng RapidOCR, chậm hơn khoảng 4 lần. Lần đầu có GPU tải thêm 2 model OCR (~170MB). Nên mở file soát lại, nhất là dòng chú thích của tác giả. Muốn so sánh với bản Whisper: `py -3.13 tools/sub_hybrid.py "video.mp4"`.

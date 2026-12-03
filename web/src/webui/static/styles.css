@@ -452,3 +452,10 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
   border:1px solid #3a4257;border-radius:8px;cursor:pointer;color:#fff;font-size:14px}
 .wm-box .wm-styles input{width:18px;height:18px;margin:0;padding:0}
 .wm-styles label:has(input:checked){border-color:#3b82f6;background:#1c2a47}
+
+/* tab 6: ảnh xem thử khung che + sub Việt */
+.v6-img{display:block;max-width:100%;max-height:60vh;border:1px solid var(--line);border-radius:8px;margin:8px 0}
+.v6-img.hidden{display:none}
+/* tab 3: tên file sub vừa tạo */
+.s-result{margin:8px 0;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere;line-height:1.6}
+.s-result a{color:#7ab4ff}

@@ -32,6 +32,13 @@ if errorlevel 1 (
   )
 )
 
+rem ---- keo tha file vao cua so (khong bat buoc: loi thi tool van chay) ----
+%PY% -c "import tkinterdnd2" >nul 2>nul
+if errorlevel 1 (
+  echo Dang cai them thu vien keo tha file...
+  %PY% -m pip install --user tkinterdnd2
+)
+
 rem ---- 3. Tim pythonw (chay khong hien cua so lenh) ----
 set "PYW="
 for /f "delims=" %%i in ('%PY% -c "import sys,os;print(os.path.join(os.path.dirname(sys.executable),'pythonw.exe'))"') do set "PYW=%%i"

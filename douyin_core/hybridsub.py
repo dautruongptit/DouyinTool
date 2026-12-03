@@ -1,7 +1,7 @@
 """Phụ đề tiếng Trung khớp sub gốc: faster-whisper (mốc thời gian, đủ câu thoại) + PaddleOCR (mặt chữ trên hình).
 
   1. faster-whisper (GPU) nghe toàn bộ giọng nói -> mọi câu thoại + mốc [bắt đầu -> kết thúc].
-  2. PaddleOCR PP-OCRv5 server (GPU) chỉ quét dải phụ đề trong các khoảng Whisper nghe thấy tiếng nói: chữ đổi lúc nào
+  2. PaddleOCR PP-OCRv5 server (GPU) quét dải phụ đề của CẢ video (kể cả đoạn Whisper không nghe thấy gì): chữ đổi lúc nào
      thì câu đổi lúc đó, mặt chữ lấy từ hình. Câu nào OCR không đọc được (bị che chữ, video không có sub cứng) thì
      dùng chữ Whisper làm dự phòng (xem hardsub.merge_spans_ocr).
 
@@ -49,9 +49,7 @@ def _stage_whisper(a):
 
 def _stage_ocr(a):
     from . import hardsub
-    from .common import probe
     from .compile import detect_cn_region
-    spans = json.loads(Path(a.spans).read_text(encoding="utf-8"))["spans"]
     t0 = time.time()
     if a.ocr == "rapid":
         read, engine = hardsub.rapid_reader(), "RapidOCR (CPU)"
@@ -63,12 +61,9 @@ def _stage_ocr(a):
     _say(f"   Bộ đọc chữ: {engine}")
     stop = threading.Event()
     region = detect_cn_region([Path(a.video)], _say, stop, ocr=read)
-    out = dict(region=region, cues=[], windows=[], seconds=0.0, engine=engine)
+    out = dict(region=region, cues=[], seconds=0.0, engine=engine)
     if region:
         _say(f"   Sub nằm ở {region['top']}% → {region['top'] + region['height']:.1f}% chiều cao khung hình.")
-        info = probe(a.video)
-        duration = info[0] if info else 0.0
-        wins = hardsub.windows_from_spans(spans, a.margin, duration)
         last = {"v": -1}
 
         def prog(v, m):
@@ -76,8 +71,9 @@ def _stage_ocr(a):
                 last["v"] = v * 20 // max(1, m)
                 print(f"{MARK}P {v} {m}", flush=True)
 
-        cues = hardsub.ocr_cues(Path(a.video), region, _say, prog, stop, fps=a.fps, read=read, windows=wins)
-        out.update(cues=cues, windows=wins)
+        # quét CẢ video: có đoạn trên hình có sub mà Whisper không nghe thấy tiếng (nhạc nền, nói nhỏ)
+        cues = hardsub.ocr_cues(Path(a.video), region, _say, prog, stop, fps=a.fps, read=read)
+        out.update(cues=cues)
     else:
         _say("   Không thấy sub cứng trên hình: sẽ dùng toàn bộ chữ Whisper.")
     out["seconds"] = round(time.time() - t0, 1)
@@ -91,11 +87,9 @@ def main():
     ap.add_argument("--stage", required=True, choices=["whisper", "ocr"])
     ap.add_argument("--video", required=True)
     ap.add_argument("--json", required=True)
-    ap.add_argument("--spans")
     ap.add_argument("--model", default="large-v3")
     ap.add_argument("--lang", default="zh")
     ap.add_argument("--fps", type=float, default=5.0)
-    ap.add_argument("--margin", type=float, default=0.8)
     ap.add_argument("--ocr", default="auto", choices=["auto", "paddle", "rapid"])
     a = ap.parse_args()
     (_stage_whisper if a.stage == "whisper" else _stage_ocr)(a)
@@ -180,7 +174,7 @@ def compare(whisper_cues, hybrid, region, w_secs, o_secs, words):
 
 
 def run_hybrid(cfg, log, prog, stop):
-    """cfg: src (video), out (file .srt đích), model ('large-v3'|'medium'|...), lang ('zh'), fps (5), margin (0.8),
+    """cfg: src (video), out (file .srt đích), model ('large-v3'|'medium'|...), lang ('zh'), fps (5),
     ocr ('auto'|'paddle'|'rapid'), report_dir (nếu có: ghi thêm <tên>.whisper.srt, <tên>.so_sanh.txt và 2 file json).
     Trả về chuỗi thông báo kết quả."""
     from .hardsub import merge_spans_ocr
@@ -198,9 +192,9 @@ def run_hybrid(cfg, log, prog, stop):
         log("Bước 1/2: faster-whisper nghe giọng nói (lấy đủ mọi câu thoại và mốc thời gian)...")
         _run_stage(["--stage", "whisper", "--video", str(video), "--json", str(wjson), "--model", cfg.get("model", "large-v3"),
                     "--lang", cfg.get("lang", "zh")], log, prog, stop, 0.0, WHISPER_SHARE)
-        log("Bước 2/2: đọc chữ sub trên hình (chỉ trong các khoảng có tiếng nói)...")
-        _run_stage(["--stage", "ocr", "--video", str(video), "--json", str(ojson), "--spans", str(wjson),
-                    "--fps", str(cfg.get("fps", 5.0)), "--margin", str(cfg.get("margin", 0.8)),
+        log("Bước 2/2: đọc chữ sub trên hình (quét cả video)...")
+        _run_stage(["--stage", "ocr", "--video", str(video), "--json", str(ojson),
+                    "--fps", str(cfg.get("fps", 5.0)),
                     "--ocr", cfg.get("ocr", "auto")], log, prog, stop, WHISPER_SHARE, 1.0 - WHISPER_SHARE)
         w = json.loads(wjson.read_text(encoding="utf-8"))
         o = json.loads(ojson.read_text(encoding="utf-8"))

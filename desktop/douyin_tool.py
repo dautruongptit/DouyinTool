@@ -32,14 +32,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from douyin_core import (__version__)
 from douyin_core.common import (Stopped, app_data_dir, fmt_duration, fmt_time)
+from douyin_core.pipeline import find_region, sub_outputs, sub_video, vsub_cfg
 from douyin_core.compile import (detect_cn_region, ensure_rapidocr, list_clips, make_logo_png, pick_clips, preview_frame, source_videos, video_size,
-                                   run_compile, read_srt)
-from douyin_core.chatflow import pending_path, step as chat_step
-from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, run_voiceover, speakable
-from douyin_core.translate import (backup, run_translate)
+                                   run_compile, read_srt, srt_mismatch, sub_fonts, font_has_vietnamese)
+from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
+from douyin_core.translate import backup
 from douyin_core.douyin import (collect_list, download_items, fetch_videos, is_downloaded, parse_channel_link,
                                   parse_video_links)
-from douyin_core.subtitles import (SPOKEN_LANGS, VIDEO_EXT, WHISPER_MODELS, has_nvidia, run_transcribe)
+from douyin_core.subtitles import has_nvidia, run_transcribe
 from douyin_core.hybridsub import run_hybrid
 
 DEFAULT_URL = "https://www.douyin.com/user/MS4wLjABAAAAqpNISE46Jp14stf1jE4MoIXaWtQ9Gq-NPmPB5fG7M_Fk7T_aocX0ZDml2SIdaZ09"
@@ -60,6 +60,9 @@ def save_settings(d):
         settings_file().write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
     except Exception:
         pass
+
+DROP_VIDEO = (".mp4", ".mov", ".mkv", ".webm")      # video nhận được khi kéo thả
+
 
 def run_gui():
     import tkinter as tk
@@ -793,79 +796,19 @@ def run_gui():
     b2.pack(side="left", padx=8)
     all_buttons += [b1, b2]
 
-    # ======================= TAB 3: PHỤ ĐỀ SRT =======================
-    t4 = ttk.Frame(nb, padding=12)
-    nb.add(t4, text="3. Phụ đề SRT")
-    t4.columnconfigure(1, weight=1)
-    v_sub_src = tk.StringVar(value=settings.get("sub_src", DEFAULT_OUT))
-    v_model = tk.StringVar(value="large-v3" if has_nvidia() else "medium")
-    v_lang = tk.StringVar(value="Tự nhận dạng")
-    v_task = tk.StringVar(value="Giữ nguyên lời nói")
-    v_dev = tk.StringVar(value="Tự động (GPU nếu có)")
-    v_skip = tk.BooleanVar(value=True)
-    v_txt = tk.BooleanVar(value=False)
-
-    path_row(t4, 0, "Video hoặc thư mục:", v_sub_src, [
-        ("Chọn file...", lambda: browse_file(v_sub_src, [("Video/Âm thanh", " ".join("*" + e for e in VIDEO_EXT)),
-                                                          ("Tất cả", "*.*")])),
-        ("Chọn thư mục...", lambda: browse_dir(v_sub_src))])
-    o1 = ttk.Frame(t4)
-    ttk.Label(o1, text="Lời nói trong video:").pack(side="left")
-    ttk.Combobox(o1, values=list(SPOKEN_LANGS), width=13, textvariable=v_lang, state="readonly").pack(side="left", padx=6)
-    ttk.Label(o1, text="Phụ đề:").pack(side="left", padx=(12, 0))
-    ttk.Combobox(o1, values=["Giữ nguyên lời nói", "Dịch sang tiếng Anh"], width=20, textvariable=v_task,
-                 state="readonly").pack(side="left", padx=6)
-    o1.grid(row=1, column=0, columnspan=2, sticky="w", pady=3)
-    o2 = ttk.Frame(t4)
-    ttk.Label(o2, text="Model:").pack(side="left")
-    ttk.Combobox(o2, values=WHISPER_MODELS, width=9, textvariable=v_model, state="readonly").pack(side="left", padx=6)
-    ttk.Label(o2, text="Chạy bằng:").pack(side="left", padx=(12, 0))
-    ttk.Combobox(o2, values=["Tự động (GPU nếu có)", "Chỉ CPU"], width=20, textvariable=v_dev,
-                 state="readonly").pack(side="left", padx=6)
-    o2.grid(row=2, column=0, columnspan=2, sticky="w", pady=3)
-    ttk.Checkbutton(t4, text="Bỏ qua video đã có phụ đề", variable=v_skip).grid(row=3, column=0, columnspan=2, sticky="w")
-    ttk.Checkbutton(t4, text="Xuất thêm file .txt (chỉ chữ, không mốc thời gian)", variable=v_txt).grid(
-        row=4, column=0, columnspan=2, sticky="w")
-
-    def do_sub():
-        src = v_sub_src.get().strip()
-        if not src or not Path(src).exists():
-            messagebox.showwarning("Thiếu file", "Chọn một video hoặc thư mục video.")
-            return
-        cfg = dict(src=src, model=v_model.get(), lang=SPOKEN_LANGS[v_lang.get()],
-                   task="translate" if v_task.get().startswith("Dịch") else "transcribe",
-                   device="cpu" if v_dev.get() == "Chỉ CPU" else "auto", skip=v_skip.get(), txt=v_txt.get())
-        start_worker(lambda: run_transcribe(cfg, log, prog, stop), lambda r: r)
-
-    sb4 = ttk.Frame(t4)
-    sb4.grid(row=5, column=0, columnspan=2, sticky="w", pady=(10, 0))
-    b5 = ttk.Button(sb4, text="Tạo phụ đề SRT", command=do_sub)
-    b5.pack(side="left")
-    ttk.Button(sb4, text="Mở thư mục phụ đề", command=lambda: open_path(
-        (Path(v_sub_src.get()) if Path(v_sub_src.get()).is_dir() else Path(v_sub_src.get()).parent) / "subtitles"
-    )).pack(side="left", padx=8)
-    all_buttons.append(b5)
-    ttk.Label(t4, foreground="#666", wraplength=780, justify="left",
-              text="Dùng Whisper chạy ngay trên máy bạn, không cần mạng (trừ lần đầu tải model). File .srt lưu trong "
-                   "thư mục 'subtitles' cạnh video. Model: small = nhanh, medium = cân bằng (khuyên dùng), "
-                   "large-v3 = chính xác nhất. Có card NVIDIA (RTX) thì tool tự chạy GPU và chọn sẵn large-v3: video 1 phút "
-                   "chỉ mất vài giây. Lần đầu tool tự cài thư viện GPU (~1GB) và tải model (~3GB).").grid(row=6, column=0, columnspan=2, sticky="w", pady=(10, 0))
-
     # ======================= TAB SUB DOUYIN: trọn gói 1 video =======================
     t5 = ttk.Frame(nb, padding=12)
-    nb.add(t5, text="Sub Douyin")
+    nb.add(t5, text="3. Sub Douyin")
     t5.columnconfigure(0, weight=1)
-    METHODS = {"Tự đưa file vào": "manual", "Google Translate": "google", "API Claude": "claude"}
     v_sd_video = tk.StringVar(value=settings.get("sd_video", ""))
-    v_sd_method = tk.StringVar(value=settings.get("sd_method", "Tự đưa file vào"))
-    v_sd_key = tk.StringVar(value="")  # KHÔNG lưu API key xuống đĩa
     v_sd_top = tk.DoubleVar(value=88.0)
     v_sd_h = tk.DoubleVar(value=9.0)
-    v_sd_size = tk.DoubleVar(value=5.0)
-    v_sd_wm = tk.BooleanVar(value=True)
+    v_sd_size = tk.DoubleVar(value=8.0)
+    v_sd_wm = tk.BooleanVar(value=False)
+    v_sd_auto = tk.BooleanVar(value=True)             # tự dò vị trí chữ Trung khi xem thử / xuất
+    sd_fonts = sub_fonts()                            # {tên: file}; font đầu tiên là mặc định
+    v_sd_font = tk.StringVar(value="Segoe UI đậm" if "Segoe UI đậm" in sd_fonts else next(iter(sd_fonts), ""))
     v_sd_wmtext = tk.StringVar(value="nimokids")
-    if v_sd_method.get() not in METHODS:
-        v_sd_method.set("Tự đưa file vào")
 
     def sd_files(video):
         """(sub Trung, sub Việt, video xuất) của một video."""
@@ -883,11 +826,71 @@ def run_gui():
         video = Path(v_sd_video.get().strip() or "_")
         if not video.is_file():
             sd_state.config(text="Chưa chọn video.", foreground="#666")
+            sd_show_srt(None)
+            sd_show_videos(None)
             return
-        dubbed = video.parent / "sub_viet" / f"{video.stem}_thuyetminh.mp4"
-        zh, vi, out, tm = ("đã có" if p.is_file() else "chưa có" for p in sd_files(video) + (dubbed,))
-        sd_state.config(text=f"Sub tiếng Trung: {zh}   |   Sub tiếng Việt: {vi}   |   Video xuất: {out}   |   Thuyết minh: {tm}",
+        zh, vi = ("đã có" if p.is_file() else "chưa có" for p in sd_files(video)[:2])
+        done = [VIDEO_KINDS[k] for k, f in sub_outputs(video, video.parent / "sub_viet").items() if f.is_file()]
+        sd_state.config(text=f"Sub tiếng Trung: {zh}   |   Sub tiếng Việt: {vi}   |   Video đã xuất: {', '.join(done) or 'chưa có'}",
                         foreground="#0a7a2f")
+        sd_show_srt(video)
+        sd_show_videos(video)
+
+    VIDEO_KINDS = {"both": "sub + thuyết minh", "sub": "chỉ sub", "dub": "chỉ thuyết minh"}
+
+    def sd_show_videos(video):
+        """Tên các video đã xuất ngay dưới hàng nút Bước 2; bấm vào tên để mở thư mục chứa file."""
+        outs = sub_outputs(video, video.parent / "sub_viet") if video else {}
+        for kind, label in sd_video_lbls.items():
+            label.pack_forget()
+            f = outs.get(kind)
+            if not f or not f.is_file():
+                continue
+            new = sd_fresh.get("video") == f
+            label.config(text=f"{'✔ Vừa xuất' if new else 'Video'} ({VIDEO_KINDS[kind]}): {f.name}  "
+                              f"({f.stat().st_size / 1e6:.1f} MB, {datetime.fromtimestamp(f.stat().st_mtime):%H:%M %d/%m})",
+                         foreground="#0a7a2f" if new else "#1a56b0", cursor="hand2")
+            label.bind("<Button-1>", lambda e, path=f: open_path(str(path)))
+            label.pack(anchor="w")
+
+    def sd_exported(path):
+        sd_fresh["video"] = path
+        sd_refresh()
+
+    sd_fresh = {"path": None}                            # file sub vừa tạo trong lần mở này (để ghi "Vừa tạo")
+
+    def sd_show_srt(video):
+        """Tên file sub (tiếng Trung và tiếng Việt) ngay dưới hàng nút Bước 1; bấm vào tên để mở thư mục chứa file."""
+        zh_file, vi_file = sd_files(video)[:2] if video else (None, None)
+        for label, bin_btn, f, name in ((sd_zh_lbl, b_sd_del_zh, zh_file, "Sub tiếng Trung"), (sd_vi_lbl, b_sd_del, vi_file, "Sub tiếng Việt")):
+            if not f or not f.is_file():
+                label.config(text=f"{name}: chưa có file.", foreground="#666", cursor="")
+                label.unbind("<Button-1>")
+                bin_btn.pack_forget()
+                continue
+            bin_btn.pack(side="left", padx=(0, 6), before=label)       # icon xóa ngay trước tên file
+            new = sd_fresh["path"] == f
+            when = datetime.fromtimestamp(f.stat().st_mtime)
+            label.config(text=f"{'✔ Vừa tạo' if new else name}: {f.name}  ({len(read_srt(f))} câu, {when:%H:%M %d/%m})",
+                         foreground="#0a7a2f" if new else "#1a56b0", cursor="hand2")
+            label.bind("<Button-1>", lambda e, path=f: open_path(str(path)))
+        warning = sd_mismatch(video) if video else None
+        if warning:
+            sd_warn_lbl.config(text="⚠ " + warning)
+            sd_warn_lbl.pack(anchor="w", pady=(2, 0))
+        else:
+            sd_warn_lbl.pack_forget()
+
+    def sd_mismatch(video):
+        """Câu cảnh báo nếu sub Trung và sub Việt của video không bằng số câu, không thì None."""
+        zh_file, vi_file = sd_files(video)[:2]
+        if not (zh_file.is_file() and vi_file.is_file()):
+            return None
+        return srt_mismatch(read_srt(zh_file), read_srt(vi_file))
+
+    def sd_created(path):
+        sd_fresh["path"] = path
+        sd_refresh()
 
     def sd_pick_video():
         cur = Path(v_sd_video.get().strip() or DEFAULT_OUT)
@@ -902,14 +905,71 @@ def run_gui():
             p[index].parent.mkdir(exist_ok=True)
             open_path(tk.StringVar(value=str(p[index].parent)))
 
+    def sd_choose_vi():
+        p = sd_paths()
+        if not p:
+            return
+        f = filedialog.askopenfilename(initialdir=str(p[2].parent if p[2].parent.is_dir() else p[0].parent),
+                                       filetypes=[("Phụ đề SRT", "*.srt")])
+        if f:
+            sd_use_vi(f)
+
+    def sd_use_vi(f):
+        """Dùng file .srt `f` làm sub Việt của video đang chọn (chép vào subtitles/<tên video>.vi.srt, bản cũ giữ .bak)."""
+        p = sd_paths()
+        if not p:
+            return
+        src = Path(f)
+        if src.suffix.lower() != ".srt" or not src.is_file():
+            messagebox.showwarning("Không phải file phụ đề", f"Cần một file .srt:\n{src.name}")
+            return
+        cues = read_srt(src)
+        count = len(cues)
+        if not count:
+            messagebox.showwarning("File trống", f"Không đọc được câu nào trong file:\n{src.name}")
+            return
+        if not any(speakable(t) for _, _, t in cues) and not messagebox.askyesno(
+                "Có vẻ chưa dịch", f"{src.name}\n\nFile này toàn chữ Trung (hoặc không có chữ để đọc).\n"
+                                   f"Vẫn dùng làm sub tiếng Việt?"):
+            return
+        if src.resolve() != p[2].resolve():
+            p[2].parent.mkdir(exist_ok=True)
+            backup(p[2])
+            p[2].write_bytes(src.read_bytes())
+        log(f"Phụ đề tiếng Việt dùng cho video này ({count} câu, lấy từ {src.name}): {p[2]}")
+        sd_refresh()
+        warning = sd_mismatch(p[0])
+        if warning:
+            log(f"CẢNH BÁO: {warning}")
+            messagebox.showwarning("Lệch số câu", warning + "\n\nHai file nên bằng số câu. Hãy kiểm tra lại bản dịch.")
+
+    def sd_delete(index, name):
+        """Xóa file sub (1 = tiếng Trung, 2 = tiếng Việt) của video đang chọn, có hỏi lại và giữ bản .bak."""
+        p = sd_paths()
+        if not p:
+            return
+        f = p[index]
+        if not f.is_file():
+            messagebox.showinfo("Chưa có file", f"Video này chưa có file {name}.")
+            return
+        if not messagebox.askyesno(f"Xóa {name}?", f"Xóa file:\n{f.name}\n\nMột bản sao .bak vẫn được giữ trong cùng "
+                                                   f"thư mục, cần thì lấy lại được."):
+            return
+        old = backup(f)
+        f.unlink()
+        log(f"Đã xóa {name}: {f.name} (bản sao giữ ở {old.name if old else '?'}).")
+        sd_refresh()
+
     row = ttk.Frame(t5)
     row.grid(row=0, column=0, sticky="ew")
     ttk.Label(row, text="Video:").pack(side="left")
     ttk.Entry(row, textvariable=v_sd_video).pack(side="left", fill="x", expand=True, padx=6)
     ttk.Button(row, text="Chọn video...", command=sd_pick_video).pack(side="left")
     ttk.Button(row, text="Mở", width=5, command=lambda: open_path(v_sd_video)).pack(side="left", padx=(4, 0))
-    sd_state = ttk.Label(t5, text="")
-    sd_state.grid(row=1, column=0, sticky="w", pady=(4, 6))
+    state_row = ttk.Frame(t5)
+    state_row.grid(row=1, column=0, sticky="ew", pady=(4, 6))
+    sd_state = ttk.Label(state_row, text="")
+    sd_state.pack(side="left")
 
     # --- bước 1
     s1 = ttk.LabelFrame(t5, text="Bước 1: Tạo phụ đề tiếng Trung (nghe giọng nói)", padding=8)
@@ -922,15 +982,15 @@ def run_gui():
         video, zh = p[0], p[1]
         if zh.exists() and not messagebox.askyesno("Tạo lại?", "Đã có phụ đề tiếng Trung. Tạo lại (bản cũ giữ .bak)?"):
             return
-        lang = next(code for code in SPOKEN_LANGS.values() if code == "zh")
         model = "large-v3" if has_nvidia() else "medium"
 
         def work():
             backup(zh)
-            run_transcribe(dict(src=str(video), model=model, lang=lang, task="transcribe", device="auto",
+            run_transcribe(dict(src=str(video), model=model, lang="zh", task="transcribe", device="auto",
                                 skip=False, txt=False), log, prog, stop)
-            q.put(("call", sd_refresh))
-            return "Đã tạo phụ đề tiếng Trung. Làm tiếp bước 2."
+            log(f"File sub vừa tạo: {zh}")
+            q.put(("call", lambda: sd_created(zh)))
+            return f"Đã tạo phụ đề tiếng Trung:\n{zh.name}\n\nDịch xong thì bấm 'Chọn file .vi.srt...' để làm tiếp."
 
         start_worker(work, lambda r: r)
 
@@ -947,7 +1007,8 @@ def run_gui():
             backup(zh)
             zh.parent.mkdir(exist_ok=True)
             msg = run_hybrid(dict(src=str(video), out=str(zh), model=model, lang="zh"), log, prog, stop)
-            q.put(("call", sd_refresh))
+            log(f"File sub vừa tạo: {zh}")
+            q.put(("call", lambda: sd_created(zh)))
             return msg
 
         start_worker(work, lambda r: r)
@@ -957,133 +1018,33 @@ def run_gui():
     b_sd1h = ttk.Button(s1, text="Tạo sub khớp sub gốc (Whisper + OCR)", command=sd_hybrid)
     b_sd1h.pack(side="left", padx=(8, 0))
     ttk.Button(s1, text="Mở thư mục phụ đề", command=lambda: sd_open_dir(1)).pack(side="left", padx=8)
-    ttk.Label(s1, foreground="#666", wraplength=780, justify="left",
-              text="Video có sub Trung in sẵn trên hình: dùng nút 'khớp sub gốc'. Câu hiện/tắt đúng lúc sub gốc và đúng mặt "
-                   "chữ (Whisper thường cắt câu lệch và nghe sai chữ). Tự chọn thiết bị: có card NVIDIA "
-                   "thì chạy GPU (Whisper + PaddleOCR); không có thì chạy CPU (RapidOCR), chậm hơn khoảng 4 lần và thỉnh "
-                   "thoảng sai một chữ. Lần đầu tải thêm 2 model OCR (~170MB, chỉ khi có GPU). Nên mở file soát lại, nhất là "
-                   "các dòng chú thích của tác giả.").pack(side="bottom", anchor="w", pady=(6, 0), before=b_sd1)   # nằm DƯỚI hàng nút
-
-    # --- bước 2
-    s2 = ttk.LabelFrame(t5, text="Bước 2: Có phụ đề tiếng Việt", padding=8)
-    s2.grid(row=3, column=0, sticky="ew", pady=(0, 8))
-    s2a = ttk.Frame(s2)
-    s2a.pack(fill="x")
-    ttk.Label(s2a, text="Cách làm:").pack(side="left")
-    ttk.Combobox(s2a, values=list(METHODS), width=18, textvariable=v_sd_method, state="readonly").pack(side="left", padx=6)
-
-    def sd_translate():
-        p = sd_paths()
-        method = METHODS.get(v_sd_method.get(), "manual")
-        if not p or method == "manual":
-            return
-        if not p[1].is_file():
-            messagebox.showwarning("Thiếu phụ đề", "Chưa có phụ đề tiếng Trung. Làm bước 1 trước.")
-            return
-        if p[2].exists() and not messagebox.askyesno("Dịch lại?", "Đã có phụ đề tiếng Việt. Dịch đè (bản cũ giữ .bak)?"):
-            return
-        cfg = dict(src=str(p[1]), dst=str(p[2]), method=method, api_key=v_sd_key.get().strip())
-
-        def work():
-            run_translate(cfg, log, prog, stop)
-            q.put(("call", sd_refresh))
-            return "Đã dịch xong. Mở thư mục phụ đề soát lại rồi làm bước 3."
-
-        start_worker(work, lambda r: r)
-
-    def sd_choose_vi():
-        p = sd_paths()
-        if not p:
-            return
-        f = filedialog.askopenfilename(initialdir=str(p[2].parent if p[2].parent.is_dir() else p[0].parent),
-                                       filetypes=[("Phụ đề SRT", "*.srt")])
-        if not f:
-            return
-        if Path(f).resolve() != p[2].resolve():
-            p[2].parent.mkdir(exist_ok=True)
-            backup(p[2])
-            p[2].write_bytes(Path(f).read_bytes())
-        log(f"Phụ đề tiếng Việt dùng cho video này: {p[2]}")
-        sd_refresh()
-
-    b_sd2 = ttk.Button(s2a, text="Dịch sang tiếng Việt", command=sd_translate)
-    b_sd2.pack(side="left", padx=(0, 8))
-    b_sd_file = ttk.Button(s2a, text="Chọn file .vi.srt...", command=sd_choose_vi)
+    b_sd_file = ttk.Button(s1, text="Chọn file .vi.srt...", command=sd_choose_vi)
     b_sd_file.pack(side="left")
-    s2b = ttk.Frame(s2)
-    s2b.pack(fill="x", pady=(6, 0))
-    ttk.Label(s2b, text="API key Claude:").pack(side="left")
-    sd_key_entry = ttk.Entry(s2b, textvariable=v_sd_key, show="•", width=44)
-    sd_key_entry.pack(side="left", padx=6)
-    sd_hint = ttk.Label(s2, foreground="#666", wraplength=780, justify="left")
-    sd_hint.pack(anchor="w", pady=(4, 0))
+    srt_box = ttk.Frame(s1)                              # tên file sub, nằm ngay dưới hàng nút
 
-    # --- dịch bằng chat AI ở ngoài (chat.deepseek.com...), tự dán qua lại: không cần API key, không đưa token cho tool
-    s2c = ttk.LabelFrame(s2, text="Dịch bằng chat AI (ví dụ chat.deepseek.com): dán qua lại, không cần API key", padding=6)
-    s2c.pack(fill="x", pady=(8, 0))
-    sd_chat_lbl = ttk.Label(s2c, foreground="#666", wraplength=760, justify="left",
-                            text="Bấm nút một lần để chép khối đầu vào bộ nhớ tạm. Dán (Ctrl+V) vào chat, đợi trả lời, copy "
-                                 "câu trả lời rồi bấm nút lần nữa: tool nhập bản dịch và chép luôn khối kế tiếp. Đủ câu thì tự "
-                                 "ghi file .vi.srt. Lời thoại được gửi sang dịch vụ chat bạn dùng.")
+    def srt_line(index, name):
+        """Một dòng tên file sub, kèm icon xóa (chỉ hiện khi có file)."""
+        line = ttk.Frame(srt_box)
+        line.pack(anchor="w", fill="x")
+        label = ttk.Label(line, wraplength=750, justify="left")
+        label.pack(side="left")
+        bin_btn = tk.Button(line, text="✕", command=lambda: sd_delete(index, name), foreground="#c92a2a",
+                            activeforeground="#c92a2a", font=("Segoe UI", 9, "bold"), relief="flat", bd=0, padx=4,
+                            cursor="hand2")
+        return label, bin_btn
 
-    def sd_chat_step():
-        p = sd_paths()
-        if not p:
-            return
-        if not p[1].is_file():
-            messagebox.showwarning("Thiếu phụ đề", "Chưa có phụ đề tiếng Trung. Làm bước 1 trước.")
-            return
-        cues = read_srt(p[1])
-        if not cues:
-            messagebox.showwarning("Trống", "File phụ đề tiếng Trung không có câu nào.")
-            return
-        try:
-            clip = root.clipboard_get()
-        except tk.TclError:
-            clip = ""
-        try:
-            r = chat_step(cues, pending_path(p[1]), p[2], clip, log)
-        except RuntimeError as e:
-            messagebox.showwarning("Chưa đủ", str(e))
-            return
-        res, total = r["res"], len(cues)
-        got = res["added"] + res["replaced"]
-        if got:
-            log(f"Nhận {res['added']} câu mới" + (f", ghi đè {res['replaced']}" if res["replaced"] else "")
-                + f". Đã có {res['have']}/{total} câu.")
-        if res["rejected"]:
-            log(f"   {len(res['rejected'])} câu vẫn là tiếng Trung nên bỏ qua (câu {', '.join(map(str, res['rejected'][:8]))}"
-                f"{'...' if len(res['rejected']) > 8 else ''}). Chat chưa dịch các câu này, hoặc bạn vừa copy lại chính khối cần dịch.")
-        if res["unknown"]:
-            log(f"   Bỏ qua số câu không có trong file: {', '.join(map(str, res['unknown'][:8]))}")
-        if r["done"]:
-            sd_chat_lbl.config(foreground="#0a7a2f", text="Đã đủ mọi câu và ghi file .vi.srt. Mở ra soát lại rồi làm bước 3.")
-            sd_refresh()
-            messagebox.showinfo("Xong", "Đã ghi phụ đề tiếng Việt. Nên mở ra soát lại trước khi xuất video.")
-            return
-        k, tot, msg = r["chunk"]
-        root.clipboard_clear()
-        root.clipboard_append(msg)
-        root.update()
-        sd_chat_lbl.config(foreground="#0a7a2f", text=f"Đã có {res['have']}/{total} câu. Đã chép khối {k}/{tot} vào bộ nhớ "
-                           f"tạm: dán vào chat, đợi trả lời, copy câu trả lời rồi bấm nút này lần nữa.")
-        log(f"Đã chép khối {k}/{tot} ({len(msg.splitlines()) - 4} câu) vào bộ nhớ tạm.")
+    sd_zh_lbl, b_sd_del_zh = srt_line(1, "sub tiếng Trung")
+    sd_vi_lbl, b_sd_del = srt_line(2, "sub tiếng Việt")
+    sd_warn_lbl = ttk.Label(srt_box, foreground="#c92a2a", wraplength=780, justify="left")
+    srt_box.pack(side="bottom", anchor="w", fill="x", pady=(8, 0), before=b_sd1)
 
-    ttk.Button(s2c, text="Nhập trả lời + chép khối kế tiếp", command=sd_chat_step).pack(anchor="w")
-    sd_chat_lbl.pack(anchor="w", pady=(6, 0), in_=s2c)
-
-    def sd_method_changed(*_):
-        method = METHODS.get(v_sd_method.get(), "manual")
-        sd_key_entry.config(state="normal" if method == "claude" else "disabled")
-        sd_hint.config(text={
-            "manual": "Dịch ở ngoài (Subtitle Edit, nhờ người dịch...) rồi bấm 'Chọn file .vi.srt'. Không gửi gì ra ngoài.",
-            "google": "Bấm 'Dịch sang tiếng Việt'. Miễn phí; lời thoại được GỬI LÊN GOOGLE; câu chữ thường phải sửa lại.",
-            "claude": "Bấm 'Dịch sang tiếng Việt'. Lời thoại GỬI LÊN ANTHROPIC, tính phí theo API key của bạn. Key không "
-                      "được lưu; để trống nếu máy đã đặt biến ANTHROPIC_API_KEY."}[method])
-
-    # --- bước 3
-    s3 = ttk.LabelFrame(t5, text="Bước 3: Che chữ Trung (làm mờ) và chèn sub Việt", padding=8)
-    s3.grid(row=4, column=0, sticky="ew")
+    # --- bước 2: xuất video tiếng Việt (chèn sub và/hoặc thuyết minh)
+    s3 = ttk.LabelFrame(t5, text="Bước 2: Xuất video tiếng Việt", padding=8)
+    s3.grid(row=3, column=0, sticky="ew")
+    # tab này chỉ nhớ đường dẫn video; các lựa chọn khác mở lại là về mặc định
+    v_sd_voice = tk.StringVar(value="ngochuyennew")
+    v_sd_ttsdir = tk.StringVar(value=str(default_models_dir()))
+    v_sd_duck = tk.IntVar(value=30)
 
     def sd_detect():
         p = sd_paths()
@@ -1108,46 +1069,36 @@ def run_gui():
         if not p:
             return None
         if not p[2].is_file():
-            messagebox.showwarning("Thiếu phụ đề", "Chưa có phụ đề tiếng Việt. Làm bước 2 trước.")
+            messagebox.showwarning("Thiếu phụ đề", "Chưa có phụ đề tiếng Việt. Bấm 'Chọn file .vi.srt...' ở Bước 1.")
             return None
-        w, h = video_size(p[0])
-        text = v_sd_wmtext.get().strip()
-        return dict(
-            folder=str(p[0]), out=str(p[3]), target=10 ** 9, tol=0.15, order="oldest", size=f"{w}x{h}", fps=30,
-            exact=False, crf=21,
-            wm=dict(mode="text" if v_sd_wm.get() and text else "none", text=text, font=None,
-                    fontsize=max(12, int(h * 0.041)), logo="", logo_h=110, opacity=0.35, speed=0.15, margin=30),
-            cover=dict(top=float(v_sd_top.get()), height=float(v_sd_h.get()), width=100.0, style="blur",
-                       fit=True, pad=0.5),
-            vsub=dict(folder=str(p[2].parent), size=float(v_sd_size.get())), titles=None)
+        return vsub_cfg(p[0], p[3], p[2].parent, float(v_sd_top.get()), float(v_sd_h.get()), float(v_sd_size.get()),
+                        v_sd_wmtext.get().strip() if v_sd_wm.get() else "", sd_fonts.get(v_sd_font.get()))
 
     def sd_preview():
         cfg = sd_cfg()
         if not cfg:
             return
         dest = Path(tempfile.gettempdir()) / "douyin_tool_preview.png"
+        auto = v_sd_auto.get()
 
         def work():
+            if auto:
+                found = find_region(cfg["folder"], log, stop)
+                if found:
+                    cfg["cover"].update(found)
+                    q.put(("call", lambda: (v_sd_top.set(found["top"]), v_sd_h.set(found["height"]))))
             png = preview_frame(cfg, log, dest)
             q.put(("call", lambda: show_preview(png)))
             return None
 
         start_worker(work, show_timing=False)
 
-    def sd_render():
-        cfg = sd_cfg()
-        if not cfg:
-            return
-        Path(cfg["out"]).parent.mkdir(exist_ok=True)
-
-        def work():
-            out = run_compile(cfg, log, prog, stop)
-            q.put(("call", sd_refresh))
-            return f"Đã tạo xong:\n{out}"
-
-        start_worker(work, lambda r: r)
-
-    s3a = ttk.Frame(s3)
+    # -- thiết lập phụ đề
+    box_sub = ttk.LabelFrame(s3, text="Phụ đề Việt (che dòng chữ Trung rồi chèn sub)", padding=8)
+    box_sub.pack(fill="x")
+    ttk.Checkbutton(box_sub, text="Tự dò vị trí chữ Trung khi xem thử / xuất (bỏ tích để dùng số đặt tay)",
+                    variable=v_sd_auto).pack(anchor="w", pady=(0, 6))
+    s3a = ttk.Frame(box_sub)
     s3a.pack(fill="x")
     ttk.Label(s3a, text="Chữ Trung từ mép trên (%):").pack(side="left")
     ttk.Spinbox(s3a, from_=0, to=99, increment=1, width=5, textvariable=v_sd_top).pack(side="left", padx=6)
@@ -1155,37 +1106,50 @@ def run_gui():
     ttk.Spinbox(s3a, from_=2, to=40, increment=1, width=5, textvariable=v_sd_h).pack(side="left", padx=6)
     b_sd_det = ttk.Button(s3a, text="Tự dò vị trí chữ Trung", command=sd_detect)
     b_sd_det.pack(side="left", padx=(8, 0))
-    s3b = ttk.Frame(s3)
+    s3b = ttk.Frame(box_sub)
     s3b.pack(fill="x", pady=(6, 0))
     ttk.Label(s3b, text="Cỡ chữ sub (% chiều cao):").pack(side="left")
     ttk.Spinbox(s3b, from_=2, to=15, increment=0.5, width=5, textvariable=v_sd_size).pack(side="left", padx=6)
     ttk.Checkbutton(s3b, text="Watermark chữ:", variable=v_sd_wm).pack(side="left", padx=(12, 0))
-    ttk.Entry(s3b, textvariable=v_sd_wmtext, width=16).pack(side="left", padx=6)
-    s3c = ttk.Frame(s3)
-    s3c.pack(fill="x", pady=(10, 0))
-    b_sd_pv = ttk.Button(s3c, text="Xem thử 1 khung hình", command=sd_preview)
-    b_sd_pv.pack(side="left")
-    b_sd_out = ttk.Button(s3c, text="Xuất video", command=sd_render)
-    b_sd_out.pack(side="left", padx=8)
-    ttk.Button(s3c, text="Mở thư mục video xuất", command=lambda: sd_open_dir(3)).pack(side="left")
+    ttk.Entry(s3b, textvariable=v_sd_wmtext, width=14).pack(side="left", padx=6)
+    s3f = ttk.Frame(box_sub)
+    s3f.pack(fill="x", pady=(6, 0))
+    ttk.Label(s3f, text="Font chữ sub:").pack(side="left")
+    cb_font = ttk.Combobox(s3f, textvariable=v_sd_font, values=list(sd_fonts), width=24, state="readonly")
+    cb_font.pack(side="left", padx=6)
 
-    # --- bước 4: lồng thuyết minh bằng giọng đọc Piper trên máy
-    s4 = ttk.LabelFrame(t5, text="Bước 4: Lồng thuyết minh tiếng Việt (giọng đọc trên máy, không cần mạng)", padding=8)
-    s4.grid(row=5, column=0, sticky="ew", pady=(8, 0))
-    v_sd_voice = tk.StringVar(value=settings.get("sd_voice", "ngochuyennew"))
-    v_sd_ttsdir = tk.StringVar(value=settings.get("sd_ttsdir") or str(default_models_dir()))
-    v_sd_duck = tk.IntVar(value=int(settings.get("sd_duck", 20)))
-    v_sd_onsub = tk.BooleanVar(value=True)
-    s4a = ttk.Frame(s4)
+    def sd_pick_font():
+        f = filedialog.askopenfilename(filetypes=[("File font", "*.ttf *.otf")])
+        if not f:
+            return
+        if not font_has_vietnamese(f):
+            messagebox.showwarning("Font thiếu chữ", f"{Path(f).name}\n\nFont này không đủ chữ tiếng Việt (sẽ hiện ô "
+                                                     f"vuông). Hãy chọn font khác.")
+            return
+        name = Path(f).stem
+        sd_fonts[name] = f
+        cb_font.config(values=list(sd_fonts))
+        v_sd_font.set(name)
+
+    ttk.Button(s3f, text="Chọn file font...", command=sd_pick_font).pack(side="left")
+    b_sd_pv = ttk.Button(s3f, text="Xem thử 1 khung hình", command=sd_preview)
+    b_sd_pv.pack(side="left", padx=(8, 0))
+
+    # -- thiết lập thuyết minh
+    box_tts = ttk.LabelFrame(s3, text="Thuyết minh (giọng đọc trên máy, không cần mạng)", padding=8)
+    box_tts.pack(fill="x", pady=(8, 0))
+    s4a = ttk.Frame(box_tts)
     s4a.pack(fill="x")
     ttk.Label(s4a, text="Giọng:").pack(side="left")
     cb_voice = ttk.Combobox(s4a, textvariable=v_sd_voice, width=16, state="readonly")
     cb_voice.pack(side="left", padx=6)
     ttk.Label(s4a, text="Tiếng gốc khi đang đọc (%):").pack(side="left", padx=(8, 0))
     ttk.Spinbox(s4a, from_=0, to=100, increment=5, width=5, textvariable=v_sd_duck).pack(side="left", padx=6)
-    ttk.Label(s4a, text="Thư mục giọng:").pack(side="left", padx=(8, 0))
-    ttk.Entry(s4a, textvariable=v_sd_ttsdir).pack(side="left", fill="x", expand=True, padx=6)
-    ttk.Button(s4a, text="...", width=3, command=lambda: browse_dir(v_sd_ttsdir)).pack(side="left")
+    s4b = ttk.Frame(box_tts)
+    s4b.pack(fill="x", pady=(6, 0))
+    ttk.Label(s4b, text="Thư mục giọng:").pack(side="left")
+    ttk.Entry(s4b, textvariable=v_sd_ttsdir).pack(side="left", fill="x", expand=True, padx=6)
+    ttk.Button(s4b, text="...", width=3, command=lambda: browse_dir(v_sd_ttsdir)).pack(side="left")
 
     def sd_voices(*_):
         names = list_voices(v_sd_ttsdir.get().strip() or None)
@@ -1221,57 +1185,70 @@ def run_gui():
 
         start_worker(work, show_timing=False)
 
-    def sd_dub():
+    def sd_export(burn, dub):
+        """burn: chèn sub; dub: lồng thuyết minh."""
         p = sd_paths()
         if not p:
             return
         video, zh, vi, burned = p
         if not vi.is_file():
-            messagebox.showwarning("Thiếu phụ đề", "Chưa có phụ đề tiếng Việt. Làm bước 2 trước.")
+            messagebox.showwarning("Thiếu phụ đề", "Chưa có phụ đề tiếng Việt. Bấm 'Chọn file .vi.srt...' ở Bước 1.")
             return
-        if not sd_has_voice():
+        if dub and not sd_has_voice():
             return
-        if zh.is_file():
-            n_zh, n_vi = len(read_srt(zh)), len(read_srt(vi))
-            if n_zh != n_vi and not messagebox.askyesno(
-                    "Sub lệch?", f"Sub Việt có {n_vi} câu nhưng sub Trung có {n_zh} câu (có thể là bản dịch cũ).\n\n"
-                                 f"Vẫn lồng thuyết minh theo sub Việt này?"):
-                return
-        source = burned if v_sd_onsub.get() and burned.is_file() else video
-        out = burned.parent / f"{video.stem}_thuyetminh.mp4"
-        if out.exists() and not messagebox.askyesno("Lồng lại?", "Đã có video thuyết minh. Ghi đè?"):
+        warning = sd_mismatch(video)
+        if warning and not messagebox.askyesno("Sub lệch?", warning + "\n\nVẫn xuất theo sub Việt này?", icon="warning"):
+            return
+        out = sub_outputs(video, burned.parent)["both" if burn and dub else ("sub" if burn else "dub")]
+        if out.exists() and not messagebox.askyesno("Xuất lại?", f"Đã có file:\n{out.name}\n\nGhi đè?"):
             return
         try:
-            duck = min(100, max(0, int(v_sd_duck.get()))) / 100
+            cfg = dict(video=str(video), srt=str(vi), out_dir=str(out.parent), burn=burn, dub=dub, auto_region=v_sd_auto.get(),
+                       top=float(v_sd_top.get()), height=float(v_sd_h.get()), size=float(v_sd_size.get()),
+                       wm_text=v_sd_wmtext.get().strip() if v_sd_wm.get() else "", voice=v_sd_voice.get(),
+                       font=sd_fonts.get(v_sd_font.get()),
+                       models=v_sd_ttsdir.get().strip() or None, duck=min(100, max(0, int(v_sd_duck.get()))) / 100)
         except (tk.TclError, ValueError):
-            duck = 0.2
-        cfg = dict(video=str(source), srt=str(vi), out=str(out), voice=v_sd_voice.get(),
-                   models=v_sd_ttsdir.get().strip() or None, duck=duck)
+            messagebox.showwarning("Sai số", "Kiểm tra lại các ô số (vị trí, cỡ chữ, tiếng gốc).")
+            return
 
         def work():
-            log("Lồng lên video đã chèn sub ở bước 3." if source != video else "Lồng lên video gốc (chưa chèn sub Việt).")
-            msg = run_voiceover(cfg, log, prog, stop)
-            q.put(("call", sd_refresh))
-            return f"{msg}\n{out}"
+            if burn and cfg["auto_region"]:                      # dò vị trí chữ Trung và điền số vào ô cho thấy
+                found = find_region(video, log, stop)
+                if found:
+                    cfg.update(found)
+                    q.put(("call", lambda: (v_sd_top.set(found["top"]), v_sd_h.set(found["height"]))))
+                cfg["auto_region"] = False
+            made = sub_video(cfg, log, prog, stop)[-1]
+            log(f"Video vừa xuất: {made}")
+            q.put(("call", lambda: sd_exported(made)))
+            return f"Đã tạo xong:\n{made.name}"
 
         start_worker(work, lambda r: r)
 
-    s4b = ttk.Frame(s4)
-    s4b.pack(fill="x", pady=(8, 0))
-    b_sd_listen = ttk.Button(s4b, text="Nghe thử giọng", command=sd_listen)
-    b_sd_listen.pack(side="left")
-    b_sd_dub = ttk.Button(s4b, text="Lồng thuyết minh", command=sd_dub)
-    b_sd_dub.pack(side="left", padx=8)
-    ttk.Checkbutton(s4b, text="Lồng lên video đã chèn sub (bước 3) nếu có", variable=v_sd_onsub).pack(side="left", padx=(4, 8))
-    ttk.Button(s4b, text="Mở thư mục video xuất", command=lambda: sd_open_dir(3)).pack(side="left")
+    # -- hàng nút xuất
+    act = ttk.Frame(s3)
+    act.pack(fill="x", pady=(10, 0))
+    b_sd_both = ttk.Button(act, text="Xuất sub + thuyết minh", command=lambda: sd_export(True, True))
+    b_sd_both.pack(side="left")
+    b_sd_out = ttk.Button(act, text="Chỉ sub", command=lambda: sd_export(True, False))
+    b_sd_out.pack(side="left", padx=8)
+    b_sd_dub = ttk.Button(act, text="Chỉ thuyết minh", command=lambda: sd_export(False, True))
+    b_sd_dub.pack(side="left")
+    b_sd_listen = ttk.Button(act, text="Nghe thử giọng", command=sd_listen)
+    b_sd_listen.pack(side="left", padx=(24, 0))
+    ttk.Button(act, text="Mở thư mục video xuất", command=lambda: sd_open_dir(3)).pack(side="left", padx=8)
+    ttk.Label(s3, foreground="#666", wraplength=780, justify="left",
+              text="Chỉ thuyết minh giữ nguyên hình gốc (không che chữ, không watermark) nên nhanh nhất.").pack(anchor="w", pady=(6, 0))
+    video_box = ttk.Frame(s3)                            # tên các video đã xuất, bấm để mở thư mục
+    video_box.pack(fill="x", pady=(4, 0))
+    sd_video_lbls = {kind: ttk.Label(video_box, wraplength=780, justify="left") for kind in ("both", "sub", "dub")}
     v_sd_ttsdir.trace_add("write", sd_voices)
     sd_voices()
 
-    all_buttons.extend([b_sd1, b_sd1h, b_sd2, b_sd_file, b_sd_det, b_sd_pv, b_sd_out, b_sd_listen, b_sd_dub])
+    all_buttons.extend([b_sd1, b_sd1h, b_sd_file, b_sd_del, b_sd_del_zh, b_sd_det, b_sd_pv, b_sd_both, b_sd_out, b_sd_dub, b_sd_listen])
     v_sd_video.trace_add("write", sd_refresh)
-    v_sd_method.trace_add("write", sd_method_changed)
     sd_refresh()
-    sd_method_changed()
 
     # nút tab: tab đang chọn nền tím chữ trắng, còn lại nền xám chữ đen
     tab_buttons = {}
@@ -1344,6 +1321,15 @@ def run_gui():
     stop_btn = ttk.Button(top, text="Dừng", state="disabled", width=10,
                           command=lambda: (stop.set(), user_go.set()))
     stop_btn.pack(side="left", padx=(8, 0))
+
+    def clear_log():
+        txt.configure(state="normal")
+        txt.delete("1.0", "end")
+        txt.configure(state="disabled")
+        if not state["busy"]:                            # không còn việc đang chạy thì dọn luôn thanh %
+            set_bar(0, 1)
+
+    ttk.Button(top, text="Xóa nhật ký", command=clear_log).pack(side="left", padx=(8, 0))
     txt = tk.Text(bottom, height=12, state="disabled", wrap="word", font=("Consolas", 9))
     txt.tag_configure("time", foreground="#868e96")
     txt.tag_configure("err", foreground="#e03131")
@@ -1364,11 +1350,54 @@ def run_gui():
     def on_close():
         save_settings(dict(url=v_url.get(), out=v_out.get(), cmp_folder=v_cmp_folder.get(),
                            link_out=v_lk_out.get(), link_text=lk_txt.get("1.0", "end").strip(),
-                           cmp_out=v_cmp_out.get(), sub_src=v_sub_src.get(),
-                           cmp_vsub=v_vsub_dir.get(), sd_video=v_sd_video.get(), sd_method=v_sd_method.get(),
-                           sd_voice=v_sd_voice.get(), sd_ttsdir=v_sd_ttsdir.get(), sd_duck=v_sd_duck.get()))
+                           cmp_out=v_cmp_out.get(),
+                           cmp_vsub=v_vsub_dir.get(), sd_video=v_sd_video.get()))
         root.destroy()
 
+    # ======================= KÉO THẢ FILE VÀO CỬA SỔ (video / .srt) =======================
+    def take_files(paths):
+        videos = [f for f in paths if f.suffix.lower() in DROP_VIDEO]
+        subs = [f for f in paths if f.suffix.lower() == ".srt"]
+        if not videos and not subs:
+            log("Kéo thả chỉ nhận video (.mp4 .mov .mkv .webm) hoặc file phụ đề .srt.")
+            return
+        if state["busy"]:
+            log("Đang chạy việc khác, chờ xong rồi kéo thả lại.")
+            return
+        nb.select(t5)                                    # kéo thả là việc của tab Sub Douyin
+        if videos:
+            v_sd_video.set(str(videos[0]))
+            log(f"Đã chọn video: {videos[0].name}")
+        if subs:
+            sd_use_vi(subs[0])                           # thả cả video lẫn .srt một lượt cũng được
+        if len(videos) > 1 or len(subs) > 1:
+            log("Thả nhiều file cùng loại: chỉ lấy file đầu tiên.")
+
+    def on_drop(event):
+        paths = [Path(f) for f in root.tk.splitlist(event.data)]
+        root.after(50, lambda: take_files(paths))        # trả lời ngay cho Explorer, hộp thoại (nếu có) hiện sau
+        return event.action
+
+    def enable_drop():
+        try:
+            from tkinterdnd2 import DND_FILES, TkinterDnD
+            TkinterDnD.require(root)
+        except Exception as e:
+            log(f"Chưa bật được kéo thả file ({type(e).__name__}). Cài thêm: py -3.13 -m pip install --user tkinterdnd2")
+            return
+
+        def widgets(w):
+            for child in w.winfo_children():
+                yield child
+                yield from widgets(child)
+
+        for w in widgets(root):                          # đăng ký mọi ô để thả vào đâu trong cửa sổ cũng nhận
+            if hasattr(w, "drop_target_register"):
+                w.drop_target_register(DND_FILES)
+                w.dnd_bind("<<Drop>>", on_drop)
+        log("Kéo thả được: thả video hoặc file .srt vào cửa sổ (dùng cho tab Sub Douyin).")
+
+    enable_drop()
     root.protocol("WM_DELETE_WINDOW", on_close)
     root.mainloop()
 

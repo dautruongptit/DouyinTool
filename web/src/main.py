@@ -4,9 +4,13 @@ Phục vụ giao diện + REST API + job nền + proxy noVNC trong cùng một t
 Nghiệp vụ gọi thẳng vào douyin_core (không chép code).
 """
 import asyncio
+import base64
 import os
 import re
 import shutil
+import tempfile
+import threading
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -18,7 +22,7 @@ from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
-from douyin_core import pipeline, subtitles, translate
+from douyin_core import pipeline, subtitles, translate, voiceover
 
 from . import auth, config, push, store, thumbs, wm
 from .jobs import manager
@@ -120,6 +124,25 @@ class SubReq(BaseModel):
     task: str = "Giữ nguyên lời nói"
     skip: bool = True
     txt: bool = False
+
+
+class SubVideoReq(BaseModel):
+    video: str                    # đường dẫn video trong /data/media (có sẵn hoặc vừa tải lên)
+    srt: str                      # nội dung file .vi.srt, mã hoá base64 (giữ nguyên byte của file)
+    burn: bool = True             # che chữ Trung + chèn sub Việt
+    auto: bool = True             # tự dò vị trí chữ Trung (không dò được thì dùng top/height)
+    top: float = 88.0             # dòng chữ Trung: từ mép trên (% chiều cao)
+    height: float = 9.0
+    size: float = 8.0             # cỡ chữ sub (% chiều cao)
+    font: str = ""                # tên font trong ncompile.sub_fonts(); rỗng = mặc định
+    wm: str = ""                  # watermark chữ; rỗng = không
+    dub: bool = True              # lồng thuyết minh
+    voice: str = ""
+    duck: int = 30                # âm lượng tiếng gốc khi đang đọc (%)
+
+
+class VideoReq(BaseModel):
+    video: str
 
 
 # ----------------------------------------------------------------------------
@@ -515,6 +538,114 @@ def temp_download(token: str, name: str):
 
 
 # ----------------------------------------------------------------------------
+# Tab 6: video + file .vi.srt -> chèn sub Việt, lồng thuyết minh (chỉ quản trị)
+# ----------------------------------------------------------------------------
+SRT_MAX = 2 * 1024 ** 2
+
+
+def _sub_source(rel: str) -> Path:
+    video = store.safe_media_path(rel)
+    if not video.is_file() or video.suffix.lower() not in store.UPLOAD_EXT:
+        raise HTTPException(400, "Chưa chọn video (hoặc video không còn trên máy chủ).")
+    return video
+
+
+def _srt_file(encoded: str, folder: Path, stem: str) -> Path:
+    """Ghi file phụ đề người dùng tải lên vào thư mục tạm; từ chối file quá lớn hoặc không đọc ra câu nào."""
+    try:
+        data = base64.b64decode(encoded or "", validate=True)
+    except ValueError:
+        raise HTTPException(400, "File phụ đề tải lên bị lỗi, hãy chọn lại.")
+    if not data or len(data) > SRT_MAX:
+        raise HTTPException(400, "Chưa chọn file .srt (hoặc file lớn hơn 2 MB).")
+    path = folder / f"{stem}.vi.srt"
+    path.write_bytes(data)
+    if not ncompile.read_srt(path):
+        path.unlink()
+        raise HTTPException(400, "Không đọc được câu nào trong file phụ đề. Cần file .srt có mốc thời gian.")
+    return path
+
+
+@app.get("/api/sub/voices")
+def sub_voices():
+    return {"voices": voiceover.list_voices(config.TTS_DIR), "dir": str(config.TTS_DIR), "fonts": list(ncompile.sub_fonts())}
+
+
+@app.post("/api/sub/detect")
+def sub_detect(req: VideoReq):
+    """Tự dò vị trí dòng chữ Trung in sẵn trên hình."""
+    _busy_guard()
+    video = _sub_source(req.video)
+
+    def fn(job):
+        r = ncompile.detect_cn_region([video], job.log, job.stop)
+        if not r:
+            raise RuntimeError("Không thấy dòng chữ Trung nào. Hãy đặt vị trí bằng tay rồi bấm 'Xem thử'.")
+        job.log(f"Chữ Trung ở {r['top']}% → {r['top'] + r['height']:.1f}% chiều cao.")
+        return {"region": {"top": r["top"], "height": r["height"]}}
+
+    if not manager.start("Dò vị trí chữ Trung", fn):
+        _busy_guard()
+    return {"ok": True}
+
+
+@app.post("/api/sub/preview")
+def sub_preview(req: SubVideoReq):
+    """1 khung hình dựng thử với khung che + sub Việt, trả thẳng ảnh PNG."""
+    video = _sub_source(req.video)
+    folder = Path(tempfile.mkdtemp(prefix="douyin_tool_pv_"))
+    try:
+        _srt_file(req.srt, folder, video.stem)
+        top, height, headers = req.top, req.height, {"Cache-Control": "no-store"}
+        if req.auto:
+            found = pipeline.find_region(video, lambda m: None, threading.Event())
+            if found:
+                top, height = found["top"], found["height"]
+                headers["X-Region"] = f"{top:g},{height:g}"
+        cfg = pipeline.vsub_cfg(video, folder / "x.mp4", folder, top, height, req.size, req.wm, ncompile.sub_fonts().get(req.font))
+        png = ncompile.preview_frame(cfg, lambda m: None, folder / "xem_thu.png")
+        return Response(Path(png).read_bytes(), media_type="image/png", headers=headers)
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+@app.post("/api/sub/run")
+def sub_run(req: SubVideoReq):
+    _busy_guard()
+    video = _sub_source(req.video)
+    if not (req.burn or req.dub):
+        raise HTTPException(400, "Chọn ít nhất một việc: chèn sub Việt hoặc lồng thuyết minh.")
+    if req.dub and req.voice not in voiceover.list_voices(config.TTS_DIR):
+        raise HTTPException(400, f"Chưa có giọng đọc trên máy chủ. Chép <tên>.onnx và <tên>.onnx.json vào {config.TTS_DIR}.")
+    folder = Path(tempfile.mkdtemp(prefix="douyin_tool_up_"))
+    try:
+        srt = _srt_file(req.srt, folder, video.stem)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+    cfg = dict(video=str(video), srt=str(srt), out_dir=str(store.safe_media_path("upload/sub_viet")), burn=req.burn,
+               auto_region=req.auto, font=ncompile.sub_fonts().get(req.font), top=req.top, height=req.height, size=req.size, wm_text=req.wm, dub=req.dub, voice=req.voice,
+               models=str(config.TTS_DIR), duck=min(100, max(0, req.duck)) / 100)
+
+    def fn(job):
+        try:
+            made = pipeline.sub_video(cfg, job.log, job.prog, job.stop)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        base = config.MEDIA_DIR.resolve()
+        files = [Path(f).resolve().relative_to(base).as_posix() for f in made]
+        job.log("Đã tạo xong: " + ", ".join(files))
+        return {"message": "Đã tạo xong.", "files": files}
+
+    if not manager.start("Sub Việt / thuyết minh", fn):
+        shutil.rmtree(folder, ignore_errors=True)
+        _busy_guard()
+    return {"ok": True}
+
+
+# ----------------------------------------------------------------------------
 # Tab 3: phụ đề SRT
 # ----------------------------------------------------------------------------
 @app.post("/api/subtitle")
@@ -535,7 +666,16 @@ def subtitle(req: SubReq):
     )
 
     def fn(job):
-        return subtitles.run_transcribe(cfg, job.log, job.prog, job.stop)
+        started = time.time()
+        message = subtitles.run_transcribe(cfg, job.log, job.prog, job.stop)
+        suffix = ".en.srt" if cfg["task"] == "translate" else ".srt"
+        base = config.MEDIA_DIR.resolve()
+        made, old = [], []                                  # file vừa tạo / file có từ trước (bị bỏ qua)
+        for video in subtitles.collect_media(cfg["src"]):
+            srt = video.parent / "subtitles" / (video.stem + suffix)
+            if srt.is_file():
+                (made if srt.stat().st_mtime >= started - 2 else old).append(srt.resolve().relative_to(base).as_posix())
+        return {"message": message, "files": made, "old": old}
 
     if not manager.start("Tạo phụ đề SRT", fn):
         _busy_guard()

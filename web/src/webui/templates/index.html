@@ -30,6 +30,7 @@
   <button class="tab" data-tab="t3">3. Phụ đề SRT</button>
   <button class="tab" data-tab="t4">4. Watermark + nền</button>
   <button class="tab" data-tab="t5">5. Video Douyin</button>
+  <button class="tab" data-tab="t6">6. Sub Việt + thuyết minh</button>
 </nav>
 
 <main>
@@ -210,6 +211,7 @@
     <label class="chk"><input id="s_skip" type="checkbox" checked> Bỏ qua video đã có phụ đề</label>
     <label class="chk"><input id="s_txt" type="checkbox"> Xuất thêm file .txt (chỉ chữ)</label>
     <div class="btns"><button id="b_sub" class="primary">Tạo phụ đề SRT</button></div>
+    <div id="s_result" class="s-result" aria-live="polite"></div>
     <div class="muted">ZBook không có CUDA nên Whisper chạy CPU (chậm). Khuyên dùng model <b>medium</b> hoặc <b>small</b>.
       File .srt lưu trong thư mục “subtitles” cạnh video. Lần đầu sẽ tự tải model (~1.5GB với medium).</div>
   </section>
@@ -251,6 +253,50 @@
   <!-- ================= TAB 5: xem video (cùng trang khách thấy) ================= -->
   <section id="t5" class="panel">
     <iframe id="f_viewer" title="Video Douyin" data-src="/view?embed=1" allow="fullscreen; autoplay"></iframe>
+  </section>
+
+  <!-- ================= TAB 6: video + file .vi.srt ================= -->
+  <section id="t6" class="panel">
+    <div class="row">
+      <label class="chk"><input type="radio" name="v6_src" value="server" checked> Video có sẵn trên server</label>
+      <label class="chk"><input type="radio" name="v6_src" value="file"> Tải video từ máy lên</label>
+    </div>
+    <div id="v6_server_box" class="row">
+      <label class="narrow">Thư mục<select id="v6_folder"></select></label>
+      <label>Video<select id="v6_video"></select></label>
+    </div>
+    <label id="v6_file_box" class="hidden">File video (.mp4 .mov .mkv .webm)
+      <input id="v6_file" type="file" accept="video/*">
+    </label>
+    <label>File phụ đề tiếng Việt (.vi.srt)
+      <input id="v6_srt" type="file" accept=".srt">
+    </label>
+    <div id="v6_srt_info" class="muted"></div>
+
+    <label class="chk"><input id="v6_burn" type="checkbox" checked> Che chữ Trung và chèn sub Việt</label>
+    <label class="chk"><input id="v6_auto" type="checkbox" checked> Tự dò vị trí chữ Trung khi xem thử / xử lý (bỏ tích để dùng số đặt tay)</label>
+    <div class="row">
+      <label class="narrow">Chữ Trung từ mép trên (%)<input id="v6_top" type="number" value="88" min="0" max="99"></label>
+      <label class="narrow">Cao (%)<input id="v6_height" type="number" value="9" min="2" max="40"></label>
+      <label class="narrow">Cỡ chữ sub (%)<input id="v6_size" type="number" value="8" min="2" max="15" step="0.5"></label>
+      <label class="narrow">Font chữ sub<select id="v6_font"></select></label>
+      <label class="narrow">Watermark chữ (để trống = không)<input id="v6_wm" type="text" value="" placeholder="nimokids" maxlength="40"></label>
+    </div>
+    <div class="btns">
+      <button id="v6_detect">Tự dò vị trí chữ Trung</button>
+      <button id="v6_preview">Xem thử 1 khung hình</button>
+    </div>
+    <img id="v6_img" class="v6-img hidden" alt="Khung hình xem thử">
+
+    <label class="chk"><input id="v6_dub" type="checkbox" checked> Lồng thuyết minh tiếng Việt</label>
+    <div class="row">
+      <label class="narrow">Giọng<select id="v6_voice"></select></label>
+      <label class="narrow">Tiếng gốc khi đang đọc (%)<input id="v6_duck" type="number" value="30" min="0" max="100" step="5"></label>
+    </div>
+    <div id="v6_voice_hint" class="muted"></div>
+
+    <div class="btns"><button id="b_vsub" class="primary">Xử lý</button></div>
+    <div id="v6_result" class="muted">Chọn cả hai ô thì ra một video có sub và thuyết minh; muốn tách riêng thì chỉ chọn một ô. Chỉ dùng video và giọng đọc bạn có quyền sử dụng. Video xuất nằm trong thư mục “upload/sub_viet”.</div>
   </section>
 </main>
 

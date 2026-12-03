@@ -6,8 +6,8 @@ chữ đổi lúc nào thì câu đổi lúc đó, và mặt chữ lấy từ OC
 
 Có hai cách dùng:
   - run_hardsub():      chỉ OCR (quét cả video) -> SRT theo đúng sub gốc.
-  - merge_spans_ocr():  GHÉP với câu Whisper nghe được: OCR chỉ quét trong các khoảng Whisper nghe thấy tiếng nói
-                        (nhanh hơn), câu nào OCR không đọc được (bị che chữ, không có sub cứng) thì lấy chữ Whisper.
+  - merge_spans_ocr():  GHÉP với câu Whisper nghe được: lấy mọi câu đọc từ hình, câu nào Whisper nghe thấy mà OCR
+                        không đọc được (bị che chữ, không có sub cứng) thì lấy chữ Whisper.
 
 Bộ đọc chữ (reader) là hàm read(đường_dẫn_ảnh) -> [(4_điểm, chữ, độ_tin_cậy)]: PaddleOCR (GPU, PP-OCRv5 server)
 nếu máy có, không thì RapidOCR (CPU). Không có giao diện: dùng chung cho bản máy tính và bản web.
@@ -205,18 +205,6 @@ def merge_spans_ocr(spans, cues, cover=0.5, min_len=0.2):
         if cur[1] - cur[0] >= min_len:
             out.append(cur)
     return [(round(a, 2), round(b, 2), t, src) for a, b, t, src in out]
-
-
-def windows_from_spans(spans, margin, duration):
-    """Các khoảng (giây) cần quét OCR: mỗi câu Whisper nở thêm `margin` hai đầu, gộp các khoảng chạm nhau."""
-    wins = []
-    for s, e, _ in sorted(spans):
-        a, b = max(0.0, s - margin), min(duration, e + margin)
-        if wins and a <= wins[-1][1]:
-            wins[-1][1] = max(wins[-1][1], b)
-        else:
-            wins.append([a, b])
-    return [(a, b) for a, b in wins]
 
 
 # ---------------------------------------------------------------------------------------- quét video
