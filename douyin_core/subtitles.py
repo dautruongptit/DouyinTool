@@ -85,7 +85,11 @@ def ensure_faster_whisper(log):
 
 HF_REPO = "Systran/faster-whisper-{}"
 
-MODEL_FILES = ["config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "model.bin"]
+def model_files(size):
+    """Các file cần tải của một model: large-v3 có bộ file khác các model nhỏ hơn."""
+    if size == "large-v3":
+        return ["config.json", "preprocessor_config.json", "tokenizer.json", "vocabulary.json", "model.bin"]
+    return ["config.json", "tokenizer.json", "vocabulary.txt", "model.bin"]
 
 def download_model(size, log, prog, stop):
     """Tải model Whisper về %LOCALAPPDATA%\\DouyinTool\\models\\<size> (không dùng bộ tải của huggingface_hub
@@ -94,23 +98,28 @@ def download_model(size, log, prog, stop):
     d = app_data_dir() / "models" / size
     d.mkdir(parents=True, exist_ok=True)
     base = f"https://huggingface.co/{HF_REPO.format(size)}/resolve/main/"
-    if all((d / f).exists() for f in MODEL_FILES) and not (d / "model.bin.part").exists():
+    files = model_files(size)
+    if all((d / f).exists() for f in files) and not (d / "model.bin.part").exists():
         return d
     sess = requests.Session()
     sizes = {}
-    for f in MODEL_FILES:  # hỏi trước dung lượng từng file
+    for f in files:  # hỏi trước dung lượng từng file
         try:
             r = sess.head(base + f, allow_redirects=True, timeout=20)
-            sizes[f] = int(r.headers.get("content-length") or 0)
         except Exception:
             sizes[f] = 0
+            continue
+        if r.status_code == 404 and not (d / f).exists():      # không phải lỗi mạng: thử lại cũng vô ích
+            raise RuntimeError(f"Không tìm thấy file '{f}' của model '{size}' trên Hugging Face (lỗi 404). "
+                               f"Hãy chọn model khác.")
+        sizes[f] = int(r.headers.get("content-length") or 0) if r.status_code == 200 else 0
     total = sum(sizes.values()) or 1
-    done_before = sum(sizes[f] for f in MODEL_FILES if (d / f).exists())
+    done_before = sum(sizes[f] for f in files if (d / f).exists())
     log(f"Đang tải model '{size}' ({total / 1e9:.1f} GB) vào {d} ...")
     got = done_before
     last_log = time.time()
     t0, got0 = time.time(), got
-    for f in MODEL_FILES:
+    for f in files:
         final, part = d / f, d / (f + ".part")
         if final.exists() and (not sizes[f] or final.stat().st_size == sizes[f]):
             continue

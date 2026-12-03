@@ -19,6 +19,12 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.2.2
+
+**Sửa lỗi**
+- [Lõi] Tải model Whisper `tiny` / `base` / `small` / `medium` báo `lỗi mạng (HTTP 404)` rồi thất bại: tool hỏi nhầm bộ file của `large-v3`. Lỗi gặp trên máy không có card NVIDIA, kể cả bản web (*Tạo phụ đề SRT*, *Tạo sub khớp sub gốc*). Phần đã tải được giữ lại, không tải lại.
+- [Lõi] Trên Hugging Face thiếu file thì báo ngay, không thử lại vô ích.
+
 ## 6.2.1
 
 **Sửa lỗi**
