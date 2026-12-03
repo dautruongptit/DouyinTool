@@ -145,7 +145,9 @@ async function poll() {
 function onFinish(status, result) {
   if (state.kind === "links") {
     const box = $("l_result");
-    if (status === "done" && result) {
+    if (status === "done" && result && result.temp) {
+      saveTemp(result, "l_result");                 // "Chỉ tải về máy": lưu về máy này, không có gì trên server
+    } else if (status === "done" && result) {
       box.innerHTML = escapeHtml(result.message) + (result.files || []).map((f) =>
         '<br><a href="/api/download?rel=' + encodeURIComponent(f) + '">Tải về máy: ' +
         escapeHtml(f.split("/").pop()) + "</a>").join("");
@@ -250,6 +252,7 @@ $("b_download").onclick = async () => {
 };
 
 // ---------- TAB 1b: video lẻ từ link ----------
+const DEVICE_ONLY = "__device__";       // khớp main.DEVICE_ONLY: chỉ tải về máy này, không lưu trên server
 $("b_links").onclick = async () => {
   const b = $("b_links"), box = $("l_result");
   state.sending = true;
@@ -355,6 +358,13 @@ function refreshSelection() {
 
 async function loadPlayerList(selectRel) {
   const folder = $("l_folder").value || "video_le";
+  if (folder === DEVICE_ONLY) {                      // không lưu trên server nên không có danh sách để xem
+    allVideos = [];
+    stopPlayer();
+    renderList();
+    $("l_now").textContent = "Đang chọn “Chỉ tải về máy”: video không được lưu trên server. Chọn thư mục khác để xem video đã lưu.";
+    return;
+  }
   const d = await get("/api/videos?folder=" + encodeURIComponent(folder));
   allVideos = (d.videos || []).map((v, n) => Object.assign(v, { stt: n + 1 }));
   const have = new Set(allVideos.map((v) => v.rel));
@@ -618,9 +628,9 @@ function clickDownload(href) {
 }
 
 // video lấy từ link: tự lưu về máy đang dùng, kèm đường dẫn để bấm lại nếu trình duyệt chặn
-async function saveTemp(result) {
+async function saveTemp(result, boxId = "u_result") {
   const urls = result.files.map((n) => "/api/temp?token=" + result.temp + "&name=" + encodeURIComponent(n));
-  $("u_result").innerHTML = escapeHtml(result.message) + urls.map((u, i) =>
+  $(boxId).innerHTML = escapeHtml(result.message) + urls.map((u, i) =>
     '<br><a href="' + u + '">Lưu về máy: ' + escapeHtml(result.files[i]) + "</a>").join("");
   for (const u of urls) {
     clickDownload(u);

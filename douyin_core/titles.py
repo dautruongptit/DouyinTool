@@ -110,16 +110,16 @@ def detect_texts(clips, out_dir, log, prog, stop, ignore_below=0.84, fps=1.0, re
     clips: list (đường dẫn, thời lượng, có_tiếng). ignore_below: bỏ qua chữ có tâm thấp hơn mức này (tỉ lệ chiều cao).
     Trả về (số video đã quét, tổng số chữ tìm thấy)."""
     try:
-        from rapidocr_onnxruntime import RapidOCR
+        from .compile import get_ocr_engine
         import numpy as np
         from PIL import Image
+        engine = get_ocr_engine()
     except ImportError:
         raise RuntimeError("Thiếu thư viện nhận dạng chữ. Chạy: py -3.13 -m pip install rapidocr-onnxruntime")
     need("ffmpeg")
     need("ffprobe")
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    engine = RapidOCR()
     scanned = total = 0
     prog(0, max(1, len(clips)))
     for ci, (path, dur, _) in enumerate(clips):

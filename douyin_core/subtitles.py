@@ -219,6 +219,71 @@ def collect_media(src):
         return sorted(f for f in p.iterdir() if f.suffix.lower() in VIDEO_EXT)
     return [p] if p.exists() else []
 
+def gpu_name():
+    """Tên card NVIDIA đầu tiên (hỏi nvidia-smi), '' nếu không có."""
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], capture_output=True, text=True,
+                           timeout=15, creationflags=NO_WINDOW)
+        return r.stdout.strip().splitlines()[0].strip() if r.returncode == 0 and r.stdout.strip() else ""
+    except Exception:
+        return ""
+
+def pick_device(pref, log):
+    """'cuda' nếu có card NVIDIA và thư viện GPU chạy được, không thì 'cpu' (cùng cách chọn với run_transcribe)."""
+    if pref != "auto" or not has_nvidia():
+        return "cpu"
+    device = "cpu"
+    if ensure_cuda_libs(log):
+        import importlib
+        import site
+        us = site.getusersitepackages()
+        if us not in sys.path:
+            sys.path.append(us)
+        importlib.invalidate_caches()
+        add_cuda_dll_dirs()
+        try:
+            import ctranslate2
+            if ctranslate2.get_cuda_device_count() > 0:
+                device = "cuda"
+        except Exception:
+            pass
+    if device == "cpu":
+        log("Không bật được GPU, chạy bằng CPU (chậm hơn).")
+    return device
+
+def whisper_spans(path, model_size, lang, device_pref, log, prog, stop):
+    """Chỉ lấy MỐC THỜI GIAN + chữ nghe được, không ngắt câu theo độ dài (để ghép với chữ đọc từ hình).
+    Trả về dict(spans=[[bắt đầu, kết thúc, chữ]], words=[[bắt đầu, kết thúc, từ]], device, seconds, language).
+    Mốc của mỗi câu lấy từ từ đầu và từ cuối nên sát tiếng nói hơn mốc thô của Whisper."""
+    need("ffmpeg")
+    ensure_faster_whisper(log)
+    from faster_whisper import WhisperModel
+    model_dir = download_model(model_size, log, prog, stop)
+    device = pick_device(device_pref, log)
+    t0 = time.time()
+    log(f"Đang nạp model '{model_size}' trên " + (f"GPU ({gpu_name()})" if device == "cuda" else "CPU (chậm hơn GPU nhiều)") + "...")
+    model = WhisperModel(str(model_dir), device=device, compute_type="float16" if device == "cuda" else "int8")
+    audio = load_audio_16k(path)
+    if audio.size < 1600:
+        return dict(spans=[], words=[], device=device, seconds=0.0, language=lang)
+    total = max(1.0, audio.size / 16000)
+    # giống run_transcribe (đã thử trên video thật của kênh): tắt VAD, mốc từng từ, không dùng câu trước làm gợi ý
+    segs, info = model.transcribe(audio, language=lang, task="transcribe", vad_filter=False, beam_size=5,
+                                  word_timestamps=True, condition_on_previous_text=False)
+    spans, words = [], []
+    for sg in segs:
+        if stop.is_set():
+            raise Stopped()
+        ws = [(w.start, w.end, w.word) for w in (sg.words or [])]
+        text = sg.text.strip()
+        if text and not any(h.lower() in text.lower() for h in HALLUCINATIONS):
+            a, b = (ws[0][0], ws[-1][1]) if ws else (sg.start, sg.end)
+            spans.append([round(a, 2), round(b, 2), text])
+            words += [[round(a_, 2), round(b_, 2), w_] for a_, b_, w_ in (ws or [(sg.start, sg.end, text)])]
+        prog(int(1000 * min(1.0, sg.end / total)), 1000)
+    return dict(spans=spans, words=words, device=device, seconds=round(time.time() - t0, 1),
+                language=getattr(info, "language", lang))
+
 def run_transcribe(cfg, log, prog, stop):
     """cfg: src, model, lang, task('transcribe'|'translate'), device('auto'|'cpu'), skip, txt"""
     files = collect_media(cfg["src"])

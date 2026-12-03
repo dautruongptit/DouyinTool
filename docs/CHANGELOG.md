@@ -19,6 +19,27 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 5.19.0
+
+**Thêm**
+- [Lõi] `hardsub.py`: đọc phụ đề CỨNG trên hình bằng OCR (PaddleOCR PP-OCRv5 server chạy GPU, không có thì RapidOCR) để lấy đúng mốc và mặt chữ của sub gốc; `merge_spans_ocr` ghép với câu Whisper nghe được (câu nào OCR không đọc được thì dùng chữ Whisper).
+- [Lõi] `subtitles.whisper_spans`: lấy mốc thời gian + chữ Whisper không ngắt câu theo độ dài.
+- [Lõi] `hybridsub.run_hybrid`: faster-whisper (đủ câu, mốc thời gian) + PaddleOCR (mặt chữ) ở hai tiến trình riêng; có Dừng.
+- [Máy tính] Tab "Sub Douyin", bước 1: nút "Tạo sub khớp sub gốc (Whisper + OCR)" (ghi đè sub tiếng Trung, bản cũ giữ .bak).
+- [Lõi] `chatflow.py`: dịch phụ đề bằng chat AI ở ngoài (chat.deepseek.com...) bằng cách dán qua lại, KHÔNG cần API key và không dùng token đăng nhập: xuất khối câu lệnh + câu cần dịch, nhận câu trả lời lộn xộn (khối mã, `1.`, dấu `｜`), nhớ phần đã dịch, đủ câu thì ghi `.vi.srt` giữ nguyên mốc thời gian.
+- [Máy tính] Tab "Sub Douyin", bước 2: khung "Dịch bằng chat AI" với MỘT nút "Nhập trả lời + chép khối kế tiếp" (lần đầu chép khối đầu; các lần sau nhập câu trả lời đang nằm trong bộ nhớ tạm rồi chép luôn khối kế; đủ câu thì ghi `.vi.srt`).
+- [Web] Tab "1b": lựa chọn **Chỉ tải về máy này (không lưu trên server)** ở ô "Lưu vào thư mục": máy chủ tải video vào thư mục tạm, trình duyệt tự lưu về máy bạn; không lưu vào thư mục media, không dịch/ghi tiêu đề, file tạm tự xoá sau 30 phút (hoặc khi khởi động lại).
+- [Lõi] `voiceover.py`: lồng thuyết minh tiếng Việt từ `.vi.srt` bằng giọng đọc Piper chạy trên máy (cặp `<tên>.onnx` + `.onnx.json`, mặc định ở thư mục `tts-model` cạnh dự án, đổi bằng `DOUYIN_TTS_DIR`): câu dài thì tăng tốc tối đa 1,35 lần, không đọc chồng, giảm tiếng gốc khi đọc, giữ nguyên hình.
+- [Máy tính] Tab "Sub Douyin", **Bước 4: Lồng thuyết minh** (chọn giọng, nghe thử, mức tiếng gốc, lồng lên video đã chèn sub nếu có) -> `sub_viet/<tên>_thuyetminh.mp4`.
+- [Máy tính] Sửa chú thích Bước 1 bị cắt bên phải.
+- [Tool riêng] `tools/sub_hybrid.py` (dòng lệnh, gọi `run_hybrid`): ghi thêm `.whisper.srt` và `.so_sanh.txt` để so sánh.
+
+- [Lõi] Tự chọn thiết bị: có card NVIDIA thì Whisper + PaddleOCR chạy GPU, không có thì Whisper CPU + RapidOCR (CPU); nhật ký ghi rõ tên card hoặc CPU. Đo trên đoạn 75 giây: GPU 28 giây, CPU 110 giây, 33/34 câu giống hệt.
+
+**Thay đổi**
+- [Lõi] RapidOCR cho dải sub mỏng giới hạn cạnh dài 960px (`get_ocr_engine(strip=True)`): nhanh gấp ~6,7 lần trên CPU.
+- [Lõi] Chỉ dùng MỘT bộ RapidOCR chung cho cả tiến trình (`compile.get_ocr_engine`); `detect_cn_region` nhận thêm bộ đọc chữ tuỳ chọn.
+
 ## 5.18.0
 
 **Thêm**

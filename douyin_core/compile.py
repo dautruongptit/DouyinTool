@@ -543,6 +543,18 @@ def ensure_rapidocr(log):
     log("Đang cài thư viện nhận dạng chữ (chỉ lần đầu, vài phút)...")
     return pip_install(["rapidocr-onnxruntime"], log)
 
+_OCR_ENGINES = {}
+
+def get_ocr_engine(strip=False):
+    """Bộ đọc chữ RapidOCR (CPU) dùng chung của cả tiến trình, tạo một lần cho mỗi kiểu.
+    strip=True: cho DẢI sub mỏng (rộng gấp 6-15 lần cao). Mặc định RapidOCR phóng cạnh ngắn lên 736px nên dải mỏng bị
+    phóng thành ảnh khổng lồ (~1,2 giây/khung); giới hạn cạnh DÀI 960px thì nhanh gấp ~6,7 lần mà đọc vẫn đúng."""
+    if strip not in _OCR_ENGINES:
+        from rapidocr_onnxruntime import RapidOCR
+        _OCR_ENGINES[strip] = (RapidOCR(det_model_path=None, det_limit_side_len=960, det_limit_type="max")
+                               if strip else RapidOCR())
+    return _OCR_ENGINES[strip]
+
 def grab_frame(video, t, dest, crop_bottom=None, max_w=None):
     """Lấy 1 khung hình ở giây t ra file ảnh (có thể chỉ lấy phần dưới / thu nhỏ)."""
     vf = []
@@ -556,16 +568,17 @@ def grab_frame(video, t, dest, crop_bottom=None, max_w=None):
     r = subprocess.run(cmd + [str(dest)], capture_output=True, creationflags=NO_WINDOW)
     return r.returncode == 0 and Path(dest).exists()
 
-def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5):
+def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, ocr=None):
     """Tự dò vị trí dòng phụ đề chữ Trung cứng trong video bằng OCR (RapidOCR, chạy CPU).
     Lấy ~n_frames khung hình mỗi video, chỉ xét nửa dưới, giữ ô chữ có ký tự Hán xuất hiện ở nhiều khung.
     Trả về dict(top, height, width) tính bằng % khung hình (đã chừa lề), hoặc None nếu không thấy."""
-    try:
-        from rapidocr_onnxruntime import RapidOCR
-    except ImportError:
-        raise RuntimeError("Thiếu thư viện nhận dạng chữ. Chạy: py -3.13 -m pip install rapidocr-onnxruntime")
+    if ocr is None:                                 # mặc định RapidOCR (CPU); có thể truyền bộ đọc khác (PaddleOCR GPU)
+        try:
+            engine = get_ocr_engine()
+        except ImportError:
+            raise RuntimeError("Thiếu thư viện nhận dạng chữ. Chạy: py -3.13 -m pip install rapidocr-onnxruntime")
+        ocr = lambda p: engine(p)[0]
     need("ffmpeg")
-    engine = RapidOCR()
     videos = list(videos)
     if len(videos) > max_videos:
         idx = sorted({round(i * (len(videos) - 1) / (max_videos - 1)) for i in range(max_videos)})
@@ -590,7 +603,7 @@ def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5):
                     continue
                 W, H = Image.open(img).size
                 frames += 1
-                res, _ = engine(str(img))
+                res = ocr(str(img))
                 for pts, text, score in (res or []):
                     if not CJK_RE.search(text) or float(score) < 0.5:
                         continue

@@ -253,6 +253,9 @@ def douyin_list(req: ListReq):
     return {"ok": True}
 
 
+DEVICE_ONLY = "__device__"      # giá trị "thư mục" của tab 1b: chỉ tải về máy người dùng
+
+
 @app.post("/api/douyin/links")
 def douyin_links(req: LinksReq):
     """Tải video lẻ từ link: lấy thông tin rồi tải luôn (một lần bấm)."""
@@ -262,20 +265,39 @@ def douyin_links(req: LinksReq):
         raise HTTPException(400, "Không thấy link video Douyin nào. Dán link douyin.com/video/<id>, link có "
                                  "modal_id=<id> hoặc v.douyin.com/...")
     folder = (req.folder or "").strip() or "video_le"
-    out = store.safe_media_path(folder)
+    device = folder == DEVICE_ONLY                   # chỉ tải về máy người dùng: không lưu vào thư mục nào trên server
+    if device:
+        token, work = store.new_temp()
+        out = work / "out"
+        out.mkdir()
+    else:
+        out = store.safe_media_path(folder)
     cfg = dict(text=req.text, out=str(out), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
-               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs, info=False, sleep=2.0)
+               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs and not device, info=False, sleep=2.0)
 
     def fn(job):
-        res = douyin.fetch_videos(cfg, job.log, job.prog, job.wait_user, job.stop)
-        if not res["items"]:
-            raise RuntimeError("Không lấy được video nào từ các link này. Mở 'Màn hình Chrome' kiểm tra đăng nhập.")
-        msg = douyin.download_items(cfg, res, job.log, job.prog, job.stop)
-        if res["failed"]:
-            msg += f" | Không lấy được link: {', '.join(res['failed'][:10])}"
+        try:
+            res = douyin.fetch_videos(cfg, job.log, job.prog, job.wait_user, job.stop)
+            if not res["items"]:
+                raise RuntimeError("Không lấy được video nào từ các link này. Mở 'Màn hình Chrome' kiểm tra đăng nhập.")
+            msg = douyin.download_items(cfg, res, job.log, job.prog, job.stop)
+            found = [f for a in res["items"] for f in sorted(out.glob(f"*_{a['aweme_id']}_*.mp4"))]
+            if device and not found:
+                raise RuntimeError("Lấy được thông tin nhưng không tải được file video. Thử lại sau.")
+        except BaseException:
+            if device:
+                shutil.rmtree(work, ignore_errors=True)
+            raise
+        failed = f" | Không lấy được link: {', '.join(res['failed'][:10])}" if res["failed"] else ""
+        if device:
+            store.expire_temp(token)
+            msg = (f"Xong {len(found)} video. Đang lưu về máy bạn (không lưu vào thư mục nào trên máy chủ; "
+                   f"file tạm tự xoá sau 30 phút)." + failed)
+            job.log(msg)
+            return {"message": msg, "temp": token, "files": [f.name for f in found]}
+        msg += failed
         base = config.MEDIA_DIR.resolve()
-        files = [f.resolve().relative_to(base).as_posix()
-                 for a in res["items"] for f in sorted(out.glob(f"*_{a['aweme_id']}_*.mp4"))]
+        files = [f.resolve().relative_to(base).as_posix() for f in found]
         have = store.load_titles()                   # dịch tiêu đề các video chưa có bản tiếng Việt
         titles = {a["aweme_id"]: a.get("desc") or "" for a in res["items"] if a["aweme_id"] not in have}
         store.save_titles(translate.translate_titles(titles, job.log, job.stop,
@@ -283,6 +305,8 @@ def douyin_links(req: LinksReq):
         return {"message": msg, "files": files}
 
     if not manager.start("Tải video từ link", fn):
+        if device:
+            shutil.rmtree(work, ignore_errors=True)
         _busy_guard()
     return {"ok": True}
 

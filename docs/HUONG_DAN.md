@@ -53,6 +53,15 @@ Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → b�
 ### Tiêu đề tiếng Việt
 Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng Claude thay vì Google miễn phí: thêm `ANTHROPIC_API_KEY=...` vào `.env` rồi `docker compose up -d`.
 
+### Lồng thuyết minh tiếng Việt (bản máy tính)
+Tab **Sub Douyin**, **Bước 4**: chọn **Giọng** (mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng, mặc định `tts-model` cạnh thư mục dự án) → **Nghe thử giọng** → **Lồng thuyết minh**. Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, giảm tiếng gốc khi đang đọc (mặc định còn 20%) và ghi `sub_viet/<tên>_thuyetminh.mp4`, video gốc giữ nguyên. Nếu đã làm Bước 3 thì mặc định lồng lên video đã chèn sub. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
+
+### Dịch phụ đề bằng chat AI, không cần API (bản máy tính)
+Tab **Sub Douyin**, bước 2, khung **Dịch bằng chat AI**: bấm **Nhập trả lời + chép khối kế tiếp** (lần đầu nó chỉ chép khối đầu) → dán vào chat (ví dụ chat.deepseek.com, bạn tự đăng nhập) → copy câu trả lời → bấm nút đó lần nữa (nhập bản dịch và chép luôn khối kế). Lặp lại tới khi đủ câu thì tool tự ghi file `.vi.srt` (giữ nguyên mốc thời gian). Phần đã dịch được nhớ trong file `.chat_dich.json` cạnh file sub nên đóng tool giữa chừng vẫn làm tiếp được. Tool không đăng nhập hay dùng token của bạn.
+
+### Sub tiếng Trung khớp sub gốc (bản máy tính)
+Tab **Sub Douyin**, bước 1: với video có sub Trung in sẵn trên hình, bấm **Tạo sub khớp sub gốc (Whisper + OCR)** thay cho nút nghe giọng nói. Câu hiện và tắt đúng lúc sub gốc, đúng mặt chữ. Tự chọn thiết bị: có card NVIDIA (và `paddleocr`) thì chạy GPU; không có thì chạy CPU bằng RapidOCR, chậm hơn khoảng 4 lần. Lần đầu có GPU tải thêm 2 model OCR (~170MB). Nên mở file soát lại, nhất là dòng chú thích của tác giả. Muốn so sánh với bản Whisper: `py -3.13 tools/sub_hybrid.py "video.mp4"`.
+
 ### Tải video có watermark
 Ở **Hoạt hình**, **TH97**, **Nimo Kids** (điền sẵn `@nimokids`) và **VocabImage Studio** (điền sẵn `@VocabImage Studio`), bấm nút tải sẽ hiện hộp: sửa chữ (điền sẵn `@TH97`) rồi **Tải kèm watermark**, hoặc **Tải không watermark**. Chèn chữ lần đầu phải chờ (nút hiện %), lần sau cùng chữ thì tải ngay.
 
@@ -79,7 +88,7 @@ Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **
 Vẫn cần mạng và server đang chạy.
 
 ### Bản web: tab "1b. Tải video từ link"
-Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có) → dán link (mỗi dòng một link; nút **📋 Dán** thay ô link bằng thứ bạn vừa sao chép) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
+Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có; hoặc **Chỉ tải về máy này** để video chỉ lưu về máy đang dùng, không nằm lại trên server: file tạm tự xoá sau 30 phút) → dán link (mỗi dòng một link; nút **📋 Dán** thay ô link bằng thứ bạn vừa sao chép) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
 
 ### Bản web: tab "4. Watermark + nền"
 Có hai nguồn: *Tải file từ máy lên*, hoặc *Lấy từ link Douyin* (dán link → **Xử lý** → video đã đóng watermark tự lưu về máy bạn, server không giữ lại).
