@@ -135,6 +135,8 @@ class SubVideoReq(BaseModel):
     height: float = 9.0
     size: float = 8.0             # cỡ chữ sub (% chiều cao)
     font: str = ""                # tên font trong ncompile.sub_fonts(); rỗng = mặc định
+    bg: int = 100                 # độ đậm nền đen bo góc sau chữ Việt (%), 0 = không nền
+    blur: bool = False            # làm mờ chữ Trung
     wm: str = ""                  # watermark chữ; rỗng = không
     dub: bool = True              # lồng thuyết minh
     voice: str = ""
@@ -602,7 +604,8 @@ def sub_preview(req: SubVideoReq):
             if found:
                 top, height = found["top"], found["height"]
                 headers["X-Region"] = f"{top:g},{height:g}"
-        cfg = pipeline.vsub_cfg(video, folder / "x.mp4", folder, top, height, req.size, req.wm, ncompile.sub_fonts().get(req.font))
+        cfg = pipeline.vsub_cfg(video, folder / "x.mp4", folder, top, height, req.size, req.wm, ncompile.sub_fonts().get(req.font),
+                                req.bg, req.blur)
         png = ncompile.preview_frame(cfg, lambda m: None, folder / "xem_thu.png")
         return Response(Path(png).read_bytes(), media_type="image/png", headers=headers)
     except RuntimeError as e:
@@ -626,7 +629,8 @@ def sub_run(req: SubVideoReq):
         shutil.rmtree(folder, ignore_errors=True)
         raise
     cfg = dict(video=str(video), srt=str(srt), out_dir=str(store.safe_media_path("upload/sub_viet")), burn=req.burn,
-               auto_region=req.auto, font=ncompile.sub_fonts().get(req.font), top=req.top, height=req.height, size=req.size, wm_text=req.wm, dub=req.dub, voice=req.voice,
+               auto_region=req.auto, font=ncompile.sub_fonts().get(req.font), bg=req.bg, blur=req.blur, top=req.top, height=req.height,
+               size=req.size, wm_text=req.wm, dub=req.dub, voice=req.voice,
                models=str(config.TTS_DIR), duck=min(100, max(0, req.duck)) / 100)
 
     def fn(job):

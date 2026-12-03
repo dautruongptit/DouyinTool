@@ -41,7 +41,7 @@ Bản máy tính đánh số: 1, 1b (tải video từ link), 2, 3.
 1. **Chọn video...** (hoặc **kéo thả** video, file `.srt`, hay cả hai vào cửa sổ).
 2. **Bước 1:** *Tạo sub tiếng Trung*, hoặc *Tạo sub khớp sub gốc (Whisper + OCR)* nếu video có sub in sẵn.
 3. Dịch file `.srt` tiếng Trung ở ngoài (Subtitle Edit, nhờ người dịch...), rồi bấm **Chọn file .vi.srt...** ở Bước 1, cạnh *Mở thư mục phụ đề* (hoặc lưu sẵn thành `subtitles/<tên video>.vi.srt`). Chọn lại file khác bất cứ lúc nào; bấm **✕** cạnh tên file để xóa (bản `.bak` vẫn giữ). Nếu sub Trung và sub Việt lệch số câu, tool hiện cảnh báo đỏ kèm mốc giây. Watermark mặc định tắt; đóng tool thì chỉ nhớ đường dẫn video.
-4. **Bước 2:** chỉnh phụ đề (cỡ chữ, *Font chữ sub*, *Xem thử 1 khung hình*; vị trí chữ Trung tự dò khi xuất) và giọng thuyết minh (*Nghe thử giọng*), rồi bấm một trong ba nút:
+4. **Bước 2:** chỉnh phụ đề (cỡ chữ, *Nền đen sau chữ*, *Làm mờ chữ Trung*, *Font chữ sub*, *Xem thử 1 khung hình*; vị trí chữ Trung tự dò khi xuất) và giọng thuyết minh (*Nghe thử giọng*), rồi bấm một trong ba nút. *Nền đen sau chữ (%)* là độ đậm của hộp đen bo góc sau câu tiếng Việt; mặc định 100 (đen đặc, che hẳn chữ Trung). Muốn nền trong mờ như 75 thì tích thêm *Làm mờ chữ Trung* (mặc định tắt), nếu không chữ Trung sẽ hiện xuyên qua nền.
 
 | Nút | File trong thư mục `sub_viet` | Nội dung |
 |---|---|---|
@@ -50,6 +50,8 @@ Bản máy tính đánh số: 1, 1b (tải video từ link), 2, 3.
 | **Chỉ thuyết minh** | `<tên>_thuyetminh.mp4` | giữ nguyên hình, chỉ thêm giọng đọc (nhanh nhất) |
 
 Tên video đã xuất hiện ngay dưới hàng nút; bấm vào tên để mở thư mục.
+
+Xuất lại khi video cũ đang mở trong VLC (hoặc trình xem video khác): tool hỏi *Ghi đè?*, đóng trình xem đó rồi ghi đè đúng tên cũ. Chương trình khác (ví dụ phần mềm dựng video) đang mở file thì bạn tự đóng; tool không ghi đè khi file còn đang mở.
 
 ### Thông báo khi Em bé có video mới
 Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.

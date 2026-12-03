@@ -17,11 +17,11 @@ Tên cũ của dự án là *Nimo Kids Tool* (đổi ở v3.0.0; "Nimo Kids" gi�
 - Thích công cụ bấm-1-click, giao diện/nhật ký/thông báo lỗi bằng tiếng Việt, dễ hiểu với người không gõ lệnh.
 
 ## Quy tắc QUAN TRỌNG NHẤT: lõi dùng chung
-- **Mọi nghiệp vụ nằm trong gói `douyin_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `translate.py`, `pipeline.py`, `hardsub.py`, `hybridsub.py`, `voiceover.py`, `common.py`).
+- **Mọi nghiệp vụ nằm trong gói `douyin_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `translate.py`, `pipeline.py`, `hardsub.py`, `hybridsub.py`, `voiceover.py`, `openfiles.py`, `common.py`).
   Hai giao diện (Tkinter và web) chỉ **import** và gọi, **KHÔNG chép / viết lại nghiệp vụ** trong `desktop/` hay `web/`.
 - `douyin_core/` ở đây là **nguồn sự thật duy nhất** (không còn bản copy nào khác): sửa thẳng ở đây,
   cả bản máy tính lẫn bản web tự nhận theo. Dockerfile COPY thư mục này vào image.
-- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 6.0.0).
+- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 6.1.0).
   Bản web đọc version này động (hiện trên tiêu đề trang + API /health).
 - Hợp đồng gọi hàm (mọi tác vụ dài): `fn(cfg, log, prog, stop[, wait_user])`
   - `cfg`: dict cấu hình · `log(msg)`: ghi nhật ký · `prog(value, max)`: tiến độ · `stop`: threading.Event (bật → ném `Stopped`).
@@ -81,6 +81,7 @@ Cloudflare Tunnel: ingress → `http://douyin-tool-web:8600` (nếu cloudflared 
 - Thumbnail lấy `cover_original_scale`/`cover`, **không** lấy `origin_cover` (khung hình cắt từ video).
 - Whisper: **tắt VAD**, đọc âm thanh bằng **ffmpeg** (không dùng `av`), không ép sai ngôn ngữ / không `initial_prompt`, lọc câu "bịa".
 - Font Windows có dấu `:` làm hỏng `drawtext` → chép font sang thư mục tạm tên đơn giản (đã xử lý trong core).
+- Windows không cho đè file đang mở (video đang chiếu trong VLC → `WinError 5`): ghi video ra `.part.mp4` rồi thay file cũ bằng `openfiles.finish_file`, đừng `Path.replace` thẳng. Người dùng muốn: đóng trình xem video rồi ghi đè, **không** lưu khi file còn đang mở, không đẻ ra tên khác.
 
 ## Từ khoá watermark (người dùng dùng để gọi lại)
 - **wm-chay**: chữ mờ di chuyển khắp khung (kiểu nimokids).

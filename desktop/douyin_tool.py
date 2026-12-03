@@ -36,6 +36,7 @@ from douyin_core.pipeline import find_region, sub_outputs, sub_video, vsub_cfg
 from douyin_core.compile import (detect_cn_region, ensure_rapidocr, list_clips, make_logo_png, pick_clips, preview_frame, source_videos, video_size,
                                    run_compile, read_srt, srt_mismatch, sub_fonts, font_has_vietnamese)
 from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
+from douyin_core import openfiles
 from douyin_core.translate import backup
 from douyin_core.douyin import (collect_list, download_items, fetch_videos, is_downloaded, parse_channel_link,
                                   parse_video_links)
@@ -804,6 +805,8 @@ def run_gui():
     v_sd_top = tk.DoubleVar(value=88.0)
     v_sd_h = tk.DoubleVar(value=9.0)
     v_sd_size = tk.DoubleVar(value=8.0)
+    v_sd_bg = tk.IntVar(value=100)                    # độ đậm nền đen bo góc sau chữ Việt (%), 0 = không nền
+    v_sd_blur = tk.BooleanVar(value=False)            # làm mờ chữ Trung (mặc định tắt vì đã có nền đen)
     v_sd_wm = tk.BooleanVar(value=False)
     v_sd_auto = tk.BooleanVar(value=True)             # tự dò vị trí chữ Trung khi xem thử / xuất
     sd_fonts = sub_fonts()                            # {tên: file}; font đầu tiên là mặc định
@@ -1072,7 +1075,8 @@ def run_gui():
             messagebox.showwarning("Thiếu phụ đề", "Chưa có phụ đề tiếng Việt. Bấm 'Chọn file .vi.srt...' ở Bước 1.")
             return None
         return vsub_cfg(p[0], p[3], p[2].parent, float(v_sd_top.get()), float(v_sd_h.get()), float(v_sd_size.get()),
-                        v_sd_wmtext.get().strip() if v_sd_wm.get() else "", sd_fonts.get(v_sd_font.get()))
+                        v_sd_wmtext.get().strip() if v_sd_wm.get() else "", sd_fonts.get(v_sd_font.get()),
+                        v_sd_bg.get(), v_sd_blur.get())
 
     def sd_preview():
         cfg = sd_cfg()
@@ -1110,6 +1114,9 @@ def run_gui():
     s3b.pack(fill="x", pady=(6, 0))
     ttk.Label(s3b, text="Cỡ chữ sub (% chiều cao):").pack(side="left")
     ttk.Spinbox(s3b, from_=2, to=15, increment=0.5, width=5, textvariable=v_sd_size).pack(side="left", padx=6)
+    ttk.Label(s3b, text="Nền đen sau chữ (%):").pack(side="left", padx=(8, 0))
+    ttk.Spinbox(s3b, from_=0, to=100, increment=5, width=5, textvariable=v_sd_bg).pack(side="left", padx=6)
+    ttk.Checkbutton(s3b, text="Làm mờ chữ Trung", variable=v_sd_blur).pack(side="left", padx=(8, 0))
     ttk.Checkbutton(s3b, text="Watermark chữ:", variable=v_sd_wm).pack(side="left", padx=(12, 0))
     ttk.Entry(s3b, textvariable=v_sd_wmtext, width=14).pack(side="left", padx=6)
     s3f = ttk.Frame(box_sub)
@@ -1200,13 +1207,22 @@ def run_gui():
         if warning and not messagebox.askyesno("Sub lệch?", warning + "\n\nVẫn xuất theo sub Việt này?", icon="warning"):
             return
         out = sub_outputs(video, burned.parent)["both" if burn and dub else ("sub" if burn else "dub")]
-        if out.exists() and not messagebox.askyesno("Xuất lại?", f"Đã có file:\n{out.name}\n\nGhi đè?"):
-            return
+        if out.exists():
+            holders = openfiles.users(out) if openfiles.is_open(out) else []
+            others = sorted({u.name for u in holders if u.exe not in openfiles.PLAYERS})
+            if others:                                       # không phải trình xem video: người dùng tự đóng
+                messagebox.showwarning("File đang mở", f"Video cũ đang mở trong {', '.join(others)}:\n{out.name}\n\n"
+                                                       f"Hãy đóng chương trình đó rồi bấm xuất lại.")
+                return
+            players = ", ".join(sorted({u.name for u in holders}))
+            note = f"\n\nVideo này đang mở trong {players}: tool sẽ đóng chương trình đó rồi ghi đè." if players else ""
+            if not messagebox.askyesno("Xuất lại?", f"Đã có file:\n{out.name}{note}\n\nGhi đè?"):
+                return
         try:
             cfg = dict(video=str(video), srt=str(vi), out_dir=str(out.parent), burn=burn, dub=dub, auto_region=v_sd_auto.get(),
                        top=float(v_sd_top.get()), height=float(v_sd_h.get()), size=float(v_sd_size.get()),
                        wm_text=v_sd_wmtext.get().strip() if v_sd_wm.get() else "", voice=v_sd_voice.get(),
-                       font=sd_fonts.get(v_sd_font.get()),
+                       font=sd_fonts.get(v_sd_font.get()), bg=int(v_sd_bg.get()), blur=v_sd_blur.get(),
                        models=v_sd_ttsdir.get().strip() or None, duck=min(100, max(0, int(v_sd_duck.get()))) / 100)
         except (tk.TclError, ValueError):
             messagebox.showwarning("Sai số", "Kiểm tra lại các ô số (vị trí, cỡ chữ, tiếng gốc).")

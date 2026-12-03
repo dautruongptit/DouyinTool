@@ -6,6 +6,7 @@ from pathlib import Path
 from .common import Stopped
 from .compile import detect_cn_region, ensure_rapidocr, read_srt, run_compile, srt_mismatch, video_size
 from .douyin import download_items, fetch_videos
+from .openfiles import require_closed
 from .voiceover import list_voices, run_voiceover, speakable
 
 
@@ -60,18 +61,21 @@ def add_watermark(src, out, text, log, prog, stop, crf=23, style="chay"):
 
 
 # ---------------------------------------------------------------------- video + file .vi.srt -> sub Việt / thuyết minh
-def vsub_cfg(video, out, srt_folder, top=88.0, height=9.0, size=5.0, wm_text="nimokids", font=None):
-    """Cấu hình run_compile để che dòng chữ Trung (làm mờ, bám theo từng câu) và chèn sub Việt lên 1 video, giữ nguyên
-    khung hình. srt_folder chứa <tên video>.vi.srt. top/height/size tính bằng % chiều cao; wm_text rỗng = không watermark;
-    font: file .ttf cho chữ phụ đề (None = font mặc định)."""
+def vsub_cfg(video, out, srt_folder, top=88.0, height=9.0, size=5.0, wm_text="nimokids", font=None, bg=100, blur=False):
+    """Cấu hình run_compile để chèn sub Việt đè lên dòng chữ Trung của 1 video, giữ nguyên khung hình.
+    srt_folder chứa <tên video>.vi.srt. top/height/size tính bằng % chiều cao; wm_text rỗng = không watermark;
+    font: file .ttf cho chữ phụ đề (None = font mặc định); bg: độ đậm (%) nền đen bo góc sau chữ Việt, 0 = không nền;
+    blur: làm mờ chữ Trung (bám theo từng câu)."""
     w, h = video_size(video)
     text = (wm_text or "").strip()
     return dict(folder=str(video), out=str(out), target=10 ** 9, tol=0.15, order="oldest", size=f"{w}x{h}", fps=30,
                 exact=False, crf=21,
                 wm=dict(mode="text" if text else "none", text=text, font=None, fontsize=max(12, int(h * 0.041)), logo="",
                         logo_h=110, opacity=0.35, speed=0.15, margin=30),
-                cover=dict(top=float(top), height=float(height), width=100.0, style="blur", fit=True, pad=0.5),
-                vsub=dict(folder=str(srt_folder), size=float(size), font=font), titles=None)
+                cover=dict(top=float(top), height=float(height), width=100.0, style="blur" if blur else "none", fit=True,
+                           pad=0.5),
+                vsub=dict(folder=str(srt_folder), size=float(size), font=font, bg=min(100.0, max(0.0, float(bg))) / 100),
+                titles=None)
 
 
 def find_region(video, log, stop):
@@ -95,7 +99,7 @@ def sub_outputs(video, out_dir):
 
 def sub_video(cfg, log, prog, stop):
     """1 video + 1 file phụ đề tiếng Việt -> video chèn sub và/hoặc video thuyết minh.
-    cfg: video, srt, out_dir, burn (chèn sub), auto_region (tự dò vị trí chữ Trung), top, height, size, font, wm_text,
+    cfg: video, srt, out_dir, burn (chèn sub), auto_region (tự dò vị trí chữ Trung), top, height, size, font, bg, blur, wm_text,
     dub (lồng tiếng), voice, models, duck (0..1).
     Chỉ burn -> <tên>_vi.mp4; chỉ dub -> <tên>_thuyetminh.mp4 (giữ nguyên hình); cả hai -> MỘT file
     <tên>_vi_thuyetminh.mp4 (chèn sub vào file trung gian ở thư mục tạm rồi lồng tiếng). Trả về file đã tạo."""
@@ -117,6 +121,7 @@ def sub_video(cfg, log, prog, stop):
     out_dir.mkdir(parents=True, exist_ok=True)
     outs = sub_outputs(video, out_dir)
     final = outs["both" if burn and dub else ("sub" if burn else "dub")]
+    require_closed(final, log)                       # video cũ đang mở: đóng trình xem video NGAY, đừng làm xong mới biết
     subs = Path(tempfile.mkdtemp(prefix="douyin_tool_vs_"))
     try:
         own = subs / f"{video.stem}.vi.srt"
@@ -135,10 +140,10 @@ def sub_video(cfg, log, prog, stop):
                 found = find_region(video, log, stop)
                 if found:
                     cfg = {**cfg, **found}
-            log("Che chữ Trung và chèn phụ đề tiếng Việt...")
+            log("Chèn phụ đề tiếng Việt...")
             quiet = (lambda m: None if m.startswith("XONG:") else log(m)) if dub else log   # khỏi báo tên file trung gian
             run_compile(vsub_cfg(video, out, subs, cfg.get("top", 88.0), cfg.get("height", 9.0), cfg.get("size", 5.0),
-                                 cfg.get("wm_text", ""), cfg.get("font")), quiet,
+                                 cfg.get("wm_text", ""), cfg.get("font"), cfg.get("bg", 100), cfg.get("blur", False)), quiet,
                         lambda v, m: prog(int(split * v / max(1, m)), 1000), stop)
             source = out
         if dub:

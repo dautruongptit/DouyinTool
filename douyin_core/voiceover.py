@@ -16,6 +16,7 @@ import wave
 from pathlib import Path
 
 from .common import NO_WINDOW, Stopped, fmt_duration, need, probe
+from .openfiles import finish_file
 from .compile import read_srt
 
 RATE = 48000                 # tần số của rãnh tiếng xuất ra
@@ -208,8 +209,8 @@ def mix(video, clips, out, duration, has_audio, duck, volume, log, prog, stop):
         if enc.wait() != 0 or not part.exists():
             errlog.seek(0)
             raise RuntimeError("ffmpeg không ghi được video: " + errlog.read().decode("utf-8", "replace")[-400:])
-        part.replace(out)
-        ok = True
+        ok = True                                             # video đã ghi xong: từ đây không xóa file tạm nữa
+        return finish_file(part, out, log, stop)
     finally:
         for p in (dec, enc):
             if p and p.poll() is None:
@@ -258,10 +259,11 @@ def run_voiceover(cfg, log, prog, stop):
     log(note + ".")
     out.parent.mkdir(parents=True, exist_ok=True)
     log("Trộn giọng đọc vào video (giữ nguyên hình)...")
-    mix(video, clips, out, duration, has_audio, float(cfg.get("duck", 0.2)), float(cfg.get("volume", 1.0)), log,
-        lambda v, m: prog(600 + int(400 * v / max(1, m)), 1000), stop)
+    out = mix(video, clips, out, duration, has_audio, float(cfg.get("duck", 0.2)), float(cfg.get("volume", 1.0)), log,
+              lambda v, m: prog(600 + int(400 * v / max(1, m)), 1000), stop)
     prog(1000, 1000)
-    return f"Xong: {out.name} ({st['read']} câu thuyết minh, mất {fmt_duration(time.time() - t0)})."
+    log(f"Xong: {out.name} ({st['read']} câu thuyết minh, mất {fmt_duration(time.time() - t0)}).")
+    return out
 
 
 def preview_voice(voice_name, text, dest, models=None, log=print):

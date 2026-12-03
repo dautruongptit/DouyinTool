@@ -4,11 +4,13 @@ import os
 import random
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 from pathlib import Path
 
 from .common import NO_WINDOW, Stopped, default_font, need, probe
+from .openfiles import finish_file, require_closed
 
 def build_title_ops(*a, **k):
     from .titles import build_title_ops as _b
@@ -27,7 +29,9 @@ def video_size(path):
 def source_videos(src):
     """Nguồn video là 1 thư mục (lấy mọi .mp4 trong đó) hoặc đúng 1 file video."""
     p = Path(src).expanduser()
-    return [p] if p.is_file() else sorted(p.glob("*.mp4"), key=lambda f: f.name)
+    if p.is_file():
+        return [p]
+    return sorted((f for f in p.glob("*.mp4") if not f.stem.endswith(".part")), key=lambda f: f.name)  # bỏ file đang ghi dở
 
 def list_clips(folder, order, seed=None):
     paths = source_videos(folder)
@@ -224,9 +228,26 @@ def padded_times(spans, pad):
         out.append((ta, tb))
     return out
 
+def ass_scale(font_path):
+    """libass coi cỡ chữ ASS là chiều cao cả dòng (winAscent + winDescent trong bảng OS/2), còn Pillow coi là cỡ em.
+    Trả về hệ số quy đổi bề rộng đo bằng Pillow -> bề rộng chữ libass vẽ ra; không đọc được font thì 1."""
+    try:
+        data = Path(font_path).read_bytes()
+        base = struct.unpack_from(">I", data, 12)[0] if data[:4] == b"ttcf" else 0
+        tables = {}
+        for i in range(struct.unpack_from(">H", data, base + 4)[0]):
+            tag, _, off, _ = struct.unpack_from(">4sIII", data, base + 12 + 16 * i)
+            tables[tag] = off
+        upm = struct.unpack_from(">H", data, tables[b"head"] + 18)[0]
+        asc, desc = struct.unpack_from(">HH", data, tables[b"OS/2"] + 74)
+        return upm / (asc + desc)
+    except Exception:
+        return 1.0
+
 def plan_layout(w, h, cover, vsub, cues, font_path):
     """Tính khung che (band) và chỗ đặt phụ đề Việt.
-    Khung che luôn phủ hết vùng chữ Trung đã dò/đặt VÀ dài, cao hơn cả dòng phụ đề Việt dài nhất."""
+    Khung che luôn phủ hết vùng chữ Trung đã dò/đặt VÀ dài, cao hơn cả dòng phụ đề Việt dài nhất.
+    vsub["bg"] (0..1): độ đậm nền đen bo góc ôm sát chữ Việt (plates), 0/không có = không vẽ nền."""
     fs = max(10, int(h * vsub["size"] / 100)) if vsub else 0
     measure = text_measurer(font_path, fs) if vsub else None
     wrapped, vw, vl = [], 0, 1
@@ -277,8 +298,18 @@ def plan_layout(w, h, cover, vsub, cues, font_path):
         y1 = max(by + bh for _, _, _, by, _, bh in boxes)
         band = tuple(int(round(v / 2)) * 2 for v in (x0, y0, x1 - x0, y1 - y0))  # vùng làm mờ (hợp của mọi khung)
         cy = cy_c
+    plates = []
+    opacity = min(1.0, max(0.0, float(vsub.get("bg") or 0))) if vsub else 0.0
+    if opacity and wrapped:
+        k = ass_scale(font_path)
+        min_h = h * cover["height"] / 100 if cover else 0       # nền cao ít nhất bằng dòng chữ Trung
+        for a, b, lines in wrapped:                             # wrapped đã mang mốc thời gian cuối cùng
+            pw = min(w, max(measure(l) for l in lines) / 1.04 * k + fs * 0.9)
+            ph = min(h, max(len(lines) * fs + fs * 0.35, min_h))
+            px, py = (w - pw) / 2, min(max(0, cy - ph / 2), h - ph)
+            plates.append((a, b) + tuple(int(round(v / 2)) * 2 for v in (px, py, pw, ph)))
     return dict(fs=fs, band=band, cx=w / 2, cy=cy, wrapped=wrapped, vw=vw, lines=vl, boxes=boxes,
-                cover_style=(cover or {}).get("style"))
+                cover_style=(cover or {}).get("style"), plates=plates, plate_opacity=opacity)
 
 def ass_rect(a, b, x, y, w, h, color="&H000000&", alpha="&H00&", layer=0):
     """Một câu ASS vẽ hình chữ nhật (x, y, w, h) trong khoảng thời gian a..b."""
@@ -286,10 +317,23 @@ def ass_rect(a, b, x, y, w, h, color="&H000000&", alpha="&H00&", layer=0):
             f"{{\\an7\\pos(0,0)\\p1\\bord0\\shad0\\1c{color}\\1a{alpha}}}"
             f"m {x} {y} l {x + w} {y} {x + w} {y + h} {x} {y + h}{{\\p0}}")
 
+def ass_round_rect(a, b, x, y, w, h, r, opacity, layer=0):
+    """Một câu ASS vẽ hình chữ nhật ĐEN bo góc (bán kính r), độ đậm 0..1, trong khoảng thời gian a..b."""
+    r = max(0, min(r, w // 2, h // 2))
+    c = int(round(r * 0.45))                              # tay đòn đường cong Bézier cho góc gần tròn
+    x1, y1 = x + w, y + h
+    path = (f"m {x + r} {y} l {x1 - r} {y} b {x1 - c} {y} {x1} {y + c} {x1} {y + r} "
+            f"l {x1} {y1 - r} b {x1} {y1 - c} {x1 - c} {y1} {x1 - r} {y1} "
+            f"l {x + r} {y1} b {x + c} {y1} {x} {y1 - c} {x} {y1 - r} "
+            f"l {x} {y + r} b {x} {y + c} {x + c} {y} {x + r} {y}")
+    return (f"Dialogue: {layer},{ass_time(a)},{ass_time(b)},Vi,,0,0,0,,"
+            f"{{\\an7\\pos(0,0)\\p1\\bord0\\shad0\\1c&H000000&\\1a&H{int(round((1 - opacity) * 255)):02X}&}}{path}{{\\p0}}")
+
 def shift_layout(lay, t):
     """Dịch mốc thời gian lùi t giây (dùng cho xem thử 1 khung hình)."""
     return dict(lay, wrapped=[(a - t, b - t, ln) for a, b, ln in lay["wrapped"]],
-                boxes=[(a - t, b - t) + tuple(r) for a, b, *r in lay.get("boxes", [])])
+                boxes=[(a - t, b - t) + tuple(r) for a, b, *r in lay.get("boxes", [])],
+                plates=[(a - t, b - t) + tuple(r) for a, b, *r in lay.get("plates", [])])
 
 def make_ass(w, h, lay, family, bold=True):
     fs = lay["fs"]
@@ -303,6 +347,8 @@ def make_ass(w, h, lay, family, bold=True):
     if lay.get("boxes") and lay.get("cover_style") == "box":
         # Hộp đen bám câu: vẽ ngay trong file phụ đề, dưới lớp chữ (Layer 0 < Layer 1)
         rows += [ass_rect(a, b, x, y, bw, bh, "&H000000&", "&H14&", 0) for a, b, x, y, bw, bh in lay["boxes"]]
+    rows += [ass_round_rect(a, b, x, y, pw, ph, int(fs * 0.32), lay["plate_opacity"])
+             for a, b, x, y, pw, ph in lay.get("plates", [])]
     for a, b, lines in lay["wrapped"]:
         txt = "\\N".join(l.replace("{", "(").replace("}", ")") for l in lines)
         rows.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Vi,,0,0,0,,{{\\an5\\pos({lay['cx']:.0f},{lay['cy']:.0f})}}{txt}")
@@ -314,7 +360,7 @@ def feather_sigma(h):
 
 def make_mask_ass(w, h, lay, family):
     """File ASS vẽ các khung màu trắng (nền đen) - dùng làm mặt nạ để chỉ làm mờ trong khung của từng câu."""
-    base = make_ass(w, h, dict(lay, wrapped=[], boxes=[], cover_style=None), family)
+    base = make_ass(w, h, dict(lay, wrapped=[], boxes=[], plates=[], cover_style=None), family)
     m = 2 * feather_sigma(h)  # nới khung ra để sau khi làm mềm mép, phần chữ cũ bên trong vẫn được che hẳn
     return base + chr(10).join(ass_rect(a, b, x - m, y - m, bw + 2 * m, bh + 2 * m, "&HFFFFFF&", "&H00&", 0)
                               for a, b, x, y, bw, bh in lay["boxes"]) + chr(10)
@@ -384,7 +430,7 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
             bx, by, bw, bh = band
             parts.append(f"[{cur}]drawbox=x={bx}:y={by}:w={bw}:h={bh}:color=black@0.92:t=fill[vcov]")
             cur = "vcov"
-    elif cover and band:
+    elif cover and band and cover["style"] != "none":          # "none": không làm mờ, chỉ có nền sau chữ (nếu bật)
         # Làm mờ MÉP MỀM: làm mờ một lần vùng chứa mọi khung, rồi dùng mặt nạ (trắng = trong khung, mép đã làm mềm)
         # làm kênh alpha để lớp mờ tan dần vào hình gốc. Không làm tối nền.
         # (Không dùng maskedmerge: mặt nạ gray bị trộn sai ở các lớp màu.)
@@ -516,7 +562,9 @@ def run_compile(cfg, log, prog, stop, dry=False):
             (tmp / "fonts").mkdir(exist_ok=True)
             if sf and Path(sf).exists():
                 shutil.copyfile(sf, tmp / "fonts" / ("subfont" + Path(sf).suffix))
-        if cover and lay["band"]:
+        if cover and cover["style"] == "none":
+            log("Không làm mờ chữ Trung" + ("." if lay["plates"] else " và không có nền: chữ Trung (nếu có) sẽ lộ sau sub Việt."))
+        elif cover and lay["band"]:
             bx, by, bw, bh = lay["band"]
             if lay["boxes"]:
                 log(f"Khung che bám theo từng câu phụ đề ({len(lay['boxes'])} câu, che sớm/trễ thêm {cover.get('pad', 0.5):g}s): rộng nhất {bw}px "
@@ -524,6 +572,8 @@ def run_compile(cfg, log, prog, stop, dry=False):
             else:
                 log(f"Khung che chữ cũ: rộng {bw}px ({bw * 100 // w}% khung hình), cao {bh}px"
                 + (f"; dòng phụ đề Việt dài nhất {int(lay['vw'])}px, tối đa {lay['lines']} dòng" if vs else ""))
+        if lay["plates"]:
+            log(f"Nền đen bo góc sau chữ Việt: đậm {lay['plate_opacity']:.0%}.")
         tops = []
         tt = cfg.get("titles")
         if tt:
@@ -546,6 +596,8 @@ def run_compile(cfg, log, prog, stop, dry=False):
         total_dur = cfg["target"] if cfg["exact"] else total
         out = Path(cfg["out"]).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
+        require_closed(out, log)                                 # file cũ đang mở: đóng trình xem video trước đã
+        part = out.with_name(out.stem + ".part" + out.suffix)    # ghi ra file tạm, xong mới thay file cũ
 
         cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-nostats", "-progress", "pipe:1"]
         for f, _, _ in chosen:
@@ -559,7 +611,7 @@ def run_compile(cfg, log, prog, stop, dry=False):
                 "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest"]
         if cfg["exact"]:
             cmd += ["-t", str(cfg["target"])]
-        cmd += [str(out)]
+        cmd += [str(part)]
 
         log("Đang render... (có thể mất vài phút, đừng đóng cửa sổ)")
         prog(0, 1000)
@@ -571,8 +623,7 @@ def run_compile(cfg, log, prog, stop, dry=False):
             if stop.is_set():
                 proc.terminate()
                 proc.wait()
-                if out.exists():
-                    out.unlink()
+                part.unlink(missing_ok=True)
                 raise Stopped()
             if line.startswith("out_time_ms="):
                 try:
@@ -584,8 +635,10 @@ def run_compile(cfg, log, prog, stop, dry=False):
                 errors.append(line)
         rc = proc.wait()
         if rc != 0:
+            part.unlink(missing_ok=True)
             raise RuntimeError("ffmpeg lỗi:\n" + "\n".join(errors[-8:]))
         prog(1000, 1000)
+        finish_file(part, out, log, stop)
         log(f"XONG: {out}")
         return out
     finally:

@@ -19,6 +19,22 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.1.0
+
+**Thêm**
+- [Lõi][Máy tính][Web] **Nền đen bo góc sau sub Việt**, ôm sát chữ của từng câu; ô *Nền đen sau chữ (%)* chỉnh độ đậm, mặc định **100**, đặt **0** để không vẽ nền.
+- [Máy tính][Web] Ô tích **Làm mờ chữ Trung** (Sub Douyin, tab web số 6).
+- [Lõi] `compile.ass_scale`, `compile.ass_round_rect`; `pipeline.vsub_cfg(..., bg=100, blur=False)`; kiểu khung che mới `"none"` (không làm mờ).
+
+**Thay đổi**
+- [Máy tính][Web] Sub Việt **mặc định không làm mờ chữ Trung** nữa, vì nền đen đã che. Muốn nền trong mờ (ví dụ 75) thì tích *Làm mờ chữ Trung* để chữ Trung không hiện xuyên qua.
+
+**Sửa lỗi**
+- [Lõi][Máy tính] Xuất lại video khi file cũ đang mở (VLC, trình xem video) báo `[WinError 5] Access is denied` và mất bản vừa xuất. Nay tool **đóng trình xem video đang mở file đó rồi ghi đè** (hộp thoại *Ghi đè?* nói rõ sẽ đóng chương trình nào).
+- [Lõi] **Không ghi đè khi file còn đang mở.** Chương trình khác (không phải trình xem video) đang mở: tool báo tên chương trình và chưa làm; nếu bị mở giữa chừng thì chờ bạn đóng rồi mới lưu (bấm **Dừng** để thôi, video mới nằm ở file `.part.mp4`).
+- [Lõi] Ghép / chèn sub ghi ra file tạm `.part.mp4` rồi mới thay file cũ: bấm **Dừng** hoặc lỗi giữa chừng không làm mất video đã có.
+- [Lõi] Mới: `openfiles.py` (`is_open`, `users`, `close_players`, `require_closed`, `finish_file`).
+
 ## 6.0.0
 
 **Bỏ**

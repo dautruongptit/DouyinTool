@@ -779,6 +779,7 @@ async function v6Body() {
     video: await v6Video(), srt: v6Srt, burn: $("v6_burn").checked, dub: $("v6_dub").checked, auto: $("v6_auto").checked,
     top: parseFloat($("v6_top").value || "88"), height: parseFloat($("v6_height").value || "9"),
     size: parseFloat($("v6_size").value || "8"), font: $("v6_font").value, wm: $("v6_wm").value.trim(),
+    bg: parseInt($("v6_bg").value || "100", 10), blur: $("v6_blur").checked,
     voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "30", 10),
   };
 }
