@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.2.1
+
+**Sửa lỗi**
+- [Web] Bấm **Tạo sub khớp sub gốc** không có gì xảy ra trên server: Cloudflare đã đệm file giao diện cũ ở địa chỉ `?v=6.2.0`. Đổi số phiên bản để trình duyệt nạp file mới; mã chức năng không đổi.
+
 ## 6.2.0
 
 **Thêm**
