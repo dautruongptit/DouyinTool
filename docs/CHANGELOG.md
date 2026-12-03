@@ -19,6 +19,19 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.2.0
+
+**Thêm**
+- [Web] Tab "6. Sub Việt + thuyết minh": nút **Tạo sub khớp sub gốc (Whisper + OCR)** cho video trên server hoặc tải từ máy lên, chọn được model nghe giọng; xong thì tải file `.srt` tiếng Trung về máy. Chọn lại video đã làm thì hiện sẵn file; tạo lại thì có hỏi, bản cũ giữ `.bak`. Server không có card NVIDIA nên chạy Whisper + RapidOCR bằng CPU (video 47 giây, model `large-v3`, mất 1 phút 30 giây trên máy phát triển).
+- [Lõi] `pipeline.zh_sub`, `pipeline.zh_srt_path`: bản máy tính và bản web dùng chung.
+
+**Thay đổi**
+- [Máy tính] Nút *Tạo sub khớp sub gốc* gọi `pipeline.zh_sub`; nhật ký ghi tên bản `.bak` được giữ lại.
+
+**Sửa lỗi**
+- [Web] Tab 6: tải video từ máy lên nay hiện % ngay tại tab này (trước đó chữ % ghi sang tab 4 nên không thấy).
+- [Web] Tab 6 trên điện thoại không còn tràn ngang khi máy chủ chưa có giọng đọc.
+
 ## 6.1.0
 
 **Thêm**

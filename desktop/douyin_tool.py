@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from douyin_core import (__version__)
 from douyin_core.common import (Stopped, app_data_dir, fmt_duration, fmt_time)
-from douyin_core.pipeline import find_region, sub_outputs, sub_video, vsub_cfg
+from douyin_core.pipeline import find_region, sub_outputs, sub_video, vsub_cfg, zh_sub
 from douyin_core.compile import (detect_cn_region, ensure_rapidocr, list_clips, make_logo_png, pick_clips, preview_frame, source_videos, video_size,
                                    run_compile, read_srt, srt_mismatch, sub_fonts, font_has_vietnamese)
 from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
@@ -41,7 +41,6 @@ from douyin_core.translate import backup
 from douyin_core.douyin import (collect_list, download_items, fetch_videos, is_downloaded, parse_channel_link,
                                   parse_video_links)
 from douyin_core.subtitles import has_nvidia, run_transcribe
-from douyin_core.hybridsub import run_hybrid
 
 DEFAULT_URL = "https://www.douyin.com/user/MS4wLjABAAAAqpNISE46Jp14stf1jE4MoIXaWtQ9Gq-NPmPB5fG7M_Fk7T_aocX0ZDml2SIdaZ09"
 
@@ -1007,11 +1006,9 @@ def run_gui():
         model = "large-v3" if has_nvidia() else "medium"
 
         def work():
-            backup(zh)
-            zh.parent.mkdir(exist_ok=True)
-            msg = run_hybrid(dict(src=str(video), out=str(zh), model=model, lang="zh"), log, prog, stop)
-            log(f"File sub vừa tạo: {zh}")
-            q.put(("call", lambda: sd_created(zh)))
+            out, msg = zh_sub(dict(video=str(video), model=model), log, prog, stop)
+            log(f"File sub vừa tạo: {out}")
+            q.put(("call", lambda: sd_created(out)))
             return msg
 
         start_worker(work, lambda r: r)

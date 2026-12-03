@@ -147,6 +147,11 @@ class VideoReq(BaseModel):
     video: str
 
 
+class ZhSubReq(BaseModel):
+    video: str                    # đường dẫn video trong /data/media
+    model: str = config.DEFAULT_WHISPER_MODEL
+
+
 # ----------------------------------------------------------------------------
 # Tiện ích
 # ----------------------------------------------------------------------------
@@ -571,6 +576,39 @@ def _srt_file(encoded: str, folder: Path, stem: str) -> Path:
 @app.get("/api/sub/voices")
 def sub_voices():
     return {"voices": voiceover.list_voices(config.TTS_DIR), "dir": str(config.TTS_DIR), "fonts": list(ncompile.sub_fonts())}
+
+
+def _zh_info(video: Path) -> dict:
+    """Phụ đề tiếng Trung đang có của video: {video, srt: đường dẫn trong media ("" = chưa có), cues: số câu}."""
+    base = config.MEDIA_DIR.resolve()
+    srt = pipeline.zh_srt_path(video)
+    found = srt.is_file()
+    return {"video": video.resolve().relative_to(base).as_posix(),
+            "srt": srt.resolve().relative_to(base).as_posix() if found else "",
+            "cues": len(ncompile.read_srt(srt)) if found else 0}
+
+
+@app.get("/api/sub/zh")
+def sub_zh_info(video: str):
+    return _zh_info(_sub_source(video))
+
+
+@app.post("/api/sub/zh")
+def sub_zh(req: ZhSubReq):
+    """Tạo phụ đề tiếng Trung khớp sub gốc (Whisper + OCR) cho 1 video."""
+    _busy_guard()
+    video = _sub_source(req.video)
+    if req.model not in subtitles.WHISPER_MODELS:
+        raise HTTPException(400, "Model nghe giọng không hợp lệ.")
+
+    def fn(job):
+        _, message = pipeline.zh_sub(dict(video=str(video), model=req.model), job.log, job.prog, job.stop)
+        job.log(message)
+        return {"message": message, **_zh_info(video)}
+
+    if not manager.start("Tạo sub khớp sub gốc", fn):
+        _busy_guard()
+    return {"ok": True}
 
 
 @app.post("/api/sub/detect")

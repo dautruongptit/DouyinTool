@@ -268,6 +268,16 @@
     <label id="v6_file_box" class="hidden">File video (.mp4 .mov .mkv .webm)
       <input id="v6_file" type="file" accept="video/*">
     </label>
+    <div class="row v6-zh">
+      <label class="narrow">Model nghe giọng
+        <select id="v6_model">
+          {% for m in whisper_models %}<option value="{{ m }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>{% endfor %}
+        </select>
+      </label>
+      <button id="v6_zh">Tạo sub khớp sub gốc (Whisper + OCR)</button>
+    </div>
+    <div class="muted">Dùng khi video có sub Trung in sẵn trên hình: tool tạo file phụ đề tiếng Trung khớp theo dòng chữ đó. Tải file về, dịch sang tiếng Việt, rồi chọn ở ô bên dưới. Chạy bằng CPU nên khá lâu, trong lúc đó không chạy được việc khác.</div>
+    <div id="v6_zh_info" class="s-result" aria-live="polite"></div>
     <label>File phụ đề tiếng Việt (.vi.srt)
       <input id="v6_srt" type="file" accept=".srt">
     </label>

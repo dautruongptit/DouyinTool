@@ -107,7 +107,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(fa
 $("cur_tab").textContent = document.querySelector(".tab.active").textContent;
 
 // ---------- poll job ----------
-const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_vsub", "v6_detect"];
+const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_vsub", "v6_detect", "v6_zh"];
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
@@ -176,6 +176,10 @@ function onFinish(status, result) {
   }
   if ((state.kind === "vdetect" || state.kind === "vsub") && status !== "done") {
     $("v6_result").textContent = "Chưa xong, bấm “Hiện nhật ký” để xem lý do.";
+  }
+  if (state.kind === "vzh") {
+    if (status === "done" && result) v6ShowZh(result, result.message);
+    else v6ZhSay(status === "stopped" ? "Đã dừng, chưa tạo file phụ đề mới." : "Chưa tạo xong, bấm “Hiện nhật ký” để xem lý do.");
   }
   if (state.kind === "sub") showSubFiles(status, result);
   if (state.kind === "list" && status === "done") loadVideos();
@@ -619,8 +623,10 @@ $("b_sub").onclick = async () => {
 const CHUNK = 8 * 1024 * 1024;
 const uploaded = new Map();   // file đã tải lên -> rel (đổi thông số thì không phải tải lại)
 
-async function uploadFile(file, label) {
-  const key = [file.name, file.size, file.lastModified].join("|");
+const fileKey = (file) => [file.name, file.size, file.lastModified].join("|");
+
+async function uploadFile(file, label, say = (m) => { $("u_result").textContent = m; }) {
+  const key = fileKey(file);
   if (uploaded.has(key)) return uploaded.get(key);
   const token = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, "0")).join("");
   let offset = 0, res = null;
@@ -629,7 +635,7 @@ async function uploadFile(file, label) {
     const q = new URLSearchParams({ token: token, name: file.name, offset: offset, total: file.size });
     res = await api("/api/upload?" + q, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: piece });
     offset = res.received;
-    $("u_result").textContent = "Đang tải " + label + " lên: " + Math.floor((offset * 100) / file.size) + "%";
+    say("Đang tải " + label + " lên: " + Math.floor((offset * 100) / file.size) + "%");
   }
   if (!res || !res.done) throw new Error("Tải lên chưa xong (file rỗng?).");
   uploaded.set(key, res.rel);
@@ -701,13 +707,39 @@ $("b_single").onclick = async () => {
 let v6Srt = null;                    // nội dung file phụ đề (base64)
 const v6Mode = () => document.querySelector("input[name=v6_src]:checked").value;
 const v6Say = (m) => { $("v6_result").textContent = m; };
+const v6ZhSay = (m) => { $("v6_zh_info").textContent = m; };
+
+// phụ đề tiếng Trung của video: link tải về (kèm thông báo kết quả nếu vừa tạo xong)
+function v6ShowZh(d, note) {
+  if (!d || !d.srt) { v6ZhSay(note || ""); return; }
+  $("v6_zh_info").innerHTML = (note ? "<div>" + escapeHtml(note) + "</div>" : "") +
+    "<div><b>" + (note ? "✔ File sub vừa tạo" : "Sub tiếng Trung đã có") + " (" + d.cues + " câu):</b><br>" +
+    '<a href="/api/download?rel=' + encodeURIComponent(d.srt) + '">Tải về máy: ' + escapeHtml(d.srt.split("/").pop()) + "</a></div>";
+}
+// đường dẫn trên server của video đang chọn, nếu đã có (không tải file lên)
+function v6KnownVideo() {
+  if (v6Mode() === "server") return $("v6_video").value;
+  const file = $("v6_file").files[0];
+  return file ? uploaded.get(fileKey(file)) || "" : "";
+}
+// đổi video / mở lại tab: hiện sẵn file sub tiếng Trung đã tạo trước đó (khỏi phải chạy lại)
+async function v6LoadZh() {
+  if (state.kind === "vzh") return;                    // đang tạo: giữ nguyên thông báo
+  const video = v6KnownVideo();
+  const d = video ? await get("/api/sub/zh?video=" + encodeURIComponent(video)) : null;
+  if (video === v6KnownVideo() && state.kind !== "vzh") v6ShowZh(d);
+}
+const v6RefreshZh = () => v6LoadZh().catch((e) => v6ZhSay("Lỗi: " + e.message));
 
 document.querySelectorAll("input[name=v6_src]").forEach((r) => {
   r.onchange = () => {
     $("v6_server_box").classList.toggle("hidden", v6Mode() !== "server");
     $("v6_file_box").classList.toggle("hidden", v6Mode() !== "file");
+    v6RefreshZh();
   };
 });
+$("v6_video").onchange = v6RefreshZh;
+$("v6_file").onchange = v6RefreshZh;
 
 async function v6LoadVideos() {
   const folder = $("v6_folder").value;
@@ -718,6 +750,7 @@ async function v6LoadVideos() {
     const o = document.createElement("option"); o.value = v.rel; o.textContent = v.name; sel.appendChild(o);
   });
   if (Array.from(sel.options).some((o) => o.value === cur)) sel.value = cur;
+  await v6LoadZh();
 }
 
 async function v6Open() {
@@ -764,14 +797,14 @@ $("v6_srt").onchange = async () => {
 };
 
 // video đang chọn -> đường dẫn trên server (tải file lên nếu cần)
-async function v6Video() {
+async function v6Video(say = v6Say) {
   if (v6Mode() === "server") {
     if (!$("v6_video").value) throw new Error("Hãy chọn video trên server.");
     return $("v6_video").value;
   }
   const file = $("v6_file").files[0];
   if (!file) throw new Error("Hãy chọn file video để tải lên.");
-  return uploadFile(file, "video");
+  return uploadFile(file, "video", say);
 }
 async function v6Body() {
   if (!v6Srt) throw new Error("Hãy chọn file phụ đề .vi.srt.");
@@ -784,13 +817,24 @@ async function v6Body() {
   };
 }
 // khoá nút trong lúc tải video lên / gửi yêu cầu
-async function v6Do(work) {
+async function v6Do(work, say = v6Say) {
   state.uploading = true;
   setBusy(state.lastBusy);
   try { await work(); }
-  catch (e) { state.kind = null; v6Say("Lỗi: " + e.message); toast(e.message); }
+  catch (e) { state.kind = null; say("Lỗi: " + e.message); toast(e.message); }
   finally { state.uploading = false; setBusy(state.lastBusy); }
 }
+$("v6_zh").onclick = () => v6Do(async () => {
+  const video = await v6Video(v6ZhSay);
+  const old = await get("/api/sub/zh?video=" + encodeURIComponent(video));
+  if (old.srt && !confirm("Video này đã có phụ đề tiếng Trung (" + old.cues + " câu). Tạo lại? Bản cũ được giữ ở file .bak.")) {
+    v6ShowZh(old);
+    return;
+  }
+  await post("/api/sub/zh", { video, model: $("v6_model").value });
+  state.kind = "vzh"; state.lastBusy = true;
+  v6ZhSay("Đang tạo phụ đề tiếng Trung... xem tiến độ ở dưới.");
+}, v6ZhSay);
 $("v6_detect").onclick = () => v6Do(async () => {
   const video = await v6Video();
   await post("/api/sub/detect", { video });

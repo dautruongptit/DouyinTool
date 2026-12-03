@@ -6,7 +6,9 @@ from pathlib import Path
 from .common import Stopped
 from .compile import detect_cn_region, ensure_rapidocr, read_srt, run_compile, srt_mismatch, video_size
 from .douyin import download_items, fetch_videos
+from .hybridsub import run_hybrid
 from .openfiles import require_closed
+from .translate import backup
 from .voiceover import list_voices, run_voiceover, speakable
 
 
@@ -58,6 +60,28 @@ def add_watermark(src, out, text, log, prog, stop, crf=23, style="chay"):
                              opacity=0.35, speed=0.15, margin=max(10, round(30 * k)))),
                 log, prog, stop)
     return Path(out)
+
+
+# ---------------------------------------------------------------------- video -> phụ đề tiếng Trung khớp sub gốc
+def zh_srt_path(video):
+    """File phụ đề tiếng Trung của 1 video: subtitles/<tên video>.srt cạnh video."""
+    video = Path(video)
+    return video.parent / "subtitles" / f"{video.stem}.srt"
+
+
+def zh_sub(cfg, log, prog, stop):
+    """Tạo phụ đề tiếng Trung khớp sub gốc (Whisper + OCR) cho 1 video -> subtitles/<tên video>.srt, bản cũ giữ .bak.
+    cfg: video, model. Trả về (file .srt, thông báo kết quả)."""
+    video = Path(cfg["video"])
+    if not video.is_file():
+        raise RuntimeError("Không thấy video.")
+    out = zh_srt_path(video)
+    out.parent.mkdir(exist_ok=True)
+    old = backup(out)
+    if old:
+        log(f"Phụ đề tiếng Trung cũ được giữ ở: {old.name}")
+    message = run_hybrid(dict(src=str(video), out=str(out), model=cfg["model"], lang="zh"), log, prog, stop)
+    return out, message
 
 
 # ---------------------------------------------------------------------- video + file .vi.srt -> sub Việt / thuyết minh
@@ -127,7 +151,7 @@ def sub_video(cfg, log, prog, stop):
         own = subs / f"{video.stem}.vi.srt"
         shutil.copyfile(srt, own)
         log(f"Phụ đề: {len(cues)} câu.")
-        zh = video.parent / "subtitles" / f"{video.stem}.srt"
+        zh = zh_srt_path(video)
         if zh.is_file():
             warning = srt_mismatch(read_srt(zh), cues)
             if warning:

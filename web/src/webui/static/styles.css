@@ -459,3 +459,8 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
 /* tab 3: tên file sub vừa tạo */
 .s-result{margin:8px 0;display:flex;flex-direction:column;gap:8px;overflow-wrap:anywhere;line-height:1.6}
 .s-result a{color:#7ab4ff}
+/* tab 6: chọn model + nút tạo sub khớp sub gốc */
+.v6-zh label{margin-bottom:0}
+.v6-zh + .muted{margin-top:6px}
+.s-result:empty{display:none}
+#v6_voice_hint{overflow-wrap:anywhere}             /* đường dẫn thư mục giọng dài: không làm tràn ngang điện thoại */
