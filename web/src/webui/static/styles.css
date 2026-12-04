@@ -464,4 +464,4 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
 .v6-zh + .muted{margin-top:6px}
 .s-result:empty{display:none}
 .v7-steps{padding-left:22px;line-height:1.8}
-#v6_voice_hint{overflow-wrap:anywhere}             /* đường dẫn thư mục giọng dài: không làm tràn ngang điện thoại */
+#v6_font_hint,#v6_voice_hint{overflow-wrap:anywhere}             /* đường dẫn thư mục giọng dài: không làm tràn ngang điện thoại */

@@ -53,6 +53,17 @@ Tên video đã xuất hiện ngay dưới hàng nút; bấm vào tên để m�
 
 Xuất lại khi video cũ đang mở trong VLC (hoặc trình xem video khác): tool hỏi *Ghi đè?*, đóng trình xem đó rồi ghi đè đúng tên cũ. Chương trình khác (ví dụ phần mềm dựng video) đang mở file thì bạn tự đóng; tool không ghi đè khi file còn đang mở.
 
+### Thay thẻ chữ Trung mở đầu bằng ảnh (máy tính tab 3, web tab 6)
+Dùng cho đoạn giới thiệu nền đen chữ Trung (tên truyện, tác giả...). Bạn làm sẵn một ảnh tiếng Việt, nên cùng tỉ lệ với video (thường là 16:9; khác tỉ lệ thì tool chèn viền đen).
+
+1. Chọn ảnh. Máy tính: khung *Thẻ chữ Trung mở đầu: thay bằng ảnh* ở Bước 2. Web: ô *Ảnh thay thẻ chữ Trung mở đầu* ở tab 6.
+2. Thẻ chữ mỗi video nằm ở một chỗ khác nhau. Để trống hai ô giây thì tool **tự dò khi xuất**. Muốn xem trước thì bấm **Tự dò giây xuất hiện** (web: *Tự dò giây xuất hiện thẻ chữ*): tool điền hai ô và hiện khung hình vừa tìm được. Sai thì sửa số.
+3. Xuất video như thường.
+
+- Chỉ tự dò được thẻ **nền gần đen, chữ sáng, trong 90 giây đầu**. Thẻ kiểu khác: mở video xem giây bắt đầu, giây kết thúc rồi điền tay. Không dò được thì tool báo lỗi, không tự bỏ qua ảnh.
+- Trong đoạn đó ảnh phủ kín khung hình (che cả phụ đề), watermark nếu bật vẫn nằm trên. Mọi thứ có trên ảnh, kể cả dấu nhỏ ở góc, đều vào video.
+- Đổi sang video khác thì ảnh và hai ô giây tự xóa.
+
 ### Thông báo khi Em bé có video mới
 Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
 
@@ -63,7 +74,22 @@ Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng 
 Chọn video trên server hoặc tải từ máy lên → (nếu chưa có phụ đề) bấm **Tạo sub khớp sub gốc (Whisper + OCR)**, tải file `.srt` tiếng Trung về, dịch sang tiếng Việt → chọn file **.vi.srt** → (chèn sub) *Tự dò vị trí chữ Trung* → *Xem thử* → (thuyết minh) chọn giọng → **Xử lý** → bấm **Tải về máy**. Chọn cả hai ô ra một file `_vi_thuyetminh.mp4`; chỉ chọn một ô thì ra riêng `_vi.mp4` hoặc `_thuyetminh.mp4`. Video xuất nằm trong `media/upload/sub_viet/`.
 Để lồng thuyết minh, server cần giọng đọc: chép cặp file `<tên>.onnx` và `<tên>.onnx.json` vào `<DATA_PATH>/models/tts/`. Server chạy CPU nên chèn sub video dài sẽ lâu.
 
-### Bản web: tab "7. Extension xem sub Việt" (bản thử)
+### Bản web: dùng font Tahoma cho phụ đề
+
+Server Linux không có sẵn Tahoma (font của Microsoft, không kèm trong tool). Chép một lần từ máy Windows:
+
+1. Lấy file `tahoma.ttf` (và `tahomabd.ttf` nếu muốn có thêm bản đậm để chọn) trong `C:\Windows\Fonts`, chuyển sang ZBook (USB, hoặc chép qua mạng).
+2. Trên ZBook, trong thư mục dự án, chép vào `fonts/` của thư mục dữ liệu (thay `/duong/dan/` bằng nơi bạn để file):
+
+```text
+DATA=$(grep ^DATA_PATH= .env | cut -d= -f2)
+sudo cp /duong/dan/tahoma*.ttf "$DATA/fonts/"
+sudo chmod 644 "$DATA"/fonts/*.ttf
+```
+
+3. Mở lại tab 6: ô *Font chữ sub* chọn sẵn **Tahoma** (nét thanh). Không cần khởi động lại.
+
+## Bản web: tab "7. Extension xem sub Việt" (bản thử)
 Xem video Douyin với sub tiếng Việt ngay trên douyin.com. Toàn bộ việc tải video, đọc chữ và dịch chạy trên máy chủ.
 
 Cài một lần: đăng nhập quản trị → tab 7 → **Tải extension (.zip)** → giải nén → mở `chrome://extensions` (Edge: `edge://extensions`) → bật *Chế độ dành cho nhà phát triển* → **Tải tiện ích đã giải nén** → chọn thư mục vừa giải nén → bấm biểu tượng extension, dán **mã truy cập** lấy ở tab 7 → **Lưu và kiểm tra kết nối**.

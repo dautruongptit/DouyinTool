@@ -19,6 +19,22 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.4.0
+
+**Thêm**
+- [Lõi][Web][Máy tính] Thay **thẻ chữ Trung mở đầu** (nền đen, chữ sáng) bằng ảnh của bạn (`.jpg` `.png` `.webp`). Tool tự dò thẻ hiện từ giây nào đến giây nào trong 90 giây đầu, giữ hiệu ứng mờ vào / mờ ra, che luôn phụ đề trong đoạn đó; dò không đúng thì điền giây bằng tay. Chỉ thuyết minh mà có ảnh thì hình được dựng lại.
+- [Lõi] `introcard.py` (dò thẻ chữ, chuẩn bị ảnh); `compile.run_compile` nhận `cfg["intro"]`.
+- [Web] `POST /api/sub/card` (chỉ quản trị): dò thẻ chữ và trả khung hình tìm được.
+
+**Thay đổi**
+- [Web][Máy tính] Phụ đề Việt: cỡ chữ mặc định **7%** (trước là 8%); font mặc định **Tahoma nét thanh**, không đậm (máy tính trước là Segoe UI đậm; bản web cần máy chủ có file font, chưa có thì dùng DejaVu Sans thanh).
+- [Lõi][Web] Thư mục font tự thêm `data/fonts/`: chép `tahoma.ttf` (thêm `tahomabd.ttf` nếu muốn có bản đậm để chọn) từ `C:\Windows\Fonts` vào đó. Chưa có thì tab 6 báo.
+
+**Sửa lỗi**
+- [Lõi] Phụ đề Việt xuống hàng quá sớm (còn dư chỗ vẫn đẩy một chữ xuống dòng dưới): bề rộng chữ bị đo lớn hơn thực tế khoảng 20%.
+
+**Cập nhật trên server:** `git pull && docker compose build && docker compose up -d`, rồi chép file font (xem `docs/HUONG_DAN.md`).
+
 ## 6.3.0
 
 **Thêm**

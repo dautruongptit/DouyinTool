@@ -27,6 +27,13 @@ for _d in (MEDIA_DIR, APP_DIR):
 
 SETTINGS_FILE = APP_DIR / "settings.json"
 
+# font phụ đề tự thêm (vd tahoma.ttf chép từ Windows): server Linux chỉ có sẵn DejaVu
+FONT_DIR = DATA_DIR / "fonts"
+try:
+    FONT_DIR.mkdir(parents=True, exist_ok=True)
+except OSError as e:                              # không tạo được: web vẫn chạy với font có sẵn
+    print(f"Không tạo được thư mục font: {e}")
+
 # Cổng VNC nội bộ mà x11vnc đang nghe (entrypoint.sh mở sẵn)
 VNC_HOST = "127.0.0.1"
 VNC_PORT = int(os.environ.get("VNC_PORT", "5900"))

@@ -25,7 +25,7 @@ from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
-from douyin_core import livesub, pipeline, subtitles, translate, voiceover
+from douyin_core import introcard, livesub, pipeline, subtitles, translate, voiceover
 
 from . import auth, config, push, store, thumbs, wm
 from .jobs import manager
@@ -137,7 +137,7 @@ class SubVideoReq(BaseModel):
     auto: bool = True             # tự dò vị trí chữ Trung (không dò được thì dùng top/height)
     top: float = 88.0             # dòng chữ Trung: từ mép trên (% chiều cao)
     height: float = 9.0
-    size: float = 8.0             # cỡ chữ sub (% chiều cao)
+    size: float = 7.0             # cỡ chữ sub (% chiều cao)
     font: str = ""                # tên font trong ncompile.sub_fonts(); rỗng = mặc định
     bg: int = 100                 # độ đậm nền đen bo góc sau chữ Việt (%), 0 = không nền
     blur: bool = False            # làm mờ chữ Trung
@@ -145,6 +145,11 @@ class SubVideoReq(BaseModel):
     dub: bool = True              # lồng thuyết minh
     voice: str = ""
     duck: int = 10                # phần tiếng gốc giữ lại khi đang đọc (%)
+    card: str = ""                # ảnh thay thẻ chữ Trung mở đầu, base64; rỗng = không thay
+    card_from: float | None = None   # thẻ chữ từ giây / đến giây; bỏ trống cả hai = tự dò
+    card_to: float | None = None
+    card_fade_in: float = 0.0     # giây mờ vào / mờ ra (lấy từ lần tự dò)
+    card_fade_out: float = 0.0
 
 
 class VideoReq(BaseModel):
@@ -562,6 +567,7 @@ def temp_download(token: str, name: str):
 # Tab 6: video + file .vi.srt -> chèn sub Việt, lồng thuyết minh (chỉ quản trị)
 # ----------------------------------------------------------------------------
 SRT_MAX = 2 * 1024 ** 2
+CARD_MAX = 8 * 1024 * 1024          # ảnh thay thẻ chữ mở đầu
 
 
 def _sub_source(rel: str) -> Path:
@@ -587,9 +593,52 @@ def _srt_file(encoded: str, folder: Path, stem: str) -> Path:
     return path
 
 
+def _card_file(encoded: str, folder: Path) -> Path:
+    """Ghi ảnh thay thẻ chữ người dùng tải lên vào thư mục tạm; từ chối file quá lớn hoặc không phải ảnh."""
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise HTTPException(400, "Ảnh tải lên bị lỗi, hãy chọn lại.")
+    if not data or len(data) > CARD_MAX:
+        raise HTTPException(400, "Ảnh lớn hơn 8 MB, hãy chọn ảnh nhỏ hơn.")
+    path = folder / "anh_thay_the_chu"
+    path.write_bytes(data)
+    try:
+        introcard.prepare_image(path, 64, 36, folder / "thu.png")
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    return path
+
+
+@app.post("/api/sub/card")
+def sub_card(req: VideoReq):
+    """Tự dò thẻ chữ Trung mở đầu xuất hiện từ giây nào đến giây nào, kèm 1 khung hình để kiểm tra."""
+    _busy_guard()
+    video = _sub_source(req.video)
+
+    def fn(job):
+        found = introcard.find_card(video, job.log, job.stop)
+        if not found:
+            raise RuntimeError(f"Không thấy thẻ chữ Trung nền đen trong {introcard.SEARCH:.0f} giây đầu. "
+                               "Hãy điền giây bắt đầu và kết thúc bằng tay.")
+        job.log(f"Thẻ chữ Trung: từ giây {found['start']:g} đến giây {found['end']:g}.")
+        frame, folder = "", Path(tempfile.mkdtemp(prefix="douyin_tool_the_"))
+        try:
+            if ncompile.grab_frame(video, found["time"], folder / "the.jpg", max_w=480):
+                frame = "data:image/jpeg;base64," + base64.b64encode((folder / "the.jpg").read_bytes()).decode()
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        return {"card": {k: found[k] for k in ("start", "end", "fade_in", "fade_out")}, "frame": frame}
+
+    if not manager.start("Dò thẻ chữ mở đầu", fn):
+        _busy_guard()
+    return {"ok": True}
+
+
 @app.get("/api/sub/voices")
 def sub_voices():
-    return {"voices": voiceover.list_voices(config.TTS_DIR), "dir": str(config.TTS_DIR), "fonts": list(ncompile.sub_fonts())}
+    return {"voices": voiceover.list_voices(config.TTS_DIR), "dir": str(config.TTS_DIR), "fonts": list(ncompile.sub_fonts(config.FONT_DIR)),
+            "font_dir": str(config.FONT_DIR)}
 
 
 def _zh_info(video: Path) -> dict:
@@ -656,7 +705,7 @@ def sub_preview(req: SubVideoReq):
             if found:
                 top, height = found["top"], found["height"]
                 headers["X-Region"] = f"{top:g},{height:g}"
-        cfg = pipeline.vsub_cfg(video, folder / "x.mp4", folder, top, height, req.size, req.wm, ncompile.sub_fonts().get(req.font),
+        cfg = pipeline.vsub_cfg(video, folder / "x.mp4", folder, top, height, req.size, req.wm, ncompile.sub_fonts(config.FONT_DIR).get(req.font),
                                 req.bg, req.blur)
         png = ncompile.preview_frame(cfg, lambda m: None, folder / "xem_thu.png")
         return Response(Path(png).read_bytes(), media_type="image/png", headers=headers)
@@ -677,13 +726,19 @@ def sub_run(req: SubVideoReq):
     folder = Path(tempfile.mkdtemp(prefix="douyin_tool_up_"))
     try:
         srt = _srt_file(req.srt, folder, video.stem)
+        card = None
+        if req.card:
+            if (req.card_from is None) != (req.card_to is None):
+                raise HTTPException(400, "Điền cả hai ô giây của thẻ chữ, hoặc để trống cả hai cho tool tự dò.")
+            card = dict(image=str(_card_file(req.card, folder)), start=req.card_from, end=req.card_to,
+                        fade_in=max(0.0, req.card_fade_in), fade_out=max(0.0, req.card_fade_out))
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
     cfg = dict(video=str(video), srt=str(srt), out_dir=str(store.safe_media_path("upload/sub_viet")), burn=req.burn,
-               auto_region=req.auto, font=ncompile.sub_fonts().get(req.font), bg=req.bg, blur=req.blur, top=req.top, height=req.height,
+               auto_region=req.auto, font=ncompile.sub_fonts(config.FONT_DIR).get(req.font), bg=req.bg, blur=req.blur, top=req.top, height=req.height,
                size=req.size, wm_text=req.wm, dub=req.dub, voice=req.voice,
-               models=str(config.TTS_DIR), duck=min(100, max(0, req.duck)) / 100)
+               models=str(config.TTS_DIR), duck=min(100, max(0, req.duck)) / 100, intro=card)
 
     def fn(job):
         try:

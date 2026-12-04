@@ -82,18 +82,25 @@ def font_is_bold(font_path):
     names = _font_names(font_path) if font_path else None
     return "bold" in (names[1] or "").lower() if names else True
 
-def sub_fonts():
-    """Các font có sẵn trên máy dùng cho phụ đề tiếng Việt: {tên hiển thị: đường dẫn}, font mặc định đứng đầu."""
+def sub_fonts(extra=None):
+    """Các font dùng được cho phụ đề tiếng Việt: {tên hiển thị: đường dẫn}, font mặc định đứng đầu.
+    extra: thư mục font tự thêm (.ttf / .otf), xếp trước font của máy, Tahoma (nét thanh) đứng đầu nếu có."""
     if os.name == "nt":
         folder = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
         found = [("Arial đậm", folder / "arialbd.ttf"), ("Arial", folder / "arial.ttf"),
-                 ("Times New Roman đậm", folder / "timesbd.ttf"), ("Tahoma đậm", folder / "tahomabd.ttf"),
+                 ("Times New Roman đậm", folder / "timesbd.ttf"), ("Tahoma", folder / "tahoma.ttf"),
+                 ("Tahoma đậm", folder / "tahomabd.ttf"),
                  ("Verdana đậm", folder / "verdanab.ttf"), ("Segoe UI đậm", folder / "segoeuib.ttf"),
                  ("Calibri đậm", folder / "calibrib.ttf")]
     else:
         folder = Path("/usr/share/fonts/truetype/dejavu")
-        found = [("DejaVu Sans đậm", folder / "DejaVuSans-Bold.ttf"), ("DejaVu Sans", folder / "DejaVuSans.ttf"),
+        found = [("DejaVu Sans", folder / "DejaVuSans.ttf"), ("DejaVu Sans đậm", folder / "DejaVuSans-Bold.ttf"),
                  ("DejaVu Serif đậm", folder / "DejaVuSerif-Bold.ttf"), ("Arial đậm", Path("/Library/Fonts/Arial Bold.ttf"))]
+    if extra and Path(extra).is_dir():
+        known = {"tahoma.ttf": (0, "Tahoma"), "tahomabd.ttf": (1, "Tahoma đậm")}
+        own = sorted((known.get(f.name.lower(), (2, f.stem)), f) for f in Path(extra).iterdir()
+                     if f.suffix.lower() in (".ttf", ".otf"))
+        found = [(name, f) for (_, name), f in own] + [(n, p) for n, p in found if n not in {x for (_, x), _ in own}]
     return {name: str(path) for name, path in found if path.is_file()}
 
 def font_has_vietnamese(font_path):
@@ -253,8 +260,9 @@ def plan_layout(w, h, cover, vsub, cues, font_path):
     wrapped, vw, vl = [], 0, 1
     if vsub:
         max_w = w * 0.92
-        for a, b, t in cues:
-            lines = wrap_text(t, measure, max_w)
+        k = ass_scale(font_path)                         # libass vẽ chữ hẹp hơn số Pillow đo: không quy đổi thì
+        for a, b, t in cues:                             # xuống hàng sớm dù trên hình còn thừa chỗ
+            lines = wrap_text(t, lambda s: measure(s) * k, max_w)
             wrapped.append((a, b, lines))
             vw = max(vw, max(measure(l) for l in lines))
             vl = max(vl, len(lines))
@@ -399,8 +407,9 @@ def make_text_mark(text, fontsize, path, font_path, max_width):
     shadow.save(path)
     return size
 
-def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=None, bg=None):
-    """wm: dict(mode='text'|'logo'|'none', text, font, fontsize, opacity, speed, margin, logo_h)"""
+def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=None, bg=None, intro=None):
+    """wm: dict(mode='text'|'logo'|'none', text, font, fontsize, opacity, speed, margin, logo_h)
+    intro: dict(start, end, fade_in, fade_out) — ảnh thay thẻ chữ mở đầu, là input cuối cùng, đã đúng cỡ w x h."""
     parts = []
     n = len(chosen)
     for i, (_, dur, has_a) in enumerate(chosen):
@@ -459,6 +468,17 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
     if lay and lay["wrapped"]:
         parts.append(f"[{cur}]ass=sub_vi.ass:fontsdir=fonts[vsub]")
         cur = "vsub"
+    if intro:                      # ảnh đè kín khung trong lúc thẻ chữ hiện (che luôn sub); watermark vẫn nằm trên
+        k = n + (1 if wm.get("mode", "text") in ("logo", "static") else 0) + (1 if bg else 0)
+        a, b, fade = intro["start"], intro["end"], ""
+        if intro.get("fade_in", 0) >= 0.05:
+            fade += f",fade=t=in:st={a:.3f}:d={intro['fade_in']:.3f}"
+        if intro.get("fade_out", 0) >= 0.05:
+            fade += f",fade=t=out:st={b - intro['fade_out']:.3f}:d={intro['fade_out']:.3f}"
+        parts.append(f"[{k}:v]setsar=1,format=yuv420p{fade}[card]")
+        # lùi 8ms: mốc đã làm tròn 2 số lẻ, không để lọt thêm một khung của cảnh sau
+        parts.append(f"[{cur}][card]overlay=0:0:eof_action=pass:enable='gte(t,{a - 0.008:.3f})*lt(t,{b - 0.008:.3f})'[vcard]")
+        cur = "vcard"
 
     m, sp, op = wm.get("margin", 30), wm.get("speed", 0.15), wm.get("opacity", 0.35)
     mode = wm.get("mode", "text")
@@ -592,7 +612,11 @@ def run_compile(cfg, log, prog, stop, dry=False):
                 k = min(w / vw, h / vh)
                 bg["crop"] = (min(w, int(vw * k) // 2 * 2), min(h, int(vh * k) // 2 * 2))
             log(f"Video nền phía sau: độ đậm {bg['opacity']:.0%}, video chính thu còn {bg['scale']:.0%}.")
-        fc = build_filter(chosen, w, h, cfg["fps"], wm, cover, lay, tops=tops, bg=bg)
+        card = cfg.get("intro")
+        if card:
+            from .introcard import prepare_image
+            prepare_image(card["image"], w, h, tmp / "intro.png")
+        fc = build_filter(chosen, w, h, cfg["fps"], wm, cover, lay, tops=tops, bg=bg, intro=card)
         total_dur = cfg["target"] if cfg["exact"] else total
         out = Path(cfg["out"]).expanduser().resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -606,6 +630,8 @@ def run_compile(cfg, log, prog, stop, dry=False):
             cmd += ["-loop", "1", "-t", f"{total + 5:.1f}", "-i", str(Path(wm["logo"]).resolve())]
         if bg:  # lặp video nền cho đủ độ dài; chỉ lấy hình, không lấy tiếng
             cmd += ["-stream_loop", "-1", "-i", str(Path(bg["video"]).resolve())]
+        if card:  # ảnh chỉ cần phát tới hết đoạn thẻ chữ
+            cmd += ["-loop", "1", "-framerate", str(cfg["fps"]), "-t", f"{card['end'] + 1:.2f}", "-i", str((tmp / "intro.png").resolve())]
         cmd += ["-filter_complex", fc, "-map", "[vout]", "-map", "[a]",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", str(cfg["crf"]), "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest"]

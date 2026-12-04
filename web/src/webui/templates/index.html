@@ -290,11 +290,12 @@
     <div class="row">
       <label class="narrow">Chữ Trung từ mép trên (%)<input id="v6_top" type="number" value="88" min="0" max="99"></label>
       <label class="narrow">Cao (%)<input id="v6_height" type="number" value="9" min="2" max="40"></label>
-      <label class="narrow">Cỡ chữ sub (%)<input id="v6_size" type="number" value="8" min="2" max="15" step="0.5"></label>
+      <label class="narrow">Cỡ chữ sub (%)<input id="v6_size" type="number" value="7" min="2" max="15" step="0.5"></label>
       <label class="narrow">Font chữ sub<select id="v6_font"></select></label>
       <label class="narrow">Nền đen sau chữ (%, 0 = không nền)<input id="v6_bg" type="number" value="100" min="0" max="100" step="5"></label>
       <label class="narrow">Watermark chữ (để trống = không)<input id="v6_wm" type="text" value="" placeholder="nimokids" maxlength="40"></label>
     </div>
+    <div id="v6_font_hint" class="muted"></div>
     <div class="btns">
       <button id="v6_detect">Tự dò vị trí chữ Trung</button>
       <button id="v6_preview">Xem thử 1 khung hình</button>
@@ -307,6 +308,21 @@
       <label class="narrow">Giữ lại tiếng gốc khi đang đọc (%)<input id="v6_duck" type="number" value="10" min="0" max="100" step="5"></label>
     </div>
     <div id="v6_voice_hint" class="muted"></div>
+
+    <label>Ảnh thay thẻ chữ Trung mở đầu (không bắt buộc, .jpg .png .webp)
+      <input id="v6_card" type="file" accept="image/jpeg,image/png,image/webp">
+    </label>
+    <div class="row">
+      <label class="narrow">Thẻ chữ từ giây<input id="v6_card_from" type="number" min="0" step="any" placeholder="tự dò"></label>
+      <label class="narrow">đến giây<input id="v6_card_to" type="number" min="0" step="any" placeholder="tự dò"></label>
+    </div>
+    <div class="muted">Mỗi video đặt thẻ chữ ở một giây khác nhau. Để trống hai ô giây thì tool tự dò khi xử lý; muốn kiểm tra trước thì bấm nút dưới.</div>
+    <div class="btns">
+      <button id="v6_card_find">Tự dò giây xuất hiện thẻ chữ</button>
+      <button id="v6_card_clear">Bỏ ảnh thay thế</button>
+    </div>
+    <div id="v6_card_info" class="s-result" aria-live="polite"></div>
+    <img id="v6_card_img" class="v6-img hidden" alt="Thẻ chữ Trung vừa tìm thấy">
 
     <div class="btns"><button id="b_vsub" class="primary">Xử lý</button></div>
     <div id="v6_result" class="muted">Chọn cả hai ô thì ra một video có sub và thuyết minh; muốn tách riêng thì chỉ chọn một ô. Chỉ dùng video và giọng đọc bạn có quyền sử dụng. Video xuất nằm trong thư mục “upload/sub_viet”.</div>

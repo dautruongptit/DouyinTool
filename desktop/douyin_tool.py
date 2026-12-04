@@ -34,7 +34,8 @@ from douyin_core import (__version__)
 from douyin_core.common import (Stopped, app_data_dir, fmt_duration, fmt_time)
 from douyin_core.pipeline import find_region, sub_outputs, sub_video, vsub_cfg, zh_sub
 from douyin_core.compile import (detect_cn_region, ensure_rapidocr, list_clips, make_logo_png, pick_clips, preview_frame, source_videos, video_size,
-                                   run_compile, read_srt, srt_mismatch, sub_fonts, font_has_vietnamese)
+                                   run_compile, read_srt, srt_mismatch, sub_fonts, font_has_vietnamese, grab_frame)
+from douyin_core import introcard
 from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
 from douyin_core import openfiles
 from douyin_core.translate import backup
@@ -803,13 +804,13 @@ def run_gui():
     v_sd_video = tk.StringVar(value=settings.get("sd_video", ""))
     v_sd_top = tk.DoubleVar(value=88.0)
     v_sd_h = tk.DoubleVar(value=9.0)
-    v_sd_size = tk.DoubleVar(value=8.0)
+    v_sd_size = tk.DoubleVar(value=7.0)
     v_sd_bg = tk.IntVar(value=100)                    # độ đậm nền đen bo góc sau chữ Việt (%), 0 = không nền
     v_sd_blur = tk.BooleanVar(value=False)            # làm mờ chữ Trung (mặc định tắt vì đã có nền đen)
     v_sd_wm = tk.BooleanVar(value=False)
     v_sd_auto = tk.BooleanVar(value=True)             # tự dò vị trí chữ Trung khi xem thử / xuất
     sd_fonts = sub_fonts()                            # {tên: file}; font đầu tiên là mặc định
-    v_sd_font = tk.StringVar(value="Segoe UI đậm" if "Segoe UI đậm" in sd_fonts else next(iter(sd_fonts), ""))
+    v_sd_font = tk.StringVar(value=next((n for n in ("Tahoma", "Arial") if n in sd_fonts), next(iter(sd_fonts), "")))
     v_sd_wmtext = tk.StringVar(value="nimokids")
 
     def sd_files(video):
@@ -1139,6 +1140,101 @@ def run_gui():
     b_sd_pv = ttk.Button(s3f, text="Xem thử 1 khung hình", command=sd_preview)
     b_sd_pv.pack(side="left", padx=(8, 0))
 
+    # -- thẻ chữ Trung mở đầu: thay bằng ảnh tiếng Việt
+    v_sd_card = tk.StringVar()
+    v_sd_card_from = tk.StringVar()
+    v_sd_card_to = tk.StringVar()
+    sd_card = {"video": v_sd_video.get(), "found": None}      # ảnh và số giây đi theo từng video
+
+    box_card = ttk.LabelFrame(s3, text="Thẻ chữ Trung mở đầu: thay bằng ảnh (không bắt buộc)", padding=8)
+    box_card.pack(fill="x", pady=(8, 0))
+    s5a = ttk.Frame(box_card)
+    s5a.pack(fill="x")
+    ttk.Label(s5a, text="Ảnh thay thế:").pack(side="left")
+    ttk.Entry(s5a, textvariable=v_sd_card).pack(side="left", fill="x", expand=True, padx=6)
+
+    def sd_card_pick():
+        f = filedialog.askopenfilename(filetypes=[("Ảnh", "*.jpg *.jpeg *.png *.webp"), ("Mọi file", "*.*")])
+        if f:
+            v_sd_card.set(f)
+
+    def sd_card_clear():
+        for var in (v_sd_card, v_sd_card_from, v_sd_card_to):
+            var.set("")
+        sd_card["found"] = None
+
+    ttk.Button(s5a, text="Chọn ảnh...", command=sd_card_pick).pack(side="left")
+    ttk.Button(s5a, text="Bỏ", width=5, command=sd_card_clear).pack(side="left", padx=(4, 0))
+    s5b = ttk.Frame(box_card)
+    s5b.pack(fill="x", pady=(6, 0))
+    ttk.Label(s5b, text="Thẻ chữ từ giây:").pack(side="left")
+    ttk.Entry(s5b, textvariable=v_sd_card_from, width=7).pack(side="left", padx=6)
+    ttk.Label(s5b, text="đến giây:").pack(side="left")
+    ttk.Entry(s5b, textvariable=v_sd_card_to, width=7).pack(side="left", padx=6)
+
+    def sd_card_find():
+        p = sd_paths()
+        if not p:
+            return
+        video = p[0]
+        png = Path(tempfile.gettempdir()) / "douyin_tool_the_chu.png"
+
+        def work():
+            found = introcard.find_card(video, log, stop)
+            if not found:
+                raise RuntimeError(f"Không thấy thẻ chữ Trung nền đen trong {introcard.SEARCH:.0f} giây đầu. "
+                                   "Hãy điền giây bắt đầu và kết thúc bằng tay.")
+            log(f"Thẻ chữ Trung: từ giây {found['start']:g} đến giây {found['end']:g}. Đã điền vào ô.")
+
+            def fill():
+                sd_card["found"] = found
+                v_sd_card_from.set(f"{found['start']:g}")
+                v_sd_card_to.set(f"{found['end']:g}")
+
+            q.put(("call", fill))
+            if grab_frame(video, found["time"], png, max_w=960):
+                q.put(("call", lambda: show_preview(png)))
+            return None
+
+        start_worker(work, show_timing=False)
+
+    b_sd_card = ttk.Button(s5b, text="Tự dò giây xuất hiện", command=sd_card_find)
+    b_sd_card.pack(side="left", padx=(8, 0))
+    ttk.Label(s5b, text="(để trống = tự dò khi xuất)", foreground="#666").pack(side="left", padx=(8, 0))
+
+    def sd_card_video_changed(*_):
+        if v_sd_video.get() == sd_card["video"]:
+            return
+        sd_card["video"] = v_sd_video.get()
+        if v_sd_card.get() or v_sd_card_from.get() or v_sd_card_to.get():
+            log("Đã đổi video nên bỏ ảnh thay thẻ chữ của video trước.")
+        sd_card_clear()
+
+    v_sd_video.trace_add("write", sd_card_video_changed)
+
+    def sd_card_cfg():
+        """None = không thay thẻ chữ; False = ô nhập sai (đã báo); còn lại: dict cho sub_video."""
+        image = v_sd_card.get().strip()
+        if not image:
+            return None
+        if not Path(image).is_file():
+            messagebox.showwarning("Không thấy ảnh", f"Không thấy file ảnh:\n{image}")
+            return False
+        texts = [v.get().strip().replace(",", ".") for v in (v_sd_card_from, v_sd_card_to)]
+        try:
+            start, end = (float(t) if t else None for t in texts)
+        except ValueError:
+            messagebox.showwarning("Sai số", "Ô giây của thẻ chữ phải là số, ví dụ 7.8")
+            return False
+        if (start is None) != (end is None):
+            messagebox.showwarning("Thiếu số", "Điền cả hai ô giây của thẻ chữ, hoặc để trống cả hai cho tool tự dò.")
+            return False
+        card = dict(image=image, start=start, end=end)
+        found = sd_card["found"]
+        if found and (found["start"], found["end"]) == (start, end):    # đúng số vừa dò: giữ hiệu ứng mờ vào / mờ ra
+            card.update(fade_in=found["fade_in"], fade_out=found["fade_out"])
+        return card
+
     # -- thiết lập thuyết minh
     box_tts = ttk.LabelFrame(s3, text="Thuyết minh (giọng đọc trên máy, không cần mạng)", padding=8)
     box_tts.pack(fill="x", pady=(8, 0))
@@ -1200,6 +1296,9 @@ def run_gui():
             return
         if dub and not sd_has_voice():
             return
+        card = sd_card_cfg()
+        if card is False:
+            return
         warning = sd_mismatch(video)
         if warning and not messagebox.askyesno("Sub lệch?", warning + "\n\nVẫn xuất theo sub Việt này?", icon="warning"):
             return
@@ -1220,7 +1319,7 @@ def run_gui():
                        top=float(v_sd_top.get()), height=float(v_sd_h.get()), size=float(v_sd_size.get()),
                        wm_text=v_sd_wmtext.get().strip() if v_sd_wm.get() else "", voice=v_sd_voice.get(),
                        font=sd_fonts.get(v_sd_font.get()), bg=int(v_sd_bg.get()), blur=v_sd_blur.get(),
-                       models=v_sd_ttsdir.get().strip() or None, duck=min(100, max(0, int(v_sd_duck.get()))) / 100)
+                       models=v_sd_ttsdir.get().strip() or None, duck=min(100, max(0, int(v_sd_duck.get()))) / 100, intro=card)
         except (tk.TclError, ValueError):
             messagebox.showwarning("Sai số", "Kiểm tra lại các ô số (vị trí, cỡ chữ, tiếng gốc).")
             return
@@ -1252,14 +1351,14 @@ def run_gui():
     b_sd_listen.pack(side="left", padx=(24, 0))
     ttk.Button(act, text="Mở thư mục video xuất", command=lambda: sd_open_dir(3)).pack(side="left", padx=8)
     ttk.Label(s3, foreground="#666", wraplength=780, justify="left",
-              text="Chỉ thuyết minh giữ nguyên hình gốc (không che chữ, không watermark) nên nhanh nhất.").pack(anchor="w", pady=(6, 0))
+              text="Chỉ thuyết minh giữ nguyên hình gốc (không che chữ, không watermark) nên nhanh nhất; có ảnh thay thẻ chữ thì hình phải dựng lại.").pack(anchor="w", pady=(6, 0))
     video_box = ttk.Frame(s3)                            # tên các video đã xuất, bấm để mở thư mục
     video_box.pack(fill="x", pady=(4, 0))
     sd_video_lbls = {kind: ttk.Label(video_box, wraplength=780, justify="left") for kind in ("both", "sub", "dub")}
     v_sd_ttsdir.trace_add("write", sd_voices)
     sd_voices()
 
-    all_buttons.extend([b_sd1, b_sd1h, b_sd_file, b_sd_del, b_sd_del_zh, b_sd_det, b_sd_pv, b_sd_both, b_sd_out, b_sd_dub, b_sd_listen])
+    all_buttons.extend([b_sd1, b_sd1h, b_sd_file, b_sd_del, b_sd_del_zh, b_sd_det, b_sd_pv, b_sd_card, b_sd_both, b_sd_out, b_sd_dub, b_sd_listen])
     v_sd_video.trace_add("write", sd_refresh)
     sd_refresh()
 

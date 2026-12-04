@@ -7,6 +7,7 @@ from .common import Stopped
 from .compile import detect_cn_region, ensure_rapidocr, read_srt, run_compile, srt_mismatch, video_size
 from .douyin import download_items, fetch_videos
 from .hybridsub import run_hybrid
+from .introcard import resolve_card
 from .openfiles import require_closed
 from .translate import backup
 from .voiceover import DUCK, list_voices, run_voiceover, speakable
@@ -102,6 +103,13 @@ def vsub_cfg(video, out, srt_folder, top=88.0, height=9.0, size=5.0, wm_text="ni
                 titles=None)
 
 
+def card_cfg(video, out, card):
+    """Cấu hình run_compile CHỈ thay thẻ chữ mở đầu bằng ảnh (không sub, không watermark)."""
+    c = vsub_cfg(video, out, Path(out).parent, wm_text="")
+    c.update(cover=None, vsub=None, intro=card)
+    return c
+
+
 def find_region(video, log, stop):
     """Dò vị trí dòng chữ Trung in sẵn -> dict(top, height) theo % chiều cao, hoặc None nếu không thấy."""
     if not ensure_rapidocr(log):
@@ -124,7 +132,8 @@ def sub_outputs(video, out_dir):
 def sub_video(cfg, log, prog, stop):
     """1 video + 1 file phụ đề tiếng Việt -> video chèn sub và/hoặc video thuyết minh.
     cfg: video, srt, out_dir, burn (chèn sub), auto_region (tự dò vị trí chữ Trung), top, height, size, font, bg, blur, wm_text,
-    dub (lồng tiếng), voice, models, duck (0..1).
+    dub (lồng tiếng), voice, models, duck (0..1), intro (None, hoặc dict(image, start, end, fade_in, fade_out): thay thẻ
+    chữ Trung mở đầu bằng ảnh; start / end = None thì tự dò).
     Chỉ burn -> <tên>_vi.mp4; chỉ dub -> <tên>_thuyetminh.mp4 (giữ nguyên hình); cả hai -> MỘT file
     <tên>_vi_thuyetminh.mp4 (chèn sub vào file trung gian ở thư mục tạm rồi lồng tiếng). Trả về file đã tạo."""
     video, srt = Path(cfg["video"]), Path(cfg["srt"])
@@ -146,6 +155,7 @@ def sub_video(cfg, log, prog, stop):
     outs = sub_outputs(video, out_dir)
     final = outs["both" if burn and dub else ("sub" if burn else "dub")]
     require_closed(final, log)                       # video cũ đang mở: đóng trình xem video NGAY, đừng làm xong mới biết
+    card = resolve_card(video, cfg["intro"], log, stop) if cfg.get("intro") else None   # dò trước khi xử lý lâu
     subs = Path(tempfile.mkdtemp(prefix="douyin_tool_vs_"))
     try:
         own = subs / f"{video.stem}.vi.srt"
@@ -157,7 +167,8 @@ def sub_video(cfg, log, prog, stop):
             if warning:
                 log(f"CẢNH BÁO: {warning}")
         source = video
-        split = 600 if burn and dub else 1000
+        split = 600 if (burn or card) and dub else 1000
+        quiet = (lambda m: None if m.startswith("XONG:") else log(m)) if dub else log       # khỏi báo tên file trung gian
         if burn:
             out = subs / "co_sub.mp4" if dub else final            # còn lồng tiếng thì đây chỉ là file trung gian
             if cfg.get("auto_region"):
@@ -165,13 +176,17 @@ def sub_video(cfg, log, prog, stop):
                 if found:
                     cfg = {**cfg, **found}
             log("Chèn phụ đề tiếng Việt...")
-            quiet = (lambda m: None if m.startswith("XONG:") else log(m)) if dub else log   # khỏi báo tên file trung gian
-            run_compile(vsub_cfg(video, out, subs, cfg.get("top", 88.0), cfg.get("height", 9.0), cfg.get("size", 5.0),
-                                 cfg.get("wm_text", ""), cfg.get("font"), cfg.get("bg", 100), cfg.get("blur", False)), quiet,
-                        lambda v, m: prog(int(split * v / max(1, m)), 1000), stop)
+            c = vsub_cfg(video, out, subs, cfg.get("top", 88.0), cfg.get("height", 9.0), cfg.get("size", 5.0),
+                         cfg.get("wm_text", ""), cfg.get("font"), cfg.get("bg", 100), cfg.get("blur", False))
+            run_compile(dict(c, intro=card), quiet, lambda v, m: prog(int(split * v / max(1, m)), 1000), stop)
+            source = out
+        elif card:                                                 # chỉ thuyết minh: vẫn phải dựng lại hình để đè ảnh
+            out = subs / "co_anh.mp4"
+            log("Dựng lại hình với ảnh thay thẻ chữ...")
+            run_compile(card_cfg(video, out, card), quiet, lambda v, m: prog(int(split * v / max(1, m)), 1000), stop)
             source = out
         if dub:
-            base = split if burn else 0
+            base = split if source != video else 0
             log("Lồng thuyết minh...")
             run_voiceover(dict(video=str(source), srt=str(own), out=str(final), voice=cfg["voice"], models=cfg.get("models"),
                                duck=cfg.get("duck", DUCK)), log,

@@ -8,6 +8,7 @@ DouyinTool/
 │  ├─ douyin.py            nhận dạng link, lấy danh sách (Chrome thật), tải video + thumbnail
 │  ├─ compile.py           ghép video + watermark, che chữ, phụ đề Việt
 │  ├─ titles.py            dò + dịch chữ tiêu đề trong video (OCR)
+│  ├─ introcard.py         dò thẻ chữ Trung mở đầu, chuẩn bị ảnh thay thế
 │  └─ subtitles.py         Whisper → SRT (GPU nếu có), tải model, ngắt câu
 ├─ desktop/                BẢN MÁY TÍNH (Windows, GPU RTX)
 │  ├─ douyin_tool.py     giao diện Tkinter

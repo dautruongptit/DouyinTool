@@ -107,7 +107,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(fa
 $("cur_tab").textContent = document.querySelector(".tab.active").textContent;
 
 // ---------- poll job ----------
-const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_vsub", "v6_detect", "v6_zh"];
+const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_vsub", "v6_detect", "v6_zh", "v6_card_find"];
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
@@ -176,6 +176,18 @@ function onFinish(status, result) {
   }
   if ((state.kind === "vdetect" || state.kind === "vsub") && status !== "done") {
     $("v6_result").textContent = "Chưa xong, bấm “Hiện nhật ký” để xem lý do.";
+  }
+  if (state.kind === "vcard") {
+    if (status === "done" && result && result.card) {
+      v6CardFound = result.card;
+      $("v6_card_from").value = result.card.start;
+      $("v6_card_to").value = result.card.end;
+      v6CardSay("Thẻ chữ Trung hiện từ giây " + result.card.start + " đến giây " + result.card.end +
+        ". Hình bên dưới là thẻ vừa tìm thấy" + (v6Card ? "." : "; chọn ảnh thay thế ở ô phía trên."));
+      if (result.frame) { $("v6_card_img").src = result.frame; $("v6_card_img").classList.remove("hidden"); }
+    } else {
+      v6CardSay(status === "stopped" ? "Đã dừng." : "Không dò được, bấm “Hiện nhật ký” để xem lý do. Có thể điền số giây bằng tay.");
+    }
   }
   if (state.kind === "vzh") {
     if (status === "done" && result) v6ShowZh(result, result.message);
@@ -705,6 +717,17 @@ $("b_single").onclick = async () => {
 
 // ================= TAB 6: video + file .vi.srt -> sub Việt, thuyết minh =================
 let v6Srt = null;                    // nội dung file phụ đề (base64)
+let v6Card = null;                   // ảnh thay thẻ chữ mở đầu (base64)
+let v6CardFound = null;              // kết quả tự dò: {start, end, fade_in, fade_out}
+const v6CardSay = (m) => { $("v6_card_info").textContent = m; };
+// ảnh và số giây đi theo từng video: đổi video thì bỏ, kẻo đè nhầm thẻ chữ của phim khác
+function v6CardReset(note) {
+  const had = v6Card || v6CardFound || $("v6_card_from").value || $("v6_card_to").value;
+  v6Card = v6CardFound = null;
+  $("v6_card").value = $("v6_card_from").value = $("v6_card_to").value = "";
+  $("v6_card_img").classList.add("hidden");
+  v6CardSay(had ? note || "" : "");
+}
 const v6Mode = () => document.querySelector("input[name=v6_src]:checked").value;
 const v6Say = (m) => { $("v6_result").textContent = m; };
 const v6ZhSay = (m) => { $("v6_zh_info").textContent = m; };
@@ -735,11 +758,15 @@ document.querySelectorAll("input[name=v6_src]").forEach((r) => {
   r.onchange = () => {
     $("v6_server_box").classList.toggle("hidden", v6Mode() !== "server");
     $("v6_file_box").classList.toggle("hidden", v6Mode() !== "file");
-    v6RefreshZh();
+    v6VideoChanged();
   };
 });
-$("v6_video").onchange = v6RefreshZh;
-$("v6_file").onchange = v6RefreshZh;
+function v6VideoChanged() {
+  v6CardReset("Đã đổi video nên bỏ ảnh thay thẻ chữ của video trước.");
+  v6RefreshZh();
+}
+$("v6_video").onchange = v6VideoChanged;
+$("v6_file").onchange = v6VideoChanged;
 
 async function v6LoadVideos() {
   const folder = $("v6_folder").value;
@@ -766,6 +793,9 @@ async function v6Open() {
   font.innerHTML = "";
   (v.fonts || []).forEach((n) => { const o = document.createElement("option"); o.value = o.textContent = n; font.appendChild(o); });
   if ((v.fonts || []).includes(picked)) font.value = picked;
+  $("v6_font_hint").textContent = (v.fonts || []).includes("Tahoma") ? ""
+    : "Máy chủ chưa có font Tahoma nên đang dùng " + ((v.fonts || [])[0] || "font mặc định") +
+      ": chép tahoma.ttf vào " + v.font_dir + " rồi mở lại tab này.";
   const voice = $("v6_voice"), had = voice.value;
   voice.innerHTML = "";
   v.voices.forEach((n) => { const o = document.createElement("option"); o.value = o.textContent = n; voice.appendChild(o); });
@@ -774,7 +804,10 @@ async function v6Open() {
     : "Máy chủ chưa có giọng đọc: chép <tên>.onnx và <tên>.onnx.json vào " + v.dir + " rồi mở lại tab này.";
 }
 document.querySelector('.tab[data-tab="t6"]').addEventListener("click", () => v6Open().catch((e) => v6Say("Lỗi: " + e.message)));
-$("v6_folder").onchange = () => v6LoadVideos().catch((e) => v6Say("Lỗi: " + e.message));
+$("v6_folder").onchange = () => {
+  v6CardReset("Đã đổi thư mục nên bỏ ảnh thay thẻ chữ của video trước.");
+  v6LoadVideos().catch((e) => v6Say("Lỗi: " + e.message));
+};
 
 function toBase64(buffer) {
   const bytes = new Uint8Array(buffer);
@@ -796,6 +829,17 @@ $("v6_srt").onchange = async () => {
   $("v6_srt_info").textContent = "Đã chọn " + file.name + " (" + count + " câu).";
 };
 
+$("v6_card").onchange = async () => {
+  const file = $("v6_card").files[0];
+  v6Card = null;
+  v6CardSay("");
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) { v6CardSay("Ảnh lớn hơn 8 MB, hãy chọn ảnh nhỏ hơn."); return; }
+  v6Card = toBase64(await file.arrayBuffer());
+  v6CardSay("Đã chọn " + file.name + ". Khi bấm “Xử lý”, ảnh sẽ thay thẻ chữ Trung.");
+};
+$("v6_card_clear").onclick = () => v6CardReset("Đã bỏ ảnh thay thế.");
+
 // video đang chọn -> đường dẫn trên server (tải file lên nếu cần)
 async function v6Video(say = v6Say) {
   if (v6Mode() === "server") {
@@ -806,14 +850,27 @@ async function v6Video(say = v6Say) {
   if (!file) throw new Error("Hãy chọn file video để tải lên.");
   return uploadFile(file, "video", say);
 }
+function v6CardBody() {
+  if (!v6Card) return {};
+  const from = $("v6_card_from").value, to = $("v6_card_to").value;
+  if ((from === "") !== (to === "")) throw new Error("Điền cả hai ô giây của thẻ chữ, hoặc để trống cả hai cho tool tự dò.");
+  const body = { card: v6Card };
+  if (from === "") return body;
+  body.card_from = parseFloat(from);
+  body.card_to = parseFloat(to);
+  const f = v6CardFound;                                 // số giây đúng như vừa dò: giữ cả hiệu ứng mờ vào / mờ ra
+  if (f && f.start === body.card_from && f.end === body.card_to) { body.card_fade_in = f.fade_in; body.card_fade_out = f.fade_out; }
+  return body;
+}
 async function v6Body() {
   if (!v6Srt) throw new Error("Hãy chọn file phụ đề .vi.srt.");
   return {
     video: await v6Video(), srt: v6Srt, burn: $("v6_burn").checked, dub: $("v6_dub").checked, auto: $("v6_auto").checked,
     top: parseFloat($("v6_top").value || "88"), height: parseFloat($("v6_height").value || "9"),
-    size: parseFloat($("v6_size").value || "8"), font: $("v6_font").value, wm: $("v6_wm").value.trim(),
+    size: parseFloat($("v6_size").value || "7"), font: $("v6_font").value, wm: $("v6_wm").value.trim(),
     bg: parseInt($("v6_bg").value || "100", 10), blur: $("v6_blur").checked,
     voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "10", 10),
+    ...v6CardBody(),
   };
 }
 // khoá nút trong lúc tải video lên / gửi yêu cầu
@@ -843,6 +900,7 @@ $("v6_detect").onclick = () => v6Do(async () => {
 });
 $("v6_preview").onclick = () => v6Do(async () => {
   const body = await v6Body();
+  delete body.card;                                      // xem thử chỉ dựng phụ đề: khỏi gửi ảnh
   v6Say("Đang dựng khung hình xem thử...");
   const r = await fetch("/api/sub/preview", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) { let m = "Lỗi " + r.status; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
@@ -854,6 +912,12 @@ $("v6_preview").onclick = () => v6Do(async () => {
   img.classList.remove("hidden");
   v6Say("Xem khung hình bên trên: sub Việt phải che đúng dòng chữ Trung.");
 });
+$("v6_card_find").onclick = () => v6Do(async () => {
+  const video = await v6Video(v6CardSay);
+  await post("/api/sub/card", { video });
+  state.kind = "vcard"; state.lastBusy = true;
+  v6CardSay("Đang dò thẻ chữ...");
+}, v6CardSay);
 $("b_vsub").onclick = () => v6Do(async () => {
   if (!$("v6_burn").checked && !$("v6_dub").checked) throw new Error("Chọn ít nhất một việc: chèn sub Việt hoặc lồng thuyết minh.");
   if ($("v6_dub").checked && !$("v6_voice").value) throw new Error("Máy chủ chưa có giọng đọc. Bỏ ô “Lồng thuyết minh” hoặc chép giọng lên máy chủ.");
