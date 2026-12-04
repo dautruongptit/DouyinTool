@@ -63,8 +63,17 @@ Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng 
 Chọn video trên server hoặc tải từ máy lên → (nếu chưa có phụ đề) bấm **Tạo sub khớp sub gốc (Whisper + OCR)**, tải file `.srt` tiếng Trung về, dịch sang tiếng Việt → chọn file **.vi.srt** → (chèn sub) *Tự dò vị trí chữ Trung* → *Xem thử* → (thuyết minh) chọn giọng → **Xử lý** → bấm **Tải về máy**. Chọn cả hai ô ra một file `_vi_thuyetminh.mp4`; chỉ chọn một ô thì ra riêng `_vi.mp4` hoặc `_thuyetminh.mp4`. Video xuất nằm trong `media/upload/sub_viet/`.
 Để lồng thuyết minh, server cần giọng đọc: chép cặp file `<tên>.onnx` và `<tên>.onnx.json` vào `<DATA_PATH>/models/tts/`. Server chạy CPU nên chèn sub video dài sẽ lâu.
 
+### Bản web: tab "7. Extension xem sub Việt" (bản thử)
+Xem video Douyin với sub tiếng Việt ngay trên douyin.com. Toàn bộ việc tải video, đọc chữ và dịch chạy trên máy chủ.
+
+Cài một lần: đăng nhập quản trị → tab 7 → **Tải extension (.zip)** → giải nén → mở `chrome://extensions` (Edge: `edge://extensions`) → bật *Chế độ dành cho nhà phát triển* → **Tải tiện ích đã giải nén** → chọn thư mục vừa giải nén → bấm biểu tượng extension, dán **mã truy cập** lấy ở tab 7 → **Lưu và kiểm tra kết nối**.
+
+Dùng: mở riêng một video (địa chỉ có `/video/...` hoặc `modal_id=...`) → bấm **Sub Việt** ở góc trên bên phải. Video tạm dừng đến khi có đoạn sub đầu tiên; bạn tự bấm chạy thì extension không giữ nữa. Cập nhật tool thì tải lại `.zip`, giải nén đè vào thư mục cũ rồi bấm nút nạp lại ở `chrome://extensions`.
+
+Giới hạn: chỉ video có sub chữ Trung in sẵn trên hình; chữ dọc hoặc chữ giữa màn hình không được dịch; mỗi lúc máy chủ làm một việc, đang tải / ghép video thì extension báo bận; đổi sang video khác trong lúc đang dịch thì việc cũ bị dừng. Lời thoại được gửi lên Google Translate (hoặc Claude nếu chọn, tính phí theo API key). Chỉ dùng để xem, video tải về bị xoá ngay sau khi đọc xong.
+
 ### Lồng thuyết minh tiếng Việt (bản máy tính)
-Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, giảm tiếng gốc khi đang đọc (mặc định còn 30%); video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
+Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, và giảm tiếng gốc từ lúc đọc tới hết câu thoại gốc. Ô **"Giữ lại tiếng gốc khi đang đọc (%)"** mặc định **10**; đặt **5** nếu muốn nhỏ hơn nữa, 0 là tắt hẳn (mất cả nhạc nền trong lúc đó). Video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
 
 ### Sub tiếng Trung khớp sub gốc (máy tính và web)
 Bản máy tính: tab **Sub Douyin**, bước 1. Bản web: tab **6. Sub Việt + thuyết minh**, ngay dưới ô chọn video (chạy bằng CPU nên khá lâu; lần đầu dùng một model thì server phải tải model đó về). Với video có sub Trung in sẵn trên hình, bấm **Tạo sub khớp sub gốc (Whisper + OCR)** thay cho nút nghe giọng nói. File nằm ở `subtitles/<tên video>.srt` cạnh video, bản cũ giữ `.bak`. Câu hiện và tắt đúng lúc sub gốc, đúng mặt chữ. Tự chọn thiết bị: có card NVIDIA (và `paddleocr`) thì chạy GPU; không có thì chạy CPU bằng RapidOCR, chậm hơn khoảng 4 lần. Lần đầu có GPU tải thêm 2 model OCR (~170MB). Nên mở file soát lại, nhất là dòng chú thích của tác giả. Muốn so sánh với bản Whisper: `py -3.13 tools/sub_hybrid.py "video.mp4"`.

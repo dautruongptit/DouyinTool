@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Cài đặt Sub Việt</title>
+  <style>
+    body { font: 14px/1.5 system-ui, "Segoe UI", sans-serif; max-width: 520px; margin: 24px auto; padding: 0 16px; }
+    label { display: block; margin: 14px 0 0; }
+    input:not([type=checkbox]), select { display: block; width: 100%; box-sizing: border-box; padding: 8px; margin-top: 4px; }
+    button { margin-top: 18px; padding: 9px 18px; cursor: pointer; }
+    .hint { color: #777; margin: 4px 0 0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Douyin Tool – Sub Việt</h1>
+  <label>Địa chỉ máy chủ <input id="server" placeholder="https://ten-mien-cua-ban" autocomplete="off"></label>
+  <label>Mã truy cập <input id="token" type="password" autocomplete="off"></label>
+  <p class="hint">Lấy mã trên web Douyin Tool, tab "7. Extension" (đăng nhập quản trị).</p>
+  <label>Dịch bằng
+    <select id="translator">
+      <option value="google">Google Translate (miễn phí)</option>
+      <option value="claude">Claude (máy chủ cần ANTHROPIC_API_KEY, tính phí)</option>
+    </select>
+  </label>
+  <label><input id="wait" type="checkbox"> Tạm dừng video khi máy chủ chưa dịch kịp</label>
+  <button id="save">Lưu và kiểm tra kết nối</button>
+  <p id="msg"></p>
+  <script src="options.js"></script>
+</body>
+</html>

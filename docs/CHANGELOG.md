@@ -19,6 +19,19 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.3.0
+
+**Thêm**
+- [Web] Extension Chrome / Edge (bản thử, thư mục `extension/`): mở một video trên douyin.com, bấm **Sub Việt**, máy chủ tải video, đọc sub chữ Trung in sẵn trên hình, dịch rồi extension hiện tiếng Việt đè lên đúng dải chữ. Sub về dần theo từng đoạn; máy chủ chưa kịp thì video tạm dừng chờ (tắt được trong Cài đặt). Video đã dịch được lưu ở `data/app/livesub/`.
+- [Web] Tab "7. Extension xem sub Việt": tải extension dạng `.zip` (điền sẵn địa chỉ máy chủ), xem / chép / đổi mã truy cập. Extension chỉ dùng mã này và chỉ gọi được `/api/ext/ping`, `/api/ext/sub`, `/api/ext/stop`.
+- [Lõi] `livesub.py`: đọc + dịch video theo từng đoạn. `hardsub.ocr_cues` đọc được một đoạn của video (`start`, `length`).
+
+**Thay đổi**
+- [Lõi] Lồng thuyết minh: tiếng gốc giữ nhỏ tới **hết câu thoại gốc** (theo mốc phụ đề), không bật to lại khi giọng Việt đọc xong sớm. Câu không được đọc (trống, chưa dịch) thì tiếng gốc giữ nguyên.
+- [Lõi][Web][Máy tính] Mức tiếng gốc giữ lại khi đọc: mặc định **10%** (trước là 30%). Ô đổi tên thành "Giữ lại tiếng gốc khi đang đọc (%)", chọn 5 nếu muốn nhỏ hơn.
+
+**Cập nhật trên server:** `git pull && docker compose build && docker compose up -d` (phải build lại vì có thư mục mới `extension/`).
+
 ## 6.2.2
 
 **Sửa lỗi**

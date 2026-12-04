@@ -33,6 +33,9 @@ PUBLIC_GET = {"/", "/view", "/login", "/health", "/api/folders", "/api/videos", 
               "/api/push/key"}
 PUBLIC_POST = {"/api/login", "/api/logout", "/api/push/subscribe", "/api/push/unsubscribe"}
 PUBLIC_PREFIX = ("/static/",)
+# Extension trình duyệt không dùng cookie đăng nhập mà gửi MÃ TRUY CẬP riêng, và chỉ vào được đúng các chỗ này
+EXT_HEADER = "x-dt-token"
+EXT_ROUTES = {("GET", "/api/ext/ping"), ("GET", "/api/ext/sub"), ("POST", "/api/ext/sub"), ("POST", "/api/ext/stop")}
 
 
 def hash_password(password: str, salt: bytes = None, iterations: int = ITERATIONS) -> str:
@@ -63,7 +66,28 @@ class Auth:
         self.user = user or DEFAULT_USER
         self.password_hash = password_hash or DEFAULT_HASH
         self.key_file = Path(data_dir) / "session.key"
+        self.ext_file = Path(data_dir) / "extension.token"
         self.fails = {}                    # địa chỉ -> [số lần sai, thời điểm sai gần nhất]
+
+    def ext_token(self) -> str:
+        """Mã truy cập cho extension trình duyệt: tạo ở lần cần đầu tiên, lưu trong thư mục dữ liệu."""
+        if not self.ext_file.exists():
+            return self.reset_ext_token()
+        return self.ext_file.read_text(encoding="ascii").strip()
+
+    def reset_ext_token(self) -> str:
+        """Đổi mã: mọi extension đang dùng mã cũ hết vào được."""
+        token = secrets.token_urlsafe(24)
+        self.ext_file.parent.mkdir(parents=True, exist_ok=True)
+        self.ext_file.write_text(token, encoding="ascii")
+        try:
+            os.chmod(self.ext_file, 0o600)
+        except OSError:
+            pass
+        return token
+
+    def check_ext(self, value: str) -> bool:
+        return bool(value) and hmac.compare_digest(value.encode("utf-8"), self.ext_token().encode("utf-8"))
 
     def _key(self) -> bytes:
         if not self.key_file.exists():
@@ -170,6 +194,11 @@ class AuthGate:
 
         if admin or is_public(method, path):
             return await self.app(scope, receive, send)
+        if (method, path) in EXT_ROUTES:
+            if self.auth.check_ext(headers.get(EXT_HEADER, "")):
+                return await self.app(scope, receive, send)
+            return await _reply(send, 401, {"error": "Mã truy cập của extension sai hoặc đã đổi. Lấy mã mới ở tab "
+                                                     "Extension trên web rồi dán vào phần Cài đặt extension."})
         return await _reply(send, 401, {"error": "Cần đăng nhập quản trị."})
 
     async def _login(self, scope, receive, send, headers, secure):

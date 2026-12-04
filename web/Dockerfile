@@ -40,6 +40,7 @@ RUN git clone --depth 1 https://github.com/novnc/noVNC /opt/novnc
 # Mã nguồn: lõi nghiệp vụ dùng chung + bản web (import trực tiếp, KHÔNG chép code)
 COPY douyin_core/ /app/douyin_core/
 COPY web/src/ /app/web/
+COPY extension/ /app/extension/
 COPY web/entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 

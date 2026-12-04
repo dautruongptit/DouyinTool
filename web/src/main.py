@@ -5,12 +5,15 @@ Nghiệp vụ gọi thẳng vào douyin_core (không chép code).
 """
 import asyncio
 import base64
+import io
+import json
 import os
 import re
 import shutil
 import tempfile
 import threading
 import time
+import zipfile
 from datetime import datetime
 from pathlib import Path
 
@@ -22,10 +25,11 @@ from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
-from douyin_core import pipeline, subtitles, translate, voiceover
+from douyin_core import livesub, pipeline, subtitles, translate, voiceover
 
 from . import auth, config, push, store, thumbs, wm
 from .jobs import manager
+from .live import Busy, live
 
 app = FastAPI(title="Douyin Tool (web)", version=__version__)
 app.mount("/static", StaticFiles(directory=str(config.STATIC_DIR)), name="static")
@@ -33,8 +37,8 @@ if config.NOVNC_DIR.is_dir():
     app.mount("/novnc", StaticFiles(directory=str(config.NOVNC_DIR), html=True), name="novnc")
 templates = Jinja2Templates(directory=str(config.TEMPLATES_DIR))
 # MẶC ĐỊNH CHẶN: khách chỉ xem video; mọi chức năng khác (kể cả /novnc, /websockify) cần đăng nhập quản trị
-app.add_middleware(auth.AuthGate, auth=auth.Auth(config.APP_DIR, os.environ.get("ADMIN_USER", ""),
-                                                 os.environ.get("ADMIN_PASSWORD_HASH", "")))
+gate = auth.Auth(config.APP_DIR, os.environ.get("ADMIN_USER", ""), os.environ.get("ADMIN_PASSWORD_HASH", ""))
+app.add_middleware(auth.AuthGate, auth=gate)
 store.clean_temp(0)               # khởi động lại thì dọn sạch file tạm cũ
 store.ensure_default_folders()
 notifier = push.Push(config.APP_DIR)
@@ -140,7 +144,7 @@ class SubVideoReq(BaseModel):
     wm: str = ""                  # watermark chữ; rỗng = không
     dub: bool = True              # lồng thuyết minh
     voice: str = ""
-    duck: int = 30                # âm lượng tiếng gốc khi đang đọc (%)
+    duck: int = 10                # phần tiếng gốc giữ lại khi đang đọc (%)
 
 
 class VideoReq(BaseModel):
@@ -150,6 +154,16 @@ class VideoReq(BaseModel):
 class ZhSubReq(BaseModel):
     video: str                    # đường dẫn video trong /data/media
     model: str = config.DEFAULT_WHISPER_MODEL
+
+
+class ExtSubReq(BaseModel):
+    link: str                     # địa chỉ trang đang xem (douyin.com/video/<id> hoặc có modal_id=<id>)
+    translator: str = "google"    # google | claude
+    force: bool = False           # làm lại dù đã có kết quả
+
+
+class ExtStopReq(BaseModel):
+    id: str
 
 
 # ----------------------------------------------------------------------------
@@ -722,6 +736,85 @@ def subtitle(req: SubReq):
     if not manager.start("Tạo phụ đề SRT", fn):
         _busy_guard()
     return {"ok": True}
+
+
+# ----------------------------------------------------------------------------
+# Extension trình duyệt: sub Việt đọc trước cho video Douyin đang xem
+# /api/ext/ping, /sub, /stop: extension gọi bằng mã truy cập riêng (xem auth.EXT_ROUTES); còn lại chỉ quản trị
+# ----------------------------------------------------------------------------
+def _claude_key() -> str:
+    return os.environ.get("ANTHROPIC_API_KEY", "").strip()
+
+
+@app.get("/api/ext/ping")
+def ext_ping():
+    return {"ok": True, "version": __version__, "claude": bool(_claude_key())}
+
+
+@app.get("/api/ext/sub")
+def ext_state(id: str, since: int = 0):
+    try:
+        return live.snapshot(id, since)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/ext/sub")
+def ext_start(req: ExtSubReq):
+    vid = livesub.video_id(req.link)
+    if not vid:
+        raise HTTPException(400, "Không thấy mã video trong địa chỉ trang. Mở riêng một video Douyin (địa chỉ có "
+                                 "/video/... hoặc modal_id=...) rồi bấm lại.")
+    if req.translator not in livesub.TRANSLATORS:
+        raise HTTPException(400, "Cách dịch không hợp lệ.")
+    if req.translator == "claude" and not _claude_key():
+        raise HTTPException(400, "Máy chủ chưa có ANTHROPIC_API_KEY trong file .env. Chọn Google trong Cài đặt extension.")
+    try:
+        return live.start(vid, req.translator, api_key=_claude_key(), force=req.force)
+    except Busy as e:
+        raise HTTPException(409, str(e))
+
+
+@app.post("/api/ext/stop")
+def ext_stop(req: ExtStopReq):
+    return {"ok": live.stop(req.id)}
+
+
+@app.get("/api/ext/key")
+def ext_key():
+    return {"token": gate.ext_token()}
+
+
+@app.post("/api/ext/key/reset")
+def ext_key_reset():
+    return {"token": gate.reset_ext_token()}
+
+
+@app.get("/api/ext/download")
+def ext_download(request: Request):
+    """Đóng gói thư mục extension thành .zip, điền sẵn địa chỉ máy chủ đang dùng."""
+    if not (config.EXTENSION_DIR / "manifest.json").is_file():
+        raise HTTPException(503, "Server chưa có mã extension. Chạy: docker compose build")
+    scheme = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = request.headers.get("host", "")
+    if scheme not in ("http", "https") or not re.fullmatch(r"[A-Za-z0-9.\-]+(:\d{1,5})?", host):
+        raise HTTPException(400, "Không xác định được địa chỉ máy chủ.")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in sorted(p for p in config.EXTENSION_DIR.iterdir() if p.is_file()):
+            if f.name == "manifest.json":
+                m = json.loads(f.read_text(encoding="utf-8"))
+                m["version"] = __version__
+                allow = f"{scheme}://{host.split(':')[0]}/*"          # mẫu quyền của Chrome không ghi cổng
+                if allow not in m["host_permissions"]:
+                    m["host_permissions"].append(allow)
+                z.writestr(f.name, json.dumps(m, ensure_ascii=False, indent=2))
+            elif f.name == "server.json":
+                z.writestr(f.name, json.dumps({"server": f"{scheme}://{host}"}))
+            else:
+                z.writestr(f.name, f.read_bytes())
+    return Response(buf.getvalue(), media_type="application/zip", headers={
+        "Content-Disposition": 'attachment; filename="douyin-tool-extension.zip"', "Cache-Control": "no-store"})
 
 
 # ----------------------------------------------------------------------------

@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Douyin Tool – Sub Việt",
+  "version": "1.0",
+  "description": "Xem video Douyin có phụ đề tiếng Việt: máy chủ Douyin Tool của bạn đọc chữ trên hình và dịch.",
+  "permissions": ["storage"],
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.douyin.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "options_page": "options.html",
+  "action": { "default_title": "Cài đặt Sub Việt" }
+}

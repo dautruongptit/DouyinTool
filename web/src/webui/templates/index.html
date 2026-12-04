@@ -31,6 +31,7 @@
   <button class="tab" data-tab="t4">4. Watermark + nền</button>
   <button class="tab" data-tab="t5">5. Video Douyin</button>
   <button class="tab" data-tab="t6">6. Sub Việt + thuyết minh</button>
+  <button class="tab" data-tab="t7">7. Extension xem sub Việt</button>
 </nav>
 
 <main>
@@ -303,12 +304,35 @@
     <label class="chk"><input id="v6_dub" type="checkbox" checked> Lồng thuyết minh tiếng Việt</label>
     <div class="row">
       <label class="narrow">Giọng<select id="v6_voice"></select></label>
-      <label class="narrow">Tiếng gốc khi đang đọc (%)<input id="v6_duck" type="number" value="30" min="0" max="100" step="5"></label>
+      <label class="narrow">Giữ lại tiếng gốc khi đang đọc (%)<input id="v6_duck" type="number" value="10" min="0" max="100" step="5"></label>
     </div>
     <div id="v6_voice_hint" class="muted"></div>
 
     <div class="btns"><button id="b_vsub" class="primary">Xử lý</button></div>
     <div id="v6_result" class="muted">Chọn cả hai ô thì ra một video có sub và thuyết minh; muốn tách riêng thì chỉ chọn một ô. Chỉ dùng video và giọng đọc bạn có quyền sử dụng. Video xuất nằm trong thư mục “upload/sub_viet”.</div>
+  </section>
+
+  <!-- ================= TAB 7: extension trình duyệt ================= -->
+  <section id="t7" class="panel">
+    <div class="muted">Extension cho Chrome / Edge (bản thử): mở một video trên douyin.com, bấm “Sub Việt”, máy chủ này tải video, đọc chữ Trung in sẵn trên hình, dịch rồi hiện sub tiếng Việt đè lên video. Lời thoại được gửi tới dịch vụ dịch. Video không có sub chữ Trung trên hình thì chưa dùng được.</div>
+    <div class="btns"><button id="v7_download" class="primary">Tải extension (.zip)</button></div>
+    <label>Mã truy cập (dán vào phần Cài đặt của extension; không đưa cho người khác)
+      <input id="v7_token" type="password" readonly>
+    </label>
+    <div class="btns">
+      <button id="v7_show">Hiện mã</button>
+      <button id="v7_copy">Chép mã</button>
+      <button id="v7_reset">Tạo mã mới</button>
+    </div>
+    <div id="v7_result" class="s-result" aria-live="polite"></div>
+    <ol class="muted v7-steps">
+      <li>Bấm “Tải extension (.zip)”, giải nén ra một thư mục và giữ thư mục đó lại.</li>
+      <li>Mở <b>chrome://extensions</b> (Edge: <b>edge://extensions</b>), bật “Chế độ dành cho nhà phát triển”.</li>
+      <li>Bấm “Tải tiện ích đã giải nén” (Load unpacked), chọn thư mục vừa giải nén.</li>
+      <li>Bấm biểu tượng extension, dán mã truy cập (địa chỉ máy chủ đã điền sẵn), bấm “Lưu và kiểm tra kết nối”.</li>
+      <li>Mở riêng một video trên douyin.com rồi bấm nút “Sub Việt” ở góc trên bên phải.</li>
+    </ol>
+    <div class="muted">Mỗi lúc máy chủ chỉ làm một việc nặng. Video đã dịch được lưu lại, mở lần sau có sub ngay. Tiến độ và tốc độ xem ở nhật ký bên dưới.</div>
   </section>
 </main>
 

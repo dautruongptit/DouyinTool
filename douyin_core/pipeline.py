@@ -9,7 +9,7 @@ from .douyin import download_items, fetch_videos
 from .hybridsub import run_hybrid
 from .openfiles import require_closed
 from .translate import backup
-from .voiceover import list_voices, run_voiceover, speakable
+from .voiceover import DUCK, list_voices, run_voiceover, speakable
 
 
 def link_to_watermarked(cfg, log, prog, stop, wait_user):
@@ -174,7 +174,7 @@ def sub_video(cfg, log, prog, stop):
             base = split if burn else 0
             log("Lồng thuyết minh...")
             run_voiceover(dict(video=str(source), srt=str(own), out=str(final), voice=cfg["voice"], models=cfg.get("models"),
-                               duck=cfg.get("duck", 0.2)), log,
+                               duck=cfg.get("duck", DUCK)), log,
                           lambda v, m: prog(base + int((1000 - base) * v / max(1, m)), 1000), stop)
         made = [final]
         prog(1000, 1000)

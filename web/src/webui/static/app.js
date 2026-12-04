@@ -813,7 +813,7 @@ async function v6Body() {
     top: parseFloat($("v6_top").value || "88"), height: parseFloat($("v6_height").value || "9"),
     size: parseFloat($("v6_size").value || "8"), font: $("v6_font").value, wm: $("v6_wm").value.trim(),
     bg: parseInt($("v6_bg").value || "100", 10), blur: $("v6_blur").checked,
-    voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "30", 10),
+    voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "10", 10),
   };
 }
 // khoá nút trong lúc tải video lên / gửi yêu cầu
@@ -862,6 +862,34 @@ $("b_vsub").onclick = () => v6Do(async () => {
   state.kind = "vsub"; state.lastBusy = true;
   v6Say("Đang xử lý... xem tiến độ ở dưới.");
 });
+
+// ---------- tab 7: extension trình duyệt ----------
+const v7Say = (text) => { $("v7_result").textContent = text || ""; };
+const v7Fail = (e) => v7Say("Lỗi: " + e.message);
+document.querySelector('.tab[data-tab="t7"]').addEventListener("click", () => {
+  v7Say("");
+  get("/api/ext/key").then((d) => { $("v7_token").value = d.token; }).catch(v7Fail);
+});
+$("v7_download").onclick = () => { location.href = "/api/ext/download"; };
+$("v7_show").onclick = () => {
+  const box = $("v7_token"), show = box.type === "password";
+  box.type = show ? "text" : "password";
+  $("v7_show").textContent = show ? "Ẩn mã" : "Hiện mã";
+};
+$("v7_copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("v7_token").value);
+    v7Say("Đã chép mã.");
+  } catch (e) {
+    $("v7_token").type = "text";
+    $("v7_token").select();
+    v7Say("Không chép tự động được: mã đã bôi đen, bấm Ctrl+C.");
+  }
+};
+$("v7_reset").onclick = () => {
+  if (!confirm("Tạo mã mới? Extension đang dùng mã cũ sẽ phải dán lại mã.")) return;
+  post("/api/ext/key/reset").then((d) => { $("v7_token").value = d.token; v7Say("Đã tạo mã mới."); }).catch(v7Fail);
+};
 
 // ---------- helpers ----------
 function escapeHtml(s) {

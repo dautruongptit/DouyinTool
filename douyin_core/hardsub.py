@@ -208,15 +208,17 @@ def merge_spans_ocr(spans, cues, cover=0.5, min_len=0.2):
 
 
 # ---------------------------------------------------------------------------------------- quét video
-def _extract_frames(video, dest, fps, region, max_w=1280):
-    """Tách các khung của riêng dải chứa sub (đã cắt, thu nhỏ) ra thư mục dest: f000001.jpg ..."""
+def _extract_frames(video, dest, fps, region, max_w=1280, start=0.0, length=None):
+    """Tách các khung của riêng dải chứa sub (đã cắt, thu nhỏ) ra thư mục dest: f000001.jpg ...
+    start/length (giây): chỉ lấy một đoạn của video."""
     top = max(0.0, region["top"] / 100 - 0.01)
     height = min(1.0 - top, region["height"] / 100 + 0.02)
     width = min(1.0, region["width"] / 100 + 0.02)
     left = (1.0 - width) / 2
     vf = (f"fps={fps},crop=iw*{width:.4f}:ih*{height:.4f}:iw*{left:.4f}:ih*{top:.4f},"
           f"scale='min({max_w},iw)':-2")
-    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-nostdin", "-i", str(video), "-an", "-sn", "-vf", vf,
+    cut = (["-ss", f"{start:.3f}"] if start else []) + (["-t", f"{length:.3f}"] if length else [])
+    cmd = ["ffmpeg", "-y", "-loglevel", "error", "-nostdin", *cut, "-i", str(video), "-an", "-sn", "-vf", vf,
            "-q:v", "3", str(Path(dest) / "f%06d.jpg")]
     r = subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
     if r.returncode != 0:
@@ -224,9 +226,10 @@ def _extract_frames(video, dest, fps, region, max_w=1280):
     return sorted(Path(dest).glob("f*.jpg"))
 
 
-def ocr_cues(video, region, log, prog, stop, fps=5.0, read=None, windows=None):
+def ocr_cues(video, region, log, prog, stop, fps=5.0, read=None, windows=None, start=0.0, length=None):
     """Đọc dải sub của video, trả về [(bắt đầu, kết thúc, chữ)]. region: dict(top, height, width) tính bằng %.
-    windows: danh sách (từ_giây, đến_giây) chỉ quét trong đó (None = quét cả video). read: bộ đọc chữ."""
+    windows: danh sách (từ_giây, đến_giây) chỉ quét trong đó (None = quét cả video). read: bộ đọc chữ.
+    start/length (giây): chỉ đọc một đoạn; mốc trả về vẫn tính theo video gốc (windows thì tính trong đoạn)."""
     try:
         import numpy as np
         from PIL import Image
@@ -238,10 +241,12 @@ def ocr_cues(video, region, log, prog, stop, fps=5.0, read=None, windows=None):
     duration = info[0] if info else 0.0
     tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_hs_"))
     try:
-        frames = _extract_frames(video, tmp, fps, region)
+        frames = _extract_frames(video, tmp, fps, region, start=start, length=length)
         if not frames:
             raise RuntimeError("Không tách được khung hình nào từ video.")
-        if not duration:
+        if length:                                  # chỉ đọc một đoạn
+            duration = min(length, max(0.0, duration - start)) if duration else length
+        elif not duration:
             duration = len(frames) / fps
         want = [True] * len(frames)
         if windows is not None:
@@ -269,7 +274,8 @@ def ocr_cues(video, region, log, prog, stop, fps=5.0, read=None, windows=None):
                 prog(done, max(1, todo))
         prog(todo, max(1, todo))
         log(f"   (dùng lại kết quả cho {reused} khung hình không đổi)")
-        return group_cues(texts, fps, duration)
+        cues = group_cues(texts, fps, duration)
+        return [(round(a + start, 2), round(b + start, 2), t) for a, b, t in cues] if start else cues
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 

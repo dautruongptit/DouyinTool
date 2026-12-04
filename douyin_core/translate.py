@@ -90,7 +90,8 @@ def ensure_anthropic(log):
     return pip_install(["anthropic"], log)
 
 
-def claude_translate(texts, log, prog, stop, api_key=None, client=None, prompt=PROMPT):
+def claude_translate(texts, log, prog, stop, api_key=None, client=None, prompt=PROMPT, history=()):
+    """history: các cặp (câu Trung, câu Việt) đã dịch trước đó (khi dịch từng đoạn) để giữ xưng hô."""
     if client is None:
         if not ensure_anthropic(log):
             raise RuntimeError("Cài thư viện anthropic thất bại. Mở PowerShell chạy: py -3.13 -m pip install anthropic")
@@ -100,7 +101,8 @@ def claude_translate(texts, log, prog, stop, api_key=None, client=None, prompt=P
     for start in range(0, len(texts), BATCH):
         _check(stop)
         items = [{"id": start + i + 1, "zh": t} for i, t in enumerate(texts[start:start + BATCH])]
-        context = [{"zh": z, "vi": v} for z, v in zip(texts[:start], out)][-5:]  # vài câu trước để giữ xưng hô
+        done = list(history) + list(zip(texts[:start], out))
+        context = [{"zh": z, "vi": v} for z, v in done[-5:]]  # vài câu trước để giữ xưng hô
         ask = {"cau_truoc_da_dich": context, "can_dich": items}
         try:
             res = client.beta.messages.create(

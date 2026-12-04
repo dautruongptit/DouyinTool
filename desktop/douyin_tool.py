@@ -1044,7 +1044,7 @@ def run_gui():
     # tab này chỉ nhớ đường dẫn video; các lựa chọn khác mở lại là về mặc định
     v_sd_voice = tk.StringVar(value="ngochuyennew")
     v_sd_ttsdir = tk.StringVar(value=str(default_models_dir()))
-    v_sd_duck = tk.IntVar(value=30)
+    v_sd_duck = tk.IntVar(value=10)
 
     def sd_detect():
         p = sd_paths()
@@ -1147,7 +1147,7 @@ def run_gui():
     ttk.Label(s4a, text="Giọng:").pack(side="left")
     cb_voice = ttk.Combobox(s4a, textvariable=v_sd_voice, width=16, state="readonly")
     cb_voice.pack(side="left", padx=6)
-    ttk.Label(s4a, text="Tiếng gốc khi đang đọc (%):").pack(side="left", padx=(8, 0))
+    ttk.Label(s4a, text="Giữ lại tiếng gốc khi đang đọc (%):").pack(side="left", padx=(8, 0))
     ttk.Spinbox(s4a, from_=0, to=100, increment=5, width=5, textvariable=v_sd_duck).pack(side="left", padx=6)
     s4b = ttk.Frame(box_tts)
     s4b.pack(fill="x", pady=(6, 0))

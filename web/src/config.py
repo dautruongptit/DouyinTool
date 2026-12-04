@@ -10,6 +10,10 @@ BASE_DIR = Path(__file__).resolve().parent
 TEMPLATES_DIR = BASE_DIR / "webui" / "templates"
 STATIC_DIR = BASE_DIR / "webui" / "static"
 
+# Mã nguồn extension trình duyệt (web đóng gói .zip cho người dùng tải): /app/extension trên server, extension/ ở repo
+EXTENSION_DIR = next((p for p in (BASE_DIR.parent / "extension", BASE_DIR.parent.parent / "extension") if p.is_dir()),
+                     BASE_DIR.parent / "extension")
+
 # Trang noVNC (được git clone vào image trong Dockerfile)
 NOVNC_DIR = Path(os.environ.get("NOVNC_DIR", "/opt/novnc"))
 

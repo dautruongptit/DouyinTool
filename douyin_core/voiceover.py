@@ -3,7 +3,8 @@
   1. Đọc từng câu trong file .vi.srt bằng giọng đã chọn (file <tên>.onnx + <tên>.onnx.json).
   2. Câu đọc dài hơn khoảng trống thì tăng tốc vừa phải (giữ nguyên cao độ); vẫn dài thì câu sau lùi lại một chút,
      không bao giờ để hai câu đọc chồng lên nhau.
-  3. Trong lúc đọc thì giảm tiếng gốc (chuyển dần cho êm), trộn giọng đọc vào, giữ nguyên hình, ghi video mới.
+  3. Giảm tiếng gốc từ lúc đọc tới hết câu thoại gốc (chuyển dần cho êm), trộn giọng đọc vào, giữ nguyên hình,
+     ghi video mới.
 
 Hợp đồng gọi hàm như mọi tác vụ dài: run_voiceover(cfg, log, prog, stop). Không có giao diện.
 """
@@ -23,6 +24,7 @@ RATE = 48000                 # tần số của rãnh tiếng xuất ra
 CHUNK = RATE                 # trộn mỗi lần 1 giây: video dài mấy cũng không tốn thêm bộ nhớ
 RAMP = 0.15                  # giây chuyển dần khi giảm / trả lại tiếng gốc
 GAP = 0.05                   # khoảng hở tối thiểu giữa hai câu đọc
+DUCK = 0.1                   # mặc định: giữ lại 10% tiếng gốc
 CJK_RE = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 
 
@@ -110,7 +112,8 @@ def plan_voice(cues, say, duration, max_speed=1.35, log=None, prog=None, stop=No
     Mỗi câu bắt đầu đúng mốc sub (hoặc ngay sau câu trước nếu câu trước còn đang đọc) và được phép đọc lấn sang
     khoảng lặng tới trước câu kế tiếp; chỉ khi vẫn không đủ mới tăng tốc, tối đa max_speed lần."""
     clips, cursor = [], 0.0
-    stats = dict(read=0, skipped=0, faster=0, late=0, max_late=0.0, top_speed=1.0)
+    stats = dict(read=0, skipped=0, faster=0, late=0, max_late=0.0, top_speed=1.0,
+                 hold=[])                 # (bắt đầu, kết thúc) câu thoại gốc của những câu ĐƯỢC đọc
     for i, (start, end, text) in enumerate(cues):
         if stop is not None and stop.is_set():
             raise Stopped()
@@ -128,6 +131,7 @@ def plan_voice(cues, say, duration, max_speed=1.35, log=None, prog=None, stop=No
         speed = min(max_speed, max(1.0, audio.size / rate / room))
         clip = stretch(audio, rate, speed)
         clips.append((at, clip))
+        stats["hold"].append((start, min(end, duration)))
         cursor = at + clip.size / RATE + GAP
         stats["read"] += 1
         if speed > 1.005:
@@ -141,16 +145,17 @@ def plan_voice(cues, say, duration, max_speed=1.35, log=None, prog=None, stop=No
     return clips, stats
 
 
-def duck_curve(clips, duck, ramp=RAMP):
-    """Đường âm lượng tiếng gốc theo thời gian: 1 khi im, `duck` khi đang đọc, chuyển dần trong `ramp` giây.
-    Trả (mốc thời gian, âm lượng) để nội suy; các câu đọc sát nhau gộp làm một cho tiếng gốc khỏi nhấp nhô."""
+def duck_curve(clips, duck, ramp=RAMP, hold=()):
+    """Đường âm lượng tiếng gốc theo thời gian: 1 khi bình thường, `duck` khi đang đọc, chuyển dần trong `ramp` giây.
+    hold: các khoảng (bắt đầu, kết thúc) câu thoại gốc cũng phải giữ nhỏ, để giọng Việt đọc xong sớm thì tiếng gốc
+    không bật to lại khi câu gốc còn đang nói. Trả (mốc thời gian, âm lượng) để nội suy; các khoảng sát nhau gộp làm
+    một cho tiếng gốc khỏi nhấp nhô."""
     spans = []
-    for at, clip in clips:
-        end = at + clip.size / RATE
-        if spans and at - spans[-1][1] <= 2 * ramp + 0.25:
-            spans[-1][1] = max(spans[-1][1], end)
+    for a, b in sorted([(at, at + clip.size / RATE) for at, clip in clips] + list(hold)):
+        if spans and a - spans[-1][1] <= 2 * ramp + 0.25:
+            spans[-1][1] = max(spans[-1][1], b)
         else:
-            spans.append([at, end])
+            spans.append([a, b])
     xs, ys = [], []
     for a, b in spans:
         xs += [a - ramp, a, b, b + ramp]
@@ -158,7 +163,7 @@ def duck_curve(clips, duck, ramp=RAMP):
     return xs, ys
 
 
-def mix(video, clips, out, duration, has_audio, duck, volume, log, prog, stop):
+def mix(video, clips, out, duration, has_audio, duck, volume, log, prog, stop, hold=()):
     """Trộn giọng đọc vào tiếng gốc (từng giây một) rồi ghép với hình giữ nguyên thành file out."""
     import numpy as np
     out = Path(out)
@@ -172,7 +177,7 @@ def mix(video, clips, out, duration, has_audio, duck, volume, log, prog, stop):
                             "-i", "pipe:0", "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k",
                             "-movflags", "+faststart", "-shortest", str(part)],
                            stdin=subprocess.PIPE, stderr=errlog, creationflags=NO_WINDOW)
-    xs, ys = duck_curve(clips, duck)
+    xs, ys = duck_curve(clips, duck, hold=hold)
     total = int(duration * RATE)
     first, ok = 0, False
     try:
@@ -225,7 +230,7 @@ def mix(video, clips, out, duration, has_audio, duck, volume, log, prog, stop):
 
 def run_voiceover(cfg, log, prog, stop):
     """cfg: video, srt (file .vi.srt), out (video xuất), voice (tên giọng), models (thư mục giọng, bỏ trống = mặc định),
-    duck (âm lượng tiếng gốc khi đang đọc 0..1, mặc định 0.2), volume (giọng đọc, 1.0), max_speed (1.35)."""
+    duck (phần tiếng gốc giữ lại trong lúc đọc 0..1, mặc định 0.1), volume (giọng đọc, 1.0), max_speed (1.35)."""
     need("ffmpeg")
     need("ffprobe")
     video, srt, out = Path(cfg["video"]), Path(cfg["srt"]), Path(cfg["out"])
@@ -259,8 +264,8 @@ def run_voiceover(cfg, log, prog, stop):
     log(note + ".")
     out.parent.mkdir(parents=True, exist_ok=True)
     log("Trộn giọng đọc vào video (giữ nguyên hình)...")
-    out = mix(video, clips, out, duration, has_audio, float(cfg.get("duck", 0.2)), float(cfg.get("volume", 1.0)), log,
-              lambda v, m: prog(600 + int(400 * v / max(1, m)), 1000), stop)
+    out = mix(video, clips, out, duration, has_audio, float(cfg.get("duck", DUCK)), float(cfg.get("volume", 1.0)), log,
+              lambda v, m: prog(600 + int(400 * v / max(1, m)), 1000), stop, hold=st["hold"])
     prog(1000, 1000)
     log(f"Xong: {out.name} ({st['read']} câu thuyết minh, mất {fmt_duration(time.time() - t0)}).")
     return out
