@@ -49,12 +49,13 @@
     <div class="row">
       <label>Tên thư mục (trong /data/media)
         <input id="d_folder" type="text" value="{{ settings.get('last_folder','') }}"
-               placeholder="để trống = tự đặt theo mã kênh">
+               placeholder="để trống = mỗi kênh một thư mục riêng">
       </label>
       <label class="narrow">Số video tối đa (0 = tất cả)
         <input id="d_limit" type="number" value="0" min="0">
       </label>
       <label class="chk"><input id="d_thumbs" type="checkbox" checked> Tải kèm thumbnail PNG</label>
+      <label class="chk"><input id="d_bych" type="checkbox" checked> Thư mục con theo kênh (Tên kênh_ID kênh_username)</label>
     </div>
     <div class="btns">
       <button id="b_list" class="primary">1. Lấy danh sách video</button>
@@ -101,14 +102,17 @@
         </select>
       </label>
       <label class="chk"><input id="l_thumbs" type="checkbox"> Tải kèm thumbnail PNG</label>
+      <label class="chk"><input id="l_bych" type="checkbox" checked> Thư mục con theo kênh (Tên kênh_ID kênh_username)</label>
     </div>
     <div class="btns">
       <button id="b_paste" type="button" title="Thay ô link bằng nội dung đang sao chép">📋 Dán</button>
       <button id="b_links" class="primary">Tải video</button>
+      <button id="b_chan" type="button">Xem tên kênh</button>
     </div>
     <div id="l_paste_note" class="muted" role="status"></div>
     <div id="l_result" class="muted">Video tải về không có logo Douyin. Chỉ tải video của tác giả đã đồng ý.
       Nếu Douyin bắt đăng nhập, bấm “Mở màn hình Chrome” ở khung hiện ra.</div>
+    <div id="l_chan" aria-live="polite"></div>
     </div>
     <aside class="split-right">
       <div class="side-head"><b>Xem video trên server</b>
@@ -305,7 +309,7 @@
     <label class="chk"><input id="v6_dub" type="checkbox" checked> Lồng thuyết minh tiếng Việt</label>
     <div class="row">
       <label class="narrow">Giọng<select id="v6_voice"></select></label>
-      <label class="narrow">Giữ lại tiếng gốc khi đang đọc (%)<input id="v6_duck" type="number" value="10" min="0" max="100" step="5"></label>
+      <label class="narrow">Giữ lại tiếng gốc khi đang đọc (%)<input id="v6_duck" type="number" value="20" min="0" max="100" step="5"></label>
     </div>
     <div id="v6_voice_hint" class="muted"></div>
 
@@ -316,6 +320,7 @@
       <label class="narrow">Thẻ chữ từ giây<input id="v6_card_from" type="number" min="0" step="any" placeholder="tự dò"></label>
       <label class="narrow">đến giây<input id="v6_card_to" type="number" min="0" step="any" placeholder="tự dò"></label>
     </div>
+    <label class="chk"><input id="v6_card_clean" type="checkbox" checked> Xóa dấu ✦ (Gemini) ở góc dưới bên phải ảnh thay thế</label>
     <div class="muted">Mỗi video đặt thẻ chữ ở một giây khác nhau. Để trống hai ô giây thì tool tự dò khi xử lý; muốn kiểm tra trước thì bấm nút dưới.</div>
     <div class="btns">
       <button id="v6_card_find">Tự dò giây xuất hiện thẻ chữ</button>

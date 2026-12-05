@@ -18,13 +18,13 @@ from pathlib import Path
 
 from .common import NO_WINDOW, Stopped, fmt_duration, need, probe
 from .openfiles import finish_file
-from .compile import read_srt
+from .compile import has_text, read_srt
 
 RATE = 48000                 # tần số của rãnh tiếng xuất ra
 CHUNK = RATE                 # trộn mỗi lần 1 giây: video dài mấy cũng không tốn thêm bộ nhớ
 RAMP = 0.15                  # giây chuyển dần khi giảm / trả lại tiếng gốc
 GAP = 0.05                   # khoảng hở tối thiểu giữa hai câu đọc
-DUCK = 0.1                   # mặc định: giữ lại 10% tiếng gốc
+DUCK = 0.2                   # mặc định: giữ lại 20% tiếng gốc
 CJK_RE = re.compile(r"[぀-ヿ㐀-鿿가-힯]")
 
 
@@ -101,7 +101,7 @@ def stretch(audio, rate, speed):
 def speakable(text):
     """Chữ để đọc: gộp dòng; trả '' nếu không có gì để đọc hoặc câu vẫn là tiếng Trung (chưa dịch)."""
     text = " ".join(text.split())
-    if not any(c.isalnum() for c in text):
+    if not has_text(text):
         return ""
     cjk = len(CJK_RE.findall(text))
     return "" if cjk >= 0.5 * len(text.replace(" ", "")) else text
@@ -230,7 +230,7 @@ def mix(video, clips, out, duration, has_audio, duck, volume, log, prog, stop, h
 
 def run_voiceover(cfg, log, prog, stop):
     """cfg: video, srt (file .vi.srt), out (video xuất), voice (tên giọng), models (thư mục giọng, bỏ trống = mặc định),
-    duck (phần tiếng gốc giữ lại trong lúc đọc 0..1, mặc định 0.1), volume (giọng đọc, 1.0), max_speed (1.35)."""
+    duck (phần tiếng gốc giữ lại trong lúc đọc 0..1, mặc định 0.2), volume (giọng đọc, 1.0), max_speed (1.35)."""
     need("ffmpeg")
     need("ffprobe")
     video, srt, out = Path(cfg["video"]), Path(cfg["srt"]), Path(cfg["out"])

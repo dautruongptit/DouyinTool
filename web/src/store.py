@@ -8,6 +8,8 @@ import threading
 import time
 from pathlib import Path
 
+from douyin_core import douyin
+
 from . import config
 
 
@@ -37,10 +39,12 @@ PRIVATE_FOLDERS = ("video_le",)                          # tạo sẵn nhưng ch
 
 
 def guest_may_see(path: Path) -> bool:
-    """Khách chỉ được xem video nằm NGAY TRONG một thư mục công khai (so theo đường dẫn đã chuẩn hoá,
-    nên 'em_be/../upload/x.mp4' không lọt)."""
+    """Khách chỉ được xem video nằm trong một thư mục công khai, hoặc trong thư mục kênh (do tool tạo) ngay trong đó.
+    So theo đường dẫn đã chuẩn hoá, nên 'em_be/../upload/x.mp4' không lọt."""
     base = config.MEDIA_DIR.resolve()
-    return path.resolve().parent in {base / name for name in DEFAULT_FOLDERS}
+    parent = path.resolve().parent
+    public = {base / name for name in DEFAULT_FOLDERS}
+    return parent in public or (parent.parent in public and douyin.is_channel_folder(parent.name))
 
 
 def ensure_default_folders() -> None:
@@ -53,9 +57,13 @@ def ensure_default_folders() -> None:
 
 
 def list_media_folders() -> list:
-    """Các thư mục con trong /data/media (mỗi kênh một thư mục)."""
+    """Các thư mục con trong /data/media, kèm thư mục kênh nằm trong từng thư mục ("em_be/<tên>_<ID>_<username>")."""
     try:
-        return sorted(p.name for p in config.MEDIA_DIR.iterdir() if p.is_dir())
+        found = []
+        for top in sorted(p for p in config.MEDIA_DIR.iterdir() if p.is_dir()):
+            found.append(top.name)
+            found += [f"{top.name}/{d.name}" for d in douyin.video_dirs(top)[1:]]
+        return found
     except Exception:
         return []
 
@@ -118,13 +126,13 @@ def save_titles(new: dict) -> None:
 
 
 def list_videos(folder: str, limit: int = 1000) -> list:
-    """Video trong một thư mục media, MỚI TẢI VỀ NHẤT đứng trước: [{rel, name, mb, time}].
+    """Video trong một thư mục media (kể cả thư mục kênh nằm trong đó), MỚI TẢI VỀ NHẤT đứng trước: [{rel, name, mb, time}].
     time = lúc file được ghi xuống máy chủ (giây epoch)."""
     base = safe_media_path("")
     p = safe_media_path(folder)
     if not p.is_dir():
         return []
-    files = [f for f in p.iterdir() if f.is_file() and f.suffix.lower() in UPLOAD_EXT]
+    files = [f for d in douyin.video_dirs(p) for f in d.iterdir() if f.is_file() and f.suffix.lower() in UPLOAD_EXT]
     files.sort(key=lambda f: f.stat().st_mtime, reverse=True)
     titles = load_titles()
     return [{"rel": f.resolve().relative_to(base).as_posix(), "name": f.name, "title": titles.get(title_key(f.name), ""),

@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .common import Stopped
 from .compile import detect_cn_region, ensure_rapidocr, read_srt, run_compile, srt_mismatch, video_size
+from .compile import has_text, textless_cues, textless_report
 from .douyin import download_items, fetch_videos
 from .hybridsub import run_hybrid
 from .introcard import resolve_card
@@ -72,11 +73,11 @@ def zh_srt_path(video):
 
 def zh_sub(cfg, log, prog, stop):
     """Tạo phụ đề tiếng Trung khớp sub gốc (Whisper + OCR) cho 1 video -> subtitles/<tên video>.srt, bản cũ giữ .bak.
-    cfg: video, model. Trả về (file .srt, thông báo kết quả)."""
+    cfg: video, model, out (file .srt đích khác, vd trong thư mục chung của video). Trả về (file .srt, thông báo)."""
     video = Path(cfg["video"])
     if not video.is_file():
         raise RuntimeError("Không thấy video.")
-    out = zh_srt_path(video)
+    out = Path(cfg["out"]) if cfg.get("out") else zh_srt_path(video)
     out.parent.mkdir(exist_ok=True)
     old = backup(out)
     if old:
@@ -145,6 +146,9 @@ def sub_video(cfg, log, prog, stop):
     cues = read_srt(srt)
     if not cues:
         raise RuntimeError("Không đọc được câu nào trong file phụ đề. Cần file .srt có mốc thời gian.")
+    bad, total = textless_cues(srt)
+    if not any(has_text(t) for _, _, t in cues):
+        raise RuntimeError("Không xử lý được: file phụ đề không có câu nào là chữ.\n\n" + textless_report(bad, total, 15))
     if dub:                                          # báo thiếu giọng NGAY, đừng để chèn sub xong mới báo
         if cfg.get("voice") not in list_voices(cfg.get("models")):
             raise RuntimeError("Chưa có giọng đọc: mỗi giọng cần 2 file <tên>.onnx và <tên>.onnx.json trong thư mục giọng.")
@@ -161,6 +165,8 @@ def sub_video(cfg, log, prog, stop):
         own = subs / f"{video.stem}.vi.srt"
         shutil.copyfile(srt, own)
         log(f"Phụ đề: {len(cues)} câu.")
+        if bad:                                      # vẫn xuất; các câu này được bỏ qua và báo rõ
+            log(textless_report(bad, total))
         zh = zh_srt_path(video)
         if zh.is_file():
             warning = srt_mismatch(read_srt(zh), cues)

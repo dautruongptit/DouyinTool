@@ -465,3 +465,8 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
 .s-result:empty{display:none}
 .v7-steps{padding-left:22px;line-height:1.8}
 #v6_font_hint,#v6_voice_hint{overflow-wrap:anywhere}             /* đường dẫn thư mục giọng dài: không làm tràn ngang điện thoại */
+/* tab 1b: kênh đăng video */
+.chan{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;overflow-wrap:anywhere}
+.chan .muted{margin-top:4px}
+.chan a{display:block;margin-top:4px;color:#7ab7ff;font-size:13px}
+.chan .btns{margin-top:8px}

@@ -107,7 +107,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(fa
 $("cur_tab").textContent = document.querySelector(".tab.active").textContent;
 
 // ---------- poll job ----------
-const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_vsub", "v6_detect", "v6_zh", "v6_card_find"];
+const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_chan", "b_vsub", "v6_detect", "v6_zh", "v6_card_find"];
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
@@ -143,8 +143,13 @@ async function poll() {
 }
 
 function onFinish(status, result) {
+  if (state.kind === "chan") {
+    if (status === "done" && result) { $("l_result").textContent = result.message; showChannels(result.channels); }
+    else $("l_result").textContent = "Chưa xem được, bấm “Hiện nhật ký” để xem lý do.";
+  }
   if (state.kind === "links") {
     const box = $("l_result");
+    if (status === "done" && result) showChannels(result.channels);
     if (status === "done" && result && result.temp) {
       saveTemp(result, "l_result");                 // "Chỉ tải về máy": lưu về máy này, không có gì trên server
     } else if (status === "done" && result) {
@@ -170,7 +175,7 @@ function onFinish(status, result) {
     $("v6_result").textContent = "Đã điền vị trí chữ Trung. Bấm “Xem thử” để kiểm tra.";
   }
   if (state.kind === "vsub" && status === "done" && result && result.files) {
-    $("v6_result").innerHTML = escapeHtml(result.message) + result.files.map((f) =>
+    $("v6_result").innerHTML = escapeHtml(result.message).replace(/\n/g, "<br>") + result.files.map((f) =>
       '<br><a href="/api/download?rel=' + encodeURIComponent(f) + '">Tải về máy: ' + escapeHtml(f.split("/").pop()) + "</a>").join("");
     loadFolders().catch(() => {});
   }
@@ -219,6 +224,7 @@ $("b_list").onclick = async () => {
       folder: $("d_folder").value.trim(),
       limit: parseInt($("d_limit").value || "0", 10),
       thumbs: $("d_thumbs").checked,
+      by_channel: $("d_bych").checked,
     });
   } catch (e) { state.kind = null; toast(e.message); $("d_status").textContent = "Lỗi: " + e.message; }
 };
@@ -277,14 +283,65 @@ $("d_check_new").onclick = () => setAll(true, true);
 $("b_download").onclick = async () => {
   try {
     state.kind = "download";
-    await post("/api/douyin/download", { ids: Array.from(selected) });
+    await post("/api/douyin/download", { ids: Array.from(selected), by_channel: $("d_bych").checked });
   } catch (e) { state.kind = null; toast(e.message); }
 };
 
 // ---------- TAB 1b: video lẻ từ link ----------
 const DEVICE_ONLY = "__device__";       // khớp main.DEVICE_ONLY: chỉ tải về máy này, không lưu trên server
+// kênh đăng video của các link ở tab 1b; null = xoá khung. Tên kênh là chữ từ Douyin nên chỉ gán bằng textContent
+function showChannels(list) {
+  const box = $("l_chan");
+  box.textContent = "";
+  if (!list) return;
+  const make = (parent, tag, text, cls) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    if (cls) el.className = cls;
+    parent.appendChild(el);
+    return el;
+  };
+  if (!list.length) make(box, "div", "Không lấy được tên kênh (Douyin không trả đủ dữ liệu cho video này).", "muted");
+  list.forEach((c) => {
+    const card = make(box, "div", "", "chan");
+    make(card, "b", c.name);
+    make(card, "div", "ID kênh: " + (c.id || "?") + " • Username: " + (c.username || "?") + " • " + c.count + " video trong các link đã dán", "muted");
+    if (!c.url) return;
+    const a = make(card, "a", c.url);
+    a.href = c.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    const row = make(card, "div", "", "btns");
+    const all = make(row, "button", "Tải cả kênh này", "primary small");
+    all.type = "button";
+    all.onclick = () => {
+      $("d_url").value = c.url;
+      const where = $("l_folder").value;                  // cùng thư mục thì tab 1 dùng lại đúng thư mục kênh
+      $("d_folder").value = where === DEVICE_ONLY ? "" : where;
+      document.querySelector('.tab[data-tab="t1"]').click();
+      toast("Đã điền link kênh " + c.name + " vào tab 1. Bấm “1. Lấy danh sách video” (chỉ tải kênh đã được tác giả đồng ý).");
+    };
+    const copy = make(row, "button", "Chép link kênh", "small");
+    copy.type = "button";
+    copy.onclick = () => (navigator.clipboard ? navigator.clipboard.writeText(c.url) : Promise.reject())
+      .then(() => toast("Đã chép link kênh."))
+      .catch(() => toast("Trình duyệt không cho chép, hãy nhấn giữ vào link để chép."));
+  });
+}
+
+$("b_chan").onclick = async () => {
+  const box = $("l_result");
+  showChannels(null);
+  box.textContent = "Đang gửi yêu cầu lên máy chủ...";
+  try {
+    await post("/api/douyin/links", { text: $("l_text").value, info_only: true });
+    state.kind = "chan";
+    state.lastBusy = true;
+    box.textContent = "Đang xem tên kênh... xem tiến độ ở dưới.";
+  } catch (e) { box.textContent = "Lỗi: " + e.message; toast(e.message); }
+};
+
 $("b_links").onclick = async () => {
   const b = $("b_links"), box = $("l_result");
+  showChannels(null);
   state.sending = true;
   b.disabled = true;                                  // phản hồi ngay khi chạm, kể cả khi mạng chậm
   b.textContent = "Đang gửi...";
@@ -293,7 +350,7 @@ $("b_links").onclick = async () => {
   const timer = setTimeout(() => giveUp.abort(), 30000);
   try {
     await api("/api/douyin/links", { method: "POST", signal: giveUp.signal, body: JSON.stringify({
-      text: $("l_text").value, folder: $("l_folder").value, thumbs: $("l_thumbs").checked,
+      text: $("l_text").value, folder: $("l_folder").value, thumbs: $("l_thumbs").checked, by_channel: $("l_bych").checked,
     }) });
     state.kind = "links";
     state.lastBusy = true;
@@ -852,9 +909,10 @@ async function v6Video(say = v6Say) {
 }
 function v6CardBody() {
   if (!v6Card) return {};
+  const clean = $("v6_card_clean").checked;
   const from = $("v6_card_from").value, to = $("v6_card_to").value;
   if ((from === "") !== (to === "")) throw new Error("Điền cả hai ô giây của thẻ chữ, hoặc để trống cả hai cho tool tự dò.");
-  const body = { card: v6Card };
+  const body = { card: v6Card, card_clean: clean };
   if (from === "") return body;
   body.card_from = parseFloat(from);
   body.card_to = parseFloat(to);
@@ -869,7 +927,7 @@ async function v6Body() {
     top: parseFloat($("v6_top").value || "88"), height: parseFloat($("v6_height").value || "9"),
     size: parseFloat($("v6_size").value || "7"), font: $("v6_font").value, wm: $("v6_wm").value.trim(),
     bg: parseInt($("v6_bg").value || "100", 10), blur: $("v6_blur").checked,
-    voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "10", 10),
+    voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "20", 10),
     ...v6CardBody(),
   };
 }

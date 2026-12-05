@@ -294,7 +294,8 @@ def whisper_spans(path, model_size, lang, device_pref, log, prog, stop):
                 language=getattr(info, "language", lang))
 
 def run_transcribe(cfg, log, prog, stop):
-    """cfg: src, model, lang, task('transcribe'|'translate'), device('auto'|'cpu'), skip, txt"""
+    """cfg: src, model, lang, task('transcribe'|'translate'), device('auto'|'cpu'), skip, txt,
+    out_dir (nơi ghi .srt; bỏ trống = thư mục 'subtitles' cạnh video)"""
     files = collect_media(cfg["src"])
     if not files:
         raise RuntimeError("Không tìm thấy video/âm thanh nào.")
@@ -344,7 +345,7 @@ def run_transcribe(cfg, log, prog, stop):
     for idx, f in enumerate(files, 1):
         if stop.is_set():
             raise Stopped()
-        out_dir = f.parent / "subtitles"
+        out_dir = Path(cfg["out_dir"]) if cfg.get("out_dir") else f.parent / "subtitles"
         out_dir.mkdir(exist_ok=True)
         srt = out_dir / (f.stem + (".en" if cfg["task"] == "translate" else "") + ".srt")
         if cfg["skip"] and srt.exists():
@@ -394,4 +395,5 @@ def run_transcribe(cfg, log, prog, stop):
         results.append(srt)
         done += 1
         prog(1000, 1000)
-    return f"Xong {done} file phụ đề. Lưu trong thư mục 'subtitles' cạnh video."
+    where = cfg.get("out_dir") or "thư mục 'subtitles' cạnh video"
+    return f"Xong {done} file phụ đề. Lưu trong {where}."

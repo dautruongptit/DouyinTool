@@ -9,6 +9,9 @@ DouyinTool/
 │  ├─ compile.py           ghép video + watermark, che chữ, phụ đề Việt
 │  ├─ titles.py            dò + dịch chữ tiêu đề trong video (OCR)
 │  ├─ introcard.py         dò thẻ chữ Trung mở đầu, chuẩn bị ảnh thay thế
+│  ├─ workspace.py         thư mục chung của một video (sub, ảnh thẻ, video xuất)
+│  ├─ review.py            ghép sub Trung / Việt, tìm câu lỗi, lưu
+│  ├─ batch.py             chuẩn bị và xuất nhiều video
 │  └─ subtitles.py         Whisper → SRT (GPU nếu có), tải model, ngắt câu
 ├─ desktop/                BẢN MÁY TÍNH (Windows, GPU RTX)
 │  ├─ douyin_tool.py     giao diện Tkinter

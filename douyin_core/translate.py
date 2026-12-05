@@ -57,7 +57,7 @@ def google_translate(texts, log, prog, stop, post=None):
                      data={"q": NEWLINE.join(lines)}, timeout=30)
             if r.status_code == 429:
                 raise RuntimeError("Google đang CHẶN yêu cầu từ mạng của bạn (429 - quá nhiều yêu cầu). Chờ vài giờ rồi "
-                                   "thử lại, tắt VPN nếu đang bật, hoặc chọn cách khác: 'API Claude' / 'Tự đưa file vào'.")
+                                   "thử lại, tắt VPN nếu đang bật, hoặc tự dịch file .srt rồi chọn file đó vào tool.")
             r.raise_for_status()
             vi = "".join(part[0] for part in r.json()[0] if part and part[0]).strip().split(NEWLINE)
         except RuntimeError:

@@ -37,13 +37,48 @@ Quy trình chung: **Tải video Douyin → Ghép thành video dài có watermark
 
 Bản máy tính đánh số: 1, 1b (tải video từ link), 2, 3.
 
+### Thư mục theo kênh (tab 1 và 1b, máy tính và web)
+Ô **Lưu vào thư mục con của từng kênh** (web: *Thư mục con theo kênh*) bật sẵn. Video vào thư mục `<tên kênh>_<ID kênh>_<username>` nằm trong thư mục lưu bạn chọn, ví dụ `小小梦工厂 看动画学英语_2376519771776668_88951274316`. *ID kênh* là mã số tài khoản, *username* là ID Douyin (抖音号).
+- Đã tải video nào rồi (ở thư mục lưu hoặc thư mục kênh bên trong) thì tool bỏ qua, không tải lại, không dời chỗ.
+- Thư mục lưu nên là thư mục chung (ví dụ `...\Download douyin`), đừng là thư mục riêng của một kênh, kẻo bị lồng hai lớp.
+- Không lấy được ID kênh (Douyin không trả đủ dữ liệu) thì video lưu thẳng vào thư mục lưu, nhật ký có báo.
+- Tab 2 (ghép video) lấy video trong đúng thư mục đã chọn, nên chọn thư mục của kênh.
+
+### Xem kênh của một video (tab "1b", máy tính và web)
+Dán link video rồi bấm **Xem tên kênh** (không tải gì) hoặc **Tải video**. Khung *Kênh đăng video* hiện tên kênh, ID kênh, username và link trang kênh.
+- **Tải cả kênh này:** điền link kênh sang tab 1; bấm *1. Lấy danh sách video* để tiếp tục. Chỉ tải kênh đã được tác giả đồng ý.
+- **Chép link kênh** / **Mở trang kênh** (web: bấm vào link).
+- Khi Douyin không trả đủ dữ liệu (tool phải lấy video từ trình phát) thì không có tên kênh.
+
 ### Tab "3. Sub Douyin" (làm một video)
 1. **Chọn video...** (hoặc **kéo thả** video, file `.srt`, hay cả hai vào cửa sổ).
-2. **Bước 1:** *Tạo sub tiếng Trung*, hoặc *Tạo sub khớp sub gốc (Whisper + OCR)* nếu video có sub in sẵn.
-3. Dịch file `.srt` tiếng Trung ở ngoài (Subtitle Edit, nhờ người dịch...), rồi bấm **Chọn file .vi.srt...** ở Bước 1, cạnh *Mở thư mục phụ đề* (hoặc lưu sẵn thành `subtitles/<tên video>.vi.srt`). Chọn lại file khác bất cứ lúc nào; bấm **✕** cạnh tên file để xóa (bản `.bak` vẫn giữ). Nếu sub Trung và sub Việt lệch số câu, tool hiện cảnh báo đỏ kèm mốc giây. Watermark mặc định tắt; đóng tool thì chỉ nhớ đường dẫn video.
-4. **Bước 2:** chỉnh phụ đề (cỡ chữ, *Nền đen sau chữ*, *Làm mờ chữ Trung*, *Font chữ sub*, *Xem thử 1 khung hình*; vị trí chữ Trung tự dò khi xuất) và giọng thuyết minh (*Nghe thử giọng*), rồi bấm một trong ba nút. *Nền đen sau chữ (%)* là độ đậm của hộp đen bo góc sau câu tiếng Việt; mặc định 100 (đen đặc, che hẳn chữ Trung). Muốn nền trong mờ như 75 thì tích thêm *Làm mờ chữ Trung* (mặc định tắt), nếu không chữ Trung sẽ hiện xuyên qua nền.
 
-| Nút | File trong thư mục `sub_viet` | Nội dung |
+**Mỗi video một thư mục (bản máy tính).** Khi bạn tạo sub, chọn file `.vi.srt`, dò thẻ chữ hoặc xuất, tool tạo thư mục `<ngày đăng>_<tên truyện>_<6 số cuối ID>` (ví dụ `20260728_种梨_112155`) ngay trong thư mục đang chứa video và **chuyển video vào đó**. Mọi file nằm chung, không có thư mục con:
+
+| File | Nội dung |
+|---|---|
+| `<tên>.mp4` | video gốc |
+| `<tên>.srt` / `<tên>.vi.srt` | phụ đề tiếng Trung / tiếng Việt |
+| `<tên>_the_goc.png` / `<tên>_the_vi.*` | ảnh thẻ mở đầu / ảnh đã dịch bạn chọn |
+| `<tên>_thumbnail.png` | ảnh minh hoạ của video (tải kèm ở tab 1 / 1b) |
+| `<tên>_vi.mp4`, `<tên>_thuyetminh.mp4`, `<tên>_vi_thuyetminh.mp4` | video xuất |
+
+- File cũ của video đó trong `subtitles/`, `the_chu/`, `sub_viet/` (và thumbnail) được chuyển vào luôn; file tên khác thì giữ nguyên.
+- Tên thư mục bạn đổi tuỳ ý, tool vẫn nhận ra nhờ các file bên trong (khi đã có phụ đề hoặc ảnh thẻ).
+- Video gom từ trước mà chưa có thumbnail: dán lại link ở tab 1b (thư mục lưu như cũ) rồi bấm *Tải video*; video không tải lại, chỉ thêm thumbnail.
+- Tab 1 / 1b vẫn coi video đã chuyển là "đã tải". Tab 2 (ghép video) chỉ lấy video nằm trực tiếp trong thư mục bạn chọn.
+- Đang mở video trong VLC hay phần mềm khác thì tool báo lỗi và không chuyển gì; đóng lại rồi bấm làm lại.
+2. **Bước 1:** *Tạo sub tiếng Trung*, hoặc *Tạo sub khớp sub gốc (Whisper + OCR)* nếu video có sub in sẵn.
+3. Bấm **Dịch sang tiếng Việt (Google)** (miễn phí, lời thoại được gửi lên Google; Google có lúc chặn vì gửi nhiều, lỗi 429, chờ vài giờ rồi thử lại). Bản dịch máy nên soát lại. Hoặc dịch file `.srt` tiếng Trung ở ngoài (Subtitle Edit, nhờ người dịch...), rồi bấm **Chọn file .vi.srt...** ở Bước 1, cạnh *Mở thư mục video* (tool chép file vào thư mục của video). Chọn lại file khác bất cứ lúc nào; bấm **✕** cạnh tên file để xóa (bản `.bak` vẫn giữ). Nếu sub Trung và sub Việt lệch số câu, tool hiện cảnh báo đỏ kèm mốc giây. Watermark mặc định tắt; đóng tool thì chỉ nhớ đường dẫn video.
+4. **Bước 2 (tùy chỉnh, để mặc định cũng chạy được):** ba thẻ nhỏ:
+   - *Phụ đề Việt*: cỡ chữ, *Font chữ sub*, *Nền đen sau chữ*, *Làm mờ chữ Trung*, *Xem thử 1 khung hình*; vị trí chữ Trung tự dò khi xuất (bỏ tích thì hai ô số mới mở ra để đặt tay). *Nền đen sau chữ (%)* là độ đậm của hộp đen bo góc sau câu tiếng Việt; mặc định 100 (đen đặc, che hẳn chữ Trung). Muốn nền trong mờ như 75 thì tích thêm *Làm mờ chữ Trung* (mặc định tắt), nếu không chữ Trung sẽ hiện xuyên qua nền.
+   - *Thẻ chữ mở đầu*: thay đoạn giới thiệu nền đen chữ Trung bằng ảnh (xem mục riêng ở dưới).
+   - *Thuyết minh*: chọn giọng, *Nghe thử giọng*, mức giữ tiếng gốc.
+5. **Bước 3:** bấm một trong ba nút xuất.
+
+**Câu sub không phải chữ** (chỉ ♪, ký hiệu, bỏ trống): tool bỏ qua câu đó (không chèn sub, không che chữ Trung, không đọc) và báo lỗi liệt kê số câu, mốc giờ khi bạn chọn file và sau khi xuất; Bước 1 cũng có dòng cảnh báo. Muốn có phụ đề thì ghi chữ vào các câu đó rồi xuất lại.
+
+| Nút | File trong thư mục của video | Nội dung |
 |---|---|---|
 | **Xuất sub + thuyết minh** | `<tên>_vi_thuyetminh.mp4` | che chữ Trung, chèn sub Việt và đọc thuyết minh |
 | **Chỉ sub** | `<tên>_vi.mp4` | che chữ Trung, chèn sub Việt, giữ tiếng gốc |
@@ -53,16 +88,32 @@ Tên video đã xuất hiện ngay dưới hàng nút; bấm vào tên để m�
 
 Xuất lại khi video cũ đang mở trong VLC (hoặc trình xem video khác): tool hỏi *Ghi đè?*, đóng trình xem đó rồi ghi đè đúng tên cũ. Chương trình khác (ví dụ phần mềm dựng video) đang mở file thì bạn tự đóng; tool không ghi đè khi file còn đang mở.
 
+### Soát sub (máy tính)
+Ở Bước 1 bấm **Soát sub...** (hoặc nhấp đôi một dòng ở tab 4). Bảng hiện từng câu tiếng Trung và tiếng Việt; câu có vấn đề tô đỏ: *Chưa có bản dịch*, *Bỏ trống*, *Không phải chữ*, *Còn chữ Trung*, *Dài, đọc không kịp*. Tích *Chỉ hiện câu có vấn đề* để sửa nhanh. Sửa ở ô bên dưới (Ctrl+Enter sang câu sau), **Xem khung hình** (hoặc nhấp đôi) để xem cảnh đó, rồi **Lưu file** (Ctrl+S). Bản cũ giữ `.bak`.
+
+### Làm hàng loạt (máy tính, tab 4)
+1. **Thêm video...** hoặc **Thêm cả thư mục...** (lấy cả thư mục kênh bên trong, bỏ video đã xuất). Đang ở tab 4 thì kéo thả video vào được.
+2. **Chuẩn bị tất cả:** mỗi video được gom vào thư mục riêng, tạo sub tiếng Trung, cắt ảnh thẻ mở đầu, dịch bằng Google (bỏ tích nếu tự dịch).
+3. Soát sub từng video; muốn thay thẻ mở đầu thì đặt ảnh đã dịch tên `<tên video>_the_vi.png` vào thư mục video (hoặc mở ở tab 3 rồi bấm *Chọn ảnh...*).
+4. **Xuất tất cả:** font, cỡ chữ, giọng đọc lấy theo tab 3. Video chưa có sub Việt hoặc đã xuất rồi thì bỏ qua (tích *Xuất lại* để làm lại). Có thể để chạy qua đêm; máy đừng để ngủ.
+
+Một video lỗi thì tool ghi ở cột *Kết quả* và làm tiếp video sau.
+
 ### Thay thẻ chữ Trung mở đầu bằng ảnh (máy tính tab 3, web tab 6)
 Dùng cho đoạn giới thiệu nền đen chữ Trung (tên truyện, tác giả...). Bạn làm sẵn một ảnh tiếng Việt, nên cùng tỉ lệ với video (thường là 16:9; khác tỉ lệ thì tool chèn viền đen).
+
+Cách nhanh nhất để có ảnh thay thế (bản máy tính): dò ra thẻ chữ thì tool **cắt sẵn ảnh thẻ gốc** `<tên>_the_goc.png` vào thư mục của video (giữ nguyên độ phân giải). Bấm vào đường dẫn *Ảnh thẻ gốc đã lưu* (ở Bước 1) để mở thư mục. Mở ảnh, dịch chữ Trung trên ảnh sang tiếng Việt (Photoshop, Canva, Paint...), lưu đè hoặc lưu thành file mới (tool không ghi đè ảnh đã có), rồi chọn làm *Ảnh thay thế* — kích thước đã khớp sẵn với video.
 
 1. Chọn ảnh. Máy tính: khung *Thẻ chữ Trung mở đầu: thay bằng ảnh* ở Bước 2. Web: ô *Ảnh thay thẻ chữ Trung mở đầu* ở tab 6.
 2. Thẻ chữ mỗi video nằm ở một chỗ khác nhau. Để trống hai ô giây thì tool **tự dò khi xuất**. Muốn xem trước thì bấm **Tự dò giây xuất hiện** (web: *Tự dò giây xuất hiện thẻ chữ*): tool điền hai ô và hiện khung hình vừa tìm được. Sai thì sửa số.
 3. Xuất video như thường.
 
+Trên bản máy tính, hai ô giây này còn được **điền sẵn ngay khi bạn tạo sub ở Bước 1** (tool dò luôn thẻ chữ mở đầu cho tiện); chỉ cần chọn ảnh là xong. Nếu chưa chọn ảnh mà bấm xuất ở Bước 3, tool **hỏi có thay không**: *Yes* chọn ảnh rồi xuất, *No* xuất và giữ nguyên thẻ chữ Trung, *Cancel* chưa xuất. Video chưa dò lần nào thì tool dò ngay lúc xuất.
+
 - Chỉ tự dò được thẻ **nền gần đen, chữ sáng, trong 90 giây đầu**. Thẻ kiểu khác: mở video xem giây bắt đầu, giây kết thúc rồi điền tay. Không dò được thì tool báo lỗi, không tự bỏ qua ảnh.
-- Trong đoạn đó ảnh phủ kín khung hình (che cả phụ đề), watermark nếu bật vẫn nằm trên. Mọi thứ có trên ảnh, kể cả dấu nhỏ ở góc, đều vào video.
-- Đổi sang video khác thì ảnh và hai ô giây tự xóa.
+- Trong đoạn đó ảnh phủ kín khung hình (che cả phụ đề), watermark nếu bật vẫn nằm trên. Mọi thứ có trên ảnh đều vào video.
+- **Dấu ✦ của Gemini** ở góc dưới bên phải được tự xóa khi chèn (máy tính luôn làm; web có ô *Xóa dấu ✦*, bật sẵn). File ảnh gốc giữ nguyên; chỉ xóa đúng hình ✦ ở góc đó, dấu hay logo khác thì tự sửa ảnh. Dấu ẩn đánh dấu ảnh AI của Google (SynthID) không bị ảnh hưởng.
+- Đổi sang video khác thì ảnh và hai ô giây tự xóa. Bản máy tính: ảnh bạn chọn được chép vào thư mục video thành `<tên>_the_vi.*`, lần sau mở video đó tool chọn sẵn.
 
 ### Thông báo khi Em bé có video mới
 Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → bấm nút chuông **🔕** → **Cho phép**. Sẽ có một thông báo thử ngay. iPhone phải thêm trang vào màn hình chính (iOS 16.4+) rồi mở từ biểu tượng.
@@ -99,7 +150,7 @@ Dùng: mở riêng một video (địa chỉ có `/video/...` hoặc `modal_id=.
 Giới hạn: chỉ video có sub chữ Trung in sẵn trên hình; chữ dọc hoặc chữ giữa màn hình không được dịch; mỗi lúc máy chủ làm một việc, đang tải / ghép video thì extension báo bận; đổi sang video khác trong lúc đang dịch thì việc cũ bị dừng. Lời thoại được gửi lên Google Translate (hoặc Claude nếu chọn, tính phí theo API key). Chỉ dùng để xem, video tải về bị xoá ngay sau khi đọc xong.
 
 ### Lồng thuyết minh tiếng Việt (bản máy tính)
-Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, và giảm tiếng gốc từ lúc đọc tới hết câu thoại gốc. Ô **"Giữ lại tiếng gốc khi đang đọc (%)"** mặc định **10**; đặt **5** nếu muốn nhỏ hơn nữa, 0 là tắt hẳn (mất cả nhạc nền trong lúc đó). Video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
+Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, và giảm tiếng gốc từ lúc đọc tới hết câu thoại gốc. Ô **"Giữ lại tiếng gốc khi đang đọc (%)"** mặc định **20**; đặt **10** hoặc **5** nếu muốn nhỏ hơn, 0 là tắt hẳn (mất cả nhạc nền trong lúc đó). Video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
 
 ### Sub tiếng Trung khớp sub gốc (máy tính và web)
 Bản máy tính: tab **Sub Douyin**, bước 1. Bản web: tab **6. Sub Việt + thuyết minh**, ngay dưới ô chọn video (chạy bằng CPU nên khá lâu; lần đầu dùng một model thì server phải tải model đó về). Với video có sub Trung in sẵn trên hình, bấm **Tạo sub khớp sub gốc (Whisper + OCR)** thay cho nút nghe giọng nói. File nằm ở `subtitles/<tên video>.srt` cạnh video, bản cũ giữ `.bak`. Câu hiện và tắt đúng lúc sub gốc, đúng mặt chữ. Tự chọn thiết bị: có card NVIDIA (và `paddleocr`) thì chạy GPU; không có thì chạy CPU bằng RapidOCR, chậm hơn khoảng 4 lần. Lần đầu có GPU tải thêm 2 model OCR (~170MB). Nên mở file soát lại, nhất là dòng chú thích của tác giả. Muốn so sánh với bản Whisper: `py -3.13 tools/sub_hybrid.py "video.mp4"`.
@@ -166,7 +217,16 @@ Lưu ý:
 - Mỗi lúc chỉ chạy **một** việc nặng.
 - Các tính năng mới của lõi 2.8–2.9 (che vùng, phụ đề Việt, dò chữ, thẻ chữ) **chưa có giao diện trên web**; hiện chỉ dùng được ở bản máy tính.
 
+### Xuất bằng card đồ họa (máy tính)
+Tool tự chọn, nhật ký ghi *mã hoá bằng ...*:
+- **Card NVIDIA:** cần driver đủ mới cho bản ffmpeg đang cài (ffmpeg 9 đòi driver **610 trở lên**). Driver cũ hơn thì tool bỏ qua card. Cập nhật driver qua GeForce Experience / NVIDIA App hoặc trang nvidia.com rồi mở lại tool.
+- **Chip đồ họa Intel:** dùng cho video từ 720p; video nhỏ hơn thì CPU nhanh ngang và file nhỏ hơn.
+- Muốn luôn dùng CPU (file nhỏ hơn): đặt biến môi trường `DOUYIN_ENCODER=cpu`.
+
+Phần lớn thời gian xuất là vẽ phụ đề, che chữ (chạy trên CPU), nên card chỉ rút ngắn được một phần.
+
 ## 4. Quy tắc phát triển
+- Sửa xong thì bấm `Chay kiem thu.bat` (hoặc `py -3.13 -m unittest discover -s tests -t tests`). Phải thấy `OK`.
 
 1. **Nghiệp vụ chỉ viết trong `douyin_core/`.** `desktop/` và `web/` chỉ lo giao diện: thu thập lựa chọn, gọi hàm lõi, hiển thị kết quả. Không chép logic sang giao diện, và lõi không được import Tkinter hay FastAPI.
 2. **Hợp đồng gọi hàm:** `fn(cfg, log, prog, stop[, wait_user])`. `cfg` là dict cấu hình, `log(msg)` ghi nhật ký, `prog(value, max)` báo tiến độ, `stop` là `threading.Event` (bật thì ném `Stopped`).

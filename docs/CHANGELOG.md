@@ -19,6 +19,38 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.5.0
+
+**Thêm**
+- [Lõi] Xuất video **tự dùng phần cứng**: card NVIDIA (NVENC) nếu chạy được; không thì chip đồ họa Intel (Quick Sync) cho khung từ 720p trở lên; còn lại CPU. Phần cứng lỗi thì tự làm lại bằng CPU. Đo trên máy phát triển với 1080p: nhanh hơn khoảng 16%, file to hơn khoảng 14%.
+- [Lõi][Máy tính] **Soát sub** (tab 3): bảng Trung / Việt từng câu, lọc câu có vấn đề (thiếu, trống, không phải chữ, còn chữ Trung, dài đọc không kịp), sửa tại chỗ, xem khung hình, lưu `.vi.srt` (giữ `.bak`). (`review.py`, `desktop/soat_sub.py`)
+- [Lõi][Máy tính] Tab **"4. Làm hàng loạt"**: chọn nhiều video hoặc cả thư mục → *Chuẩn bị tất cả* (gom thư mục, tạo sub Trung, cắt ảnh thẻ, dịch) → soát → *Xuất tất cả*. Một video lỗi thì làm tiếp video sau; Google chặn thì thôi gửi. (`batch.py`, `desktop/hang_loat.py`)
+- Bộ **kiểm thử** trong `tests/`; bấm `Chay kiem thu.bat` để chạy (không cần mạng, không đụng dữ liệu thật).
+- [Máy tính] Nút **Dịch sang tiếng Việt (Google)** ở Bước 1 tab "3. Sub Douyin": dịch sub tiếng Trung thành `.vi.srt` ngay trong tool, báo các câu còn chữ Trung hoặc không phải chữ. Lời thoại được gửi lên Google.
+- [Lõi][Web][Máy tính] Câu sub Việt **không phải chữ** (chỉ ♪, ký hiệu, thẻ định dạng hoặc bỏ trống) thì không chèn phụ đề, không thuyết minh, giữ nguyên hình và tiếng gốc; báo chi tiết số câu, mốc giờ, nội dung. Cả file không có chữ thì không xử lý.
+- [Lõi][Máy tính] Tab "1b" **tải kèm thumbnail PNG** (theo ô *Tải kèm thumbnail* ở tab 1, bật sẵn). Gom video ở tab 3 thì thumbnail đi theo (`<tên>_thumbnail.png`); tải lại link của video đã gom thì thumbnail được thêm vào cạnh video.
+- [Lõi][Web][Máy tính] Ảnh thay thẻ chữ mở đầu: tự **xóa dấu ✦** (dấu Gemini đóng ở góc dưới bên phải ảnh) khi chèn vào video. File ảnh của bạn không bị sửa. Máy tính luôn bật; bản web có ô tích (bật sẵn).
+- [Lõi][Máy tính] Tab "3. Sub Douyin": **mỗi video một thư mục** `<ngày đăng>_<tên truyện>_<6 số cuối ID>`. Video được chuyển vào đó cùng phụ đề Trung / Việt, ảnh thẻ gốc, ảnh đã dịch và video xuất, không có thư mục con; file cũ ở `subtitles/`, `the_chu/`, `sub_viet/` được chuyển theo. Tab 1 / 1b vẫn nhận là đã tải. (`douyin_core/workspace.py`)
+- [Lõi][Web][Máy tính] Tab "1b. Tải video từ link": hiện **kênh đăng video** (tên kênh, ID kênh, username, link trang kênh). Nút **Xem tên kênh** (không tải gì) và **Tải cả kênh này** (điền link sang tab 1).
+- [Lõi][Web][Máy tính] Tab 1 và 1b: tải vào **thư mục con của từng kênh** `<tên kênh>_<ID kênh>_<username>` (mặc định bật, tắt được). Video đã tải trước đó được nhận ra, không tải lại, không bị dời. Kênh đổi tên vẫn dùng lại thư mục cũ (nhận theo ID kênh). Thư mục quá sâu trên Windows thì tiêu đề trong tên file được rút ngắn.
+- [Web] Danh sách video của một thư mục gồm cả video trong thư mục kênh bên trong; khách xem được video trong thư mục kênh nằm trong thư mục công khai; thông báo "Em bé" tính cả thư mục kênh. Tab 1 để trống tên thư mục thì mỗi kênh có thư mục riêng ngay trong media.
+- [Máy tính] Khi tạo sub ở Bước 1 (cả "Tạo sub tiếng Trung" lẫn "Tạo sub khớp sub gốc"), tool **dò luôn thẻ chữ Trung mở đầu** và điền sẵn giây vào thẻ "Thẻ chữ mở đầu", khỏi bấm "Tự dò" riêng. Máy tính luôn bật.
+- [Máy tính] Đường dẫn **ảnh thẻ gốc đã lưu** hiện ở Bước 1 và thẻ "Thẻ chữ mở đầu", bấm vào để mở thư mục.
+- [Máy tính] Bước 3: video có thẻ chữ mở đầu mà chưa chọn ảnh thì có dòng báo màu cam (bấm để chọn ảnh), và **khi xuất tool hỏi có thay không** (Yes: chọn ảnh rồi xuất / No: giữ nguyên / Cancel: chưa xuất). Video chưa dò lần nào thì được dò ngay lúc xuất.
+- [Máy tính] Dò ra thẻ chữ mở đầu thì **cắt luôn ảnh thẻ gốc** (giữ nguyên độ phân giải video, lưu trong thư mục `the_chu/` cạnh video). Bạn chỉ việc dịch chữ Trung trên ảnh đó sang tiếng Việt rồi chọn nó làm "Ảnh thay thế" — kích thước khớp sẵn, dán vào là vừa khung. Ảnh đã có thì không bị ghi đè khi dò lại.
+
+**Thay đổi**
+- [Máy tính] Dọn lại giao diện cho gọn, dễ nhìn:
+  - Cửa sổ tự vừa màn hình (không còn bị tràn xuống dưới thanh taskbar), **nhớ cỡ, vị trí và tab** của lần dùng trước.
+  - Tab nào dài hơn cửa sổ thì có **thanh cuộn** (lăn chuột được), không bị cắt mất nút ở cuối.
+  - Nút chính của mỗi tab (Lấy danh sách, Tải video, Render, Xuất sub...) tô **nền tím** cho nổi, mờ đi khi đang chạy.
+  - Tab "3. Sub Douyin" gộp phần tùy chỉnh (phụ đề / thẻ chữ mở đầu / thuyết minh) vào **3 thẻ nhỏ**, thẻ đang chọn tô nền tím giống thanh tab trên; thẻ "Thẻ chữ mở đầu" hiện dấu ✔ và báo ngay cạnh nút xuất khi đã chọn ảnh.
+  - Nút **Phóng to / Thu nhỏ nhật ký** để xem log dài hơn khi cần.
+
+- [Lõi][Web][Máy tính] Mức tiếng gốc giữ lại khi đọc thuyết minh: mặc định **20%** (trước là 10%). Vẫn chỉnh được ở ô "Giữ lại tiếng gốc khi đang đọc (%)".
+
+**Cập nhật trên server:** như thường (`git pull && docker compose build && docker compose up -d`).
+
 ## 6.4.0
 
 **Thêm**

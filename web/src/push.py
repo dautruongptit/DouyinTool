@@ -14,6 +14,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlparse
 
+from douyin_core.douyin import video_dirs
+
 VIDEO_EXT = {".mp4", ".mov", ".mkv", ".webm"}
 MAX_SUBS = 200
 MAX_PER_HOUR = 10          # số lần đăng ký tối đa của một địa chỉ trong 1 giờ
@@ -132,9 +134,11 @@ class FolderWatcher:
         self.push, self.interval, self.settle = push, interval, settle
 
     def _videos(self, now: float) -> dict:
-        """{tên: đã ghi xong chưa}. File đang tải có đuôi .part nên không tính."""
+        """{tên: đã ghi xong chưa}, kể cả video trong thư mục kênh. File đang tải có đuôi .part nên không tính."""
+        if not self.folder.is_dir():
+            raise OSError(f"Chưa có thư mục {self.folder}")      # ổ chưa gắn: giữ nguyên trạng thái cũ
         return {f.name: now - f.stat().st_mtime >= self.settle
-                for f in self.folder.iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXT}
+                for d in video_dirs(self.folder) for f in d.iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXT}
 
     def check(self, now: float = None, **send_kw) -> list:
         """Quét một lần. Trả danh sách video mới vừa báo."""

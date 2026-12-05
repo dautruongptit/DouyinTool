@@ -141,8 +141,97 @@ def find_srt(folder, stem):
             return p
     return None
 
-def read_srt(path):
-    """Đọc SRT -> list (bắt đầu_s, kết_thúc_s, chữ)."""
+TAGS = re.compile(r"<[^>]*>|\{\\[^}]*\}")                # thẻ định dạng trong SRT: <i>...</i>, {\an8}
+
+
+ENCODER_NAMES = {"h264_nvenc": "card NVIDIA (NVENC)", "h264_qsv": "chip đồ họa Intel (Quick Sync)",
+                 "libx264": "CPU"}
+QSV_MIN_PIXELS = 1280 * 720       # khung nhỏ hơn thì Quick Sync không nhanh hơn CPU mà file lại to hơn (đã đo)
+_encoder_works = {}
+
+
+def encoder_args(name, crf):
+    """Tham số mã hoá hình của ffmpeg; chất lượng giữ tương đương libx264 ở `crf` đã chọn."""
+    if name == "h264_nvenc":
+        return ["-c:v", name, "-preset", "p5", "-tune", "hq", "-rc", "vbr", "-cq", str(int(crf) + 2), "-b:v", "0",
+                "-pix_fmt", "yuv420p"]
+    if name == "h264_qsv":
+        return ["-c:v", name, "-preset", "veryfast", "-global_quality", str(int(crf) + 2), "-pix_fmt", "nv12"]
+    return ["-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-pix_fmt", "yuv420p"]
+
+
+def encoder_works(name):
+    """Mã hoá thử một đoạn rất ngắn (có tên trong ffmpeg chưa chắc chạy được: thiếu card, driver cũ...)."""
+    if name not in _encoder_works:
+        try:
+            r = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i",
+                                "color=s=640x360:d=0.2", *encoder_args(name, 23), "-f", "null", "-"],
+                               capture_output=True, timeout=30, creationflags=NO_WINDOW)
+            _encoder_works[name] = r.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _encoder_works[name] = False
+    return _encoder_works[name]
+
+
+def pick_encoder(w, h, choice=None):
+    """Bộ mã hoá cho khung w x h. choice (hoặc biến môi trường DOUYIN_ENCODER): "auto" | "cpu" | tên bộ mã hoá."""
+    choice = choice or os.environ.get("DOUYIN_ENCODER") or "auto"
+    if choice == "cpu":
+        return "libx264"
+    if choice != "auto":
+        return choice if encoder_works(choice) else "libx264"
+    if encoder_works("h264_nvenc"):
+        return "h264_nvenc"
+    if w * h >= QSV_MIN_PIXELS and encoder_works("h264_qsv"):
+        return "h264_qsv"
+    return "libx264"
+
+
+def has_text(text):
+    """Câu sub có chữ hoặc số không (chỉ có ♪, dấu câu, ký hiệu, thẻ định dạng hay bỏ trống thì không)."""
+    return any(c.isalnum() for c in TAGS.sub("", text or ""))
+
+
+def textless_cues(path):
+    """Các câu không phải chữ trong file SRT -> ([(số thứ tự, bắt đầu, kết thúc, nội dung)], tổng số câu)."""
+    cues = read_srt(path, keep_empty=True)
+    return [(n, a, b, t) for n, (a, b, t) in enumerate(cues, 1) if not has_text(t)], len(cues)
+
+
+def number_ranges(numbers):
+    """[65, 66, 67, 70] -> "65–67, 70"."""
+    spans = []
+    for n in numbers:
+        if spans and n == spans[-1][1] + 1:
+            spans[-1][1] = n
+        else:
+            spans.append([n, n])
+    return ", ".join(str(a) if a == b else f"{a}–{b}" for a, b in spans)
+
+
+def textless_report(bad, total, limit=None):
+    """Thông báo chi tiết về các câu không phải chữ (kết quả của textless_cues); không có câu nào thì None.
+    limit: chỉ liệt kê từng ấy câu đầu (hộp thoại), None = liệt kê hết (nhật ký)."""
+    if not bad:
+        return None
+
+    def clock(t):
+        return f"{int(t) // 60}:{int(t) % 60:02d}"
+
+    lines = [f"LỖI PHỤ ĐỀ: {len(bad)}/{total} câu trong file sub Việt không phải chữ (câu {number_ranges([n for n, *_ in bad])}).",
+             "Các câu này KHÔNG được chèn phụ đề và KHÔNG thuyết minh; đoạn đó giữ nguyên hình và tiếng gốc."]
+    shown = bad if limit is None else bad[:limit]
+    for n, a, b, t in shown:
+        content = " ".join(t.split())
+        lines.append(f"   Câu {n}  ({clock(a)} → {clock(b)}): " + (f"\"{content[:40]}\"" if content else "(bỏ trống)"))
+    if len(bad) > len(shown):
+        lines.append(f"   ... và {len(bad) - len(shown)} câu nữa (xem đủ trong nhật ký).")
+    lines.append("Cách sửa: mở file .vi.srt, ghi chữ vào các câu trên (giữ nguyên số thứ tự và mốc thời gian) rồi xuất lại.")
+    return "\n".join(lines)
+
+
+def read_srt(path, keep_empty=False):
+    """Đọc SRT -> list (bắt đầu_s, kết_thúc_s, chữ). keep_empty: giữ cả câu bỏ trống (chữ = "")."""
     raw = Path(path).read_bytes()
     try:
         text = raw.decode("utf-8-sig")
@@ -158,7 +247,7 @@ def read_srt(path):
                 a = g[0] * 3600 + g[1] * 60 + g[2] + g[3] / 1000
                 b = g[4] * 3600 + g[5] * 60 + g[6] + g[7] / 1000
                 body = "\n".join(lines[i + 1:]).strip()
-                if body:
+                if body or keep_empty:
                     cues.append((a, b, body))
                 break
     return cues
@@ -186,7 +275,7 @@ def merge_srts(chosen, folder, log=None):
             else:
                 found += 1
                 for a, b, t in cues:
-                    if a < dur:
+                    if a < dur and has_text(t):                    # chỉ ♪ / ký hiệu: không chèn, không che
                         out.append((a + offset, min(b, dur) + offset, t))
         offset += dur
     return out, found
@@ -615,7 +704,7 @@ def run_compile(cfg, log, prog, stop, dry=False):
         card = cfg.get("intro")
         if card:
             from .introcard import prepare_image
-            prepare_image(card["image"], w, h, tmp / "intro.png")
+            prepare_image(card["image"], w, h, tmp / "intro.png", clean=card.get("clean", False), log=log)
         fc = build_filter(chosen, w, h, cfg["fps"], wm, cover, lay, tops=tops, bg=bg, intro=card)
         total_dur = cfg["target"] if cfg["exact"] else total
         out = Path(cfg["out"]).expanduser().resolve()
@@ -632,34 +721,43 @@ def run_compile(cfg, log, prog, stop, dry=False):
             cmd += ["-stream_loop", "-1", "-i", str(Path(bg["video"]).resolve())]
         if card:  # ảnh chỉ cần phát tới hết đoạn thẻ chữ
             cmd += ["-loop", "1", "-framerate", str(cfg["fps"]), "-t", f"{card['end'] + 1:.2f}", "-i", str((tmp / "intro.png").resolve())]
-        cmd += ["-filter_complex", fc, "-map", "[vout]", "-map", "[a]",
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", str(cfg["crf"]), "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest"]
+        head = cmd + ["-filter_complex", fc, "-map", "[vout]", "-map", "[a]"]
+        tail = ["-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest"]
         if cfg["exact"]:
-            cmd += ["-t", str(cfg["target"])]
-        cmd += [str(part)]
+            tail += ["-t", str(cfg["target"])]
+        tail += [str(part)]
 
-        log("Đang render... (có thể mất vài phút, đừng đóng cửa sổ)")
-        prog(0, 1000)
-        proc = subprocess.Popen(cmd, cwd=str(tmp), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
-        errors = []
-        for line in proc.stdout:
-            line = line.strip()
-            if stop.is_set():
-                proc.terminate()
-                proc.wait()
-                part.unlink(missing_ok=True)
-                raise Stopped()
-            if line.startswith("out_time_ms="):
-                try:
-                    done = int(line.split("=")[1]) / 1e6
-                    prog(min(1000, int(1000 * done / max(1, total_dur))), 1000)
-                except ValueError:
-                    pass
-            elif "=" not in line and line:
-                errors.append(line)
-        rc = proc.wait()
+        def render(encoder):
+            prog(0, 1000)
+            proc = subprocess.Popen(head + encoder_args(encoder, cfg["crf"]) + tail, cwd=str(tmp), stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
+                                    creationflags=NO_WINDOW)
+            errors = []
+            for line in proc.stdout:
+                line = line.strip()
+                if stop.is_set():
+                    proc.terminate()
+                    proc.wait()
+                    part.unlink(missing_ok=True)
+                    raise Stopped()
+                if line.startswith("out_time_ms="):
+                    try:
+                        done = int(line.split("=")[1]) / 1e6
+                        prog(min(1000, int(1000 * done / max(1, total_dur))), 1000)
+                    except ValueError:
+                        pass
+                elif "=" not in line and line:
+                    errors.append(line)
+            return proc.wait(), errors
+
+        encoder = pick_encoder(w, h, cfg.get("encoder"))
+        log(f"Đang render, mã hoá bằng {ENCODER_NAMES.get(encoder, encoder)}... (có thể mất vài phút, đừng đóng cửa sổ)")
+        rc, errors = render(encoder)
+        if rc != 0 and encoder != "libx264":
+            log(f"Mã hoá bằng {ENCODER_NAMES.get(encoder, encoder)} bị lỗi, làm lại bằng CPU...")
+            _encoder_works[encoder] = False                  # các video sau khỏi thử lại
+            part.unlink(missing_ok=True)
+            rc, errors = render("libx264")
         if rc != 0:
             part.unlink(missing_ok=True)
             raise RuntimeError("ffmpeg lỗi:\n" + "\n".join(errors[-8:]))

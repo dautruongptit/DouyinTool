@@ -54,16 +54,20 @@ class ListReq(BaseModel):
     folder: str = ""
     limit: int = 0
     thumbs: bool = True
+    by_channel: bool = True      # mỗi kênh một thư mục con <tên kênh>_<ID kênh>_<username>
 
 
 class DownloadReq(BaseModel):
     ids: list
+    by_channel: bool = True
 
 
 class LinksReq(BaseModel):
     text: str                     # mỗi dòng một link video
     folder: str = ""             # thư mục trong /data/media
     thumbs: bool = False          # mặc định chỉ tải đúng file video
+    info_only: bool = False       # chỉ xem kênh đăng video, không tải gì
+    by_channel: bool = True       # mỗi kênh một thư mục con <tên kênh>_<ID kênh>_<username>
 
 
 class SubscribeReq(BaseModel):
@@ -144,12 +148,13 @@ class SubVideoReq(BaseModel):
     wm: str = ""                  # watermark chữ; rỗng = không
     dub: bool = True              # lồng thuyết minh
     voice: str = ""
-    duck: int = 10                # phần tiếng gốc giữ lại khi đang đọc (%)
+    duck: int = 20                # phần tiếng gốc giữ lại khi đang đọc (%)
     card: str = ""                # ảnh thay thẻ chữ Trung mở đầu, base64; rỗng = không thay
     card_from: float | None = None   # thẻ chữ từ giây / đến giây; bỏ trống cả hai = tự dò
     card_to: float | None = None
     card_fade_in: float = 0.0     # giây mờ vào / mờ ra (lấy từ lần tự dò)
     card_fade_out: float = 0.0
+    card_clean: bool = True       # xóa dấu ✦ (Gemini) ở góc ảnh thay thế
 
 
 class VideoReq(BaseModel):
@@ -280,7 +285,11 @@ def douyin_list(req: ListReq):
                                      "rồi copy link trang kênh (douyin.com/user/MS4wLjAB...).")
         raise HTTPException(400, "Không nhận ra link kênh. Dán link douyin.com/user/MS4wLjAB... hoặc v.douyin.com/...")
 
-    folder = (req.folder or "").strip() or _folder_from_url(url or "")
+    folder = (req.folder or "").strip()
+    if req.by_channel and re.fullmatch(r"kenh_[0-9A-Za-z_\-]{1,10}", folder):
+        folder = ""                       # tên tự đặt theo mã kênh còn điền sẵn từ lần trước: coi như để trống
+    auto = not folder
+    folder = folder or _folder_from_url(url or "")
     out = store.safe_media_path(folder)
     cfg = dict(url=url, short=short, out=str(out), profile=str(config.BROWSER_PROFILE),
                channel=config.BROWSER_CHANNEL, limit=int(req.limit), sleep=2.0,
@@ -290,11 +299,22 @@ def douyin_list(req: ListReq):
         res = douyin.collect_list(cfg, job.log, job.prog, job.wait_user, job.stop)
         if not res["items"]:
             raise RuntimeError("Không lấy được video nào. Mở 'Màn hình Chrome' kiểm tra đăng nhập rồi thử lại.")
+        target, ch = out, res.get("channel")
+        has_old = any(f.suffix.lower() in store.UPLOAD_EXT for d in douyin.video_dirs(out) for f in d.iterdir())
+        if auto and req.by_channel and ch and ch["id"] and not has_old:     # đã có video ở thư mục cũ thì giữ chỗ đó
+            # không tự chọn thư mục: kênh có luôn thư mục riêng ngay trong media, khỏi lồng thêm thư mục theo mã
+            target = douyin.channel_dir(config.MEDIA_DIR, ch)
+            target.mkdir(parents=True, exist_ok=True)
+            if out != target and (out / "links.txt").is_file():
+                (out / "links.txt").replace(target / "links.txt")
+                if not any(out.iterdir()):
+                    out.rmdir()
+            job.log(f"Video của kênh này sẽ lưu vào thư mục: {target.name}")
         manager.last_result = res
         manager.last_list_items = res["items"]
         manager.last_channel_url = cfg.get("url")
-        manager.last_out = str(out)
-        store.update_settings(last_url=req.url, last_folder=folder)
+        manager.last_out = str(target)
+        store.update_settings(last_url=req.url, last_folder="" if auto and req.by_channel else folder)
         return f"Lấy danh sách xong: {len(res['items'])} video."
 
     if not manager.start("Lấy danh sách Douyin", fn):
@@ -313,6 +333,20 @@ def douyin_links(req: LinksReq):
     if not ids and not shorts:
         raise HTTPException(400, "Không thấy link video Douyin nào. Dán link douyin.com/video/<id>, link có "
                                  "modal_id=<id> hoặc v.douyin.com/...")
+    if req.info_only:
+        look_cfg = dict(text=req.text, profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
+                        hidden=config.BROWSER_HIDDEN)
+
+        def look(job):
+            res = douyin.fetch_videos(look_cfg, job.log, job.prog, job.wait_user, job.stop)
+            if not res["items"]:
+                raise RuntimeError("Không lấy được video nào từ các link này. Mở 'Màn hình Chrome' kiểm tra đăng nhập.")
+            return {"message": f"Đã xem {len(res['items'])} video, không tải gì.",
+                    "channels": douyin.channels_of(res["items"])}
+
+        if not manager.start("Xem tên kênh", look):
+            _busy_guard()
+        return {"ok": True}
     folder = (req.folder or "").strip() or "video_le"
     device = folder == DEVICE_ONLY                   # chỉ tải về máy người dùng: không lưu vào thư mục nào trên server
     if device:
@@ -322,7 +356,8 @@ def douyin_links(req: LinksReq):
     else:
         out = store.safe_media_path(folder)
     cfg = dict(text=req.text, out=str(out), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
-               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs and not device, info=False, sleep=2.0)
+               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs and not device, info=False, sleep=2.0,
+               by_channel=req.by_channel and not device)
 
     def fn(job):
         try:
@@ -330,7 +365,7 @@ def douyin_links(req: LinksReq):
             if not res["items"]:
                 raise RuntimeError("Không lấy được video nào từ các link này. Mở 'Màn hình Chrome' kiểm tra đăng nhập.")
             msg = douyin.download_items(cfg, res, job.log, job.prog, job.stop)
-            found = [f for a in res["items"] for f in sorted(out.glob(f"*_{a['aweme_id']}_*.mp4"))]
+            found = [f for f in (douyin.downloaded_file(out, a) for a in res["items"]) if f]
             if device and not found:
                 raise RuntimeError("Lấy được thông tin nhưng không tải được file video. Thử lại sau.")
         except BaseException:
@@ -343,7 +378,8 @@ def douyin_links(req: LinksReq):
             msg = (f"Xong {len(found)} video. Đang lưu về máy bạn (không lưu vào thư mục nào trên máy chủ; "
                    f"file tạm tự xoá sau 30 phút)." + failed)
             job.log(msg)
-            return {"message": msg, "temp": token, "files": [f.name for f in found]}
+            return {"message": msg, "temp": token, "files": [f.name for f in found],
+                    "channels": douyin.channels_of(res["items"])}
         msg += failed
         base = config.MEDIA_DIR.resolve()
         files = [f.resolve().relative_to(base).as_posix() for f in found]
@@ -351,7 +387,7 @@ def douyin_links(req: LinksReq):
         titles = {a["aweme_id"]: a.get("desc") or "" for a in res["items"] if a["aweme_id"] not in have}
         store.save_titles(translate.translate_titles(titles, job.log, job.stop,
                                                      api_key=os.environ.get("ANTHROPIC_API_KEY", "").strip()))
-        return {"message": msg, "files": files}
+        return {"message": msg, "files": files, "channels": douyin.channels_of(res["items"])}
 
     if not manager.start("Tải video từ link", fn):
         if device:
@@ -403,7 +439,7 @@ def douyin_download(req: DownloadReq):
     sel = [a for a in manager.last_list_items if a["aweme_id"] in ids]
     if not sel:
         raise HTTPException(400, "Chưa chọn video nào.")
-    cfg = dict(out=manager.last_out, thumbs=True, sleep=2.0)
+    cfg = dict(out=manager.last_out, thumbs=True, sleep=2.0, by_channel=req.by_channel)
     res_sel = dict(manager.last_result, items=sel)
 
     def fn(job):
@@ -731,7 +767,7 @@ def sub_run(req: SubVideoReq):
             if (req.card_from is None) != (req.card_to is None):
                 raise HTTPException(400, "Điền cả hai ô giây của thẻ chữ, hoặc để trống cả hai cho tool tự dò.")
             card = dict(image=str(_card_file(req.card, folder)), start=req.card_from, end=req.card_to,
-                        fade_in=max(0.0, req.card_fade_in), fade_out=max(0.0, req.card_fade_out))
+                        fade_in=max(0.0, req.card_fade_in), fade_out=max(0.0, req.card_fade_out), clean=req.card_clean)
     except BaseException:
         shutil.rmtree(folder, ignore_errors=True)
         raise
@@ -742,13 +778,15 @@ def sub_run(req: SubVideoReq):
 
     def fn(job):
         try:
+            bad, total = ncompile.textless_cues(cfg["srt"])
             made = pipeline.sub_video(cfg, job.log, job.prog, job.stop)
         finally:
             shutil.rmtree(folder, ignore_errors=True)
         base = config.MEDIA_DIR.resolve()
         files = [Path(f).resolve().relative_to(base).as_posix() for f in made]
         job.log("Đã tạo xong: " + ", ".join(files))
-        return {"message": "Đã tạo xong.", "files": files}
+        note = ncompile.textless_report(bad, total, 12)
+        return {"message": "Đã tạo xong." + (f"\n{note}" if note else ""), "files": files}
 
     if not manager.start("Sub Việt / thuyết minh", fn):
         shutil.rmtree(folder, ignore_errors=True)

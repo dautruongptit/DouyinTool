@@ -1,12 +1,14 @@
 """Douyin: nhận dạng link kênh, lấy danh sách video bằng Chrome thật, tải video + thumbnail.
 Không chứa giao diện: dùng chung cho bản máy tính (Tkinter) và bản web trên server."""
 import json
+import os
 import re
 import time
 from datetime import datetime
 from pathlib import Path
 
 from .common import Stopped, safe, save_png
+from .workspace import OUTPUTS, in_project
 
 REFERER = "https://www.douyin.com/"
 
@@ -68,13 +70,49 @@ def resolve_short(short_url):
                            "để vào trang kênh rồi copy link trang kênh.")
     raise RuntimeError("Không tìm thấy mã kênh (sec_uid) trong link rút gọn này.")
 
-def video_name(a):
+def video_name(a, title_len=60):
     date = datetime.fromtimestamp(a.get("create_time", 0)).strftime("%Y%m%d")
-    return f"{date}_{a['aweme_id']}_{safe(a.get('desc'))}"
+    return f"{date}_{a['aweme_id']}_{safe(a.get('desc'), title_len)}"
+
+
+def title_room(folder, windows=None):
+    """Số ký tự tiêu đề được giữ trong tên file. Windows chỉ cho đường dẫn dài ~259 ký tự và còn phải chừa chỗ cho
+    file xuất sau này (sub_viet/<tên>_vi_thuyetminh.part.mp4), nên thư mục càng sâu thì tiêu đề càng ngắn."""
+    if not (os.name == "nt" if windows is None else windows):
+        return 60
+    return max(8, min(60, 197 - len(str(Path(folder).resolve()))))
+
+CHANNEL_DIR = re.compile(r".+_\d{10,}(_.*)?")                    # <tên kênh>_<ID kênh>[_<username>]
+
+
+def is_channel_folder(name):
+    """Tên thư mục có đúng dạng thư mục kênh do tool tạo không."""
+    return bool(CHANNEL_DIR.fullmatch(name))
+
+
+def video_dirs(folder):
+    """Thư mục lưu video và các thư mục kênh nằm ngay trong nó."""
+    p = Path(folder).expanduser()
+    if not p.is_dir():
+        return []
+    return [p] + sorted(d for d in p.iterdir() if d.is_dir() and is_channel_folder(d.name))
+
+
+def downloaded_file(out, a):
+    """File video đã tải của `a`, hoặc None. Tìm trong `out`, thư mục kênh con, và các thư mục chung của từng video
+    (tab Sub Douyin chuyển video vào đó) nằm ngay trong chúng."""
+    dirs = video_dirs(out)
+    skip = {"sub_viet", "subtitles", "the_chu", "thumbnails"}
+    nested = [p for d in dirs for p in sorted(d.iterdir()) if p.is_dir() and p.name not in skip and p not in dirs]
+    for d in dirs + nested:
+        for f in d.glob(f"*_{a['aweme_id']}_*.mp4"):
+            if not f.stem.endswith(OUTPUTS) and f.stat().st_size > 0:        # bỏ video đã xuất (sub / thuyết minh)
+                return f
+    return None
+
 
 def is_downloaded(out, a):
-    p = Path(out).expanduser()
-    return any(f.stat().st_size > 0 for f in p.glob(f"*_{a['aweme_id']}_*.mp4")) if p.is_dir() else False
+    return downloaded_file(out, a) is not None
 
 def download_file(session, url, dest, stop, retries=3):
     part = dest.with_suffix(dest.suffix + ".part")
@@ -328,6 +366,67 @@ def parse_video_links(text):
     return ids, shorts
 
 
+def channel_of(a):
+    """Kênh đăng video: dict(name, id, username, url, folder), hoặc None nếu không có thông tin tác giả (video lấy từ
+    trình phát). id = ID số của tài khoản; username = ID Douyin (抖音号); folder = "<tên>_<id>_<username>"
+    (rỗng nếu không biết id: khi đó không tạo thư mục con)."""
+    au = a.get("author") or {}
+    name = " ".join((au.get("nickname") or "").split())
+    sec = au.get("sec_uid") or ""
+    if not re.fullmatch(r"[0-9A-Za-z_.\-]+", sec):             # chữ lạ thì bỏ, không ghép vào đường link
+        sec = ""
+    if not name and not sec:
+        return None
+    uid = str(au.get("uid") or "")
+    uid = uid if uid.isdigit() and uid != "0" else ""
+    username = str(au.get("unique_id") or au.get("short_id") or "").strip()
+    username = "" if username == "0" else username
+
+    def part(text):                                          # một khúc của tên thư mục
+        return " ".join(safe(text, 30).split()).strip(". ") if text.strip() else ""
+
+    folder = "_".join(p for p in (part(name) or "kenh", uid, part(username)) if p) if uid else ""
+    return dict(name=name or "(không rõ tên)", id=uid, username=username,
+                url=f"https://www.douyin.com/user/{sec}" if sec else "", folder=folder)
+
+
+def channels_of(items):
+    """Các kênh (không trùng, theo thứ tự gặp) của danh sách video, kèm số video mỗi kênh."""
+    found = {}
+    for a in items:
+        ch = channel_of(a)
+        if ch:
+            key = ch["url"] or ch["id"] or ch["name"]
+            found.setdefault(key, dict(ch, count=0))["count"] += 1
+    return list(found.values())
+
+
+def list_channel(user, items, url):
+    """Kênh của danh sách lấy ở trang kênh: ưu tiên thông tin trang cá nhân (`user`, có username), thiếu thì lấy từ
+    video của đúng kênh đó."""
+    au = next((a["author"] for a in items
+               if (a.get("author") or {}).get("sec_uid") and a["author"]["sec_uid"] in (url or "")), {})
+    merged = dict(au)
+    merged.update({k: v for k, v in (user or {}).items() if v})
+    return channel_of({"author": merged})
+
+
+def channel_dir(out, ch):
+    """Thư mục của kênh `ch` trong `out`. Đã có thư mục mang ID kênh (kể cả khi kênh đổi tên) thì dùng lại; `out`
+    chính là thư mục của kênh đó thì dùng luôn; không biết ID kênh thì trả `out`."""
+    out = Path(out).expanduser()
+    if not ch or not ch.get("id"):
+        return out
+    tag = re.compile(rf"_{ch['id']}(_|$)")
+    if tag.search(out.name):
+        return out
+    if out.is_dir():
+        for d in sorted(out.iterdir()):
+            if d.is_dir() and tag.search(d.name):
+                return d
+    return out / ch["folder"]
+
+
 def fetch_videos(cfg, log, prog, wait_user, stop):
     """Lấy thông tin các video lẻ bằng Chrome thật (cùng profile với tab tải kênh).
     cfg: text (các link), profile, channel, hidden.
@@ -412,7 +511,9 @@ def fetch_videos(cfg, log, prog, wait_user, stop):
                     log(f"[{n}/{len(ids)}] lỗi mở trang video {vid}: {e}")
                 if a and pick_video_url(a):
                     items.append(a)
-                    log(f"[{n}/{len(ids)}] {vid}: {(a.get('desc') or '').strip()[:60]}")
+                    ch = channel_of(a)
+                    log(f"[{n}/{len(ids)}] {vid}: {(a.get('desc') or '').strip()[:60]}"
+                        + (f"  (kênh: {ch['name']})" if ch else ""))
                 elif src:
                     title = re.sub(r"\s*-\s*抖音\s*$", "", page.title() or "").strip()
                     it = dom_to_aweme({"id": vid, "cover": "", "title": title})
@@ -451,6 +552,9 @@ def fetch_videos(cfg, log, prog, wait_user, stop):
     if stop.is_set():
         raise Stopped()
     log(f"Lấy thông tin xong: {len(items)}/{len(ids)} video" + (f", lỗi {len(failed)}" if failed else "") + ".")
+    for ch in channels_of(items):
+        log(f"Kênh: {ch['name']}  |  ID kênh: {ch['id'] or '?'}  |  Username: {ch['username'] or '?'}  |  "
+            f"{ch['url'] or 'không có link kênh'}")
     return dict(items=items, cookies=cookies, ua=ua, total=len(ids), failed=failed,
                 browser=dict(profile=cfg["profile"], channel=cfg.get("channel"), hidden=hidden))
 
@@ -550,9 +654,11 @@ def collect_list(cfg, log, prog, wait_user, stop):
                 info["has_more"] = bool(data.get("has_more", 1))
             elif "user/profile/other" in u:
                 try:
-                    cnt = (resp.json().get("user") or {}).get("aweme_count")
-                    if cnt:
-                        info["total"] = int(cnt)
+                    user = resp.json().get("user") or {}
+                    if user:
+                        info["user"] = user                  # tên, ID, username của kênh
+                    if user.get("aweme_count"):
+                        info["total"] = int(user["aweme_count"])
                 except Exception:
                     pass
 
@@ -683,11 +789,17 @@ def collect_list(cfg, log, prog, wait_user, stop):
         msg += (f" (Kênh báo {info['total']}, chênh {info['total'] - len(items)} video: có thể là video ẩn/riêng tư/đã gỡ, "
                 "hoặc đã tải về từ trước. Bấm 'Lấy danh sách' lại nếu muốn thử tiếp.)")
     log(msg)
-    return dict(items=items, cookies=cookies, ua=ua, total=info["total"],
+    channel = list_channel(info.get("user"), items, cfg["url"])
+    if channel:
+        log(f"Kênh: {channel['name']}  |  ID kênh: {channel['id'] or '?'}  |  Username: {channel['username'] or '?'}")
+    return dict(items=items, cookies=cookies, ua=ua, total=info["total"], channel=channel,
                 browser=dict(profile=cfg["profile"], channel=cfg["channel"], hidden=hidden))
 
 def download_items(cfg, res, log, prog, stop):
-    """Bước 2: tải video + thumbnail từ danh sách đã lấy."""
+    """Bước 2: tải video + thumbnail từ danh sách đã lấy.
+    cfg["by_channel"]: mỗi kênh một thư mục con "<tên kênh>_<ID kênh>_<username>" trong cfg["out"] (không rõ ID kênh thì
+    lưu ngay trong cfg["out"]). Video đã tải trước đó (ở cfg["out"] hoặc thư mục kênh con) thì bỏ qua, không dời chỗ.
+    Ghi lại các thư mục đã dùng vào res["folders"]."""
     try:
         import requests
     except ImportError:
@@ -696,6 +808,18 @@ def download_items(cfg, res, log, prog, stop):
     out.mkdir(parents=True, exist_ok=True)
     items, cookies, ua = res["items"], res["cookies"], res["ua"]
     log(f"Bắt đầu tải {len(items)} video vào {out}")
+
+    shared = res.get("channel")                              # lấy ở trang kênh: cả danh sách thuộc một kênh
+    unknown = []
+
+    def folder_of(a):
+        if not cfg.get("by_channel"):
+            return out
+        ch = shared if shared and shared.get("id") else channel_of(a)
+        if not ch or not ch.get("id"):
+            unknown.append(a["aweme_id"])
+            return out
+        return channel_dir(out, ch)
 
     need = [a for a in items if a.get("_dom") and not pick_video_url(a) and not is_downloaded(out, a)]
     if need:
@@ -709,23 +833,32 @@ def download_items(cfg, res, log, prog, stop):
     for c in cookies:
         s.cookies.set(c["name"], c["value"], domain=c.get("domain"), path=c.get("path", "/"))
 
-    thumb_dir = out / "thumbnails"
-    if cfg.get("thumbs", True):
-        thumb_dir.mkdir(exist_ok=True)
     ok = fail = skipped = 0
-    failed_ids = []
+    failed_ids, used = [], []
     prog(0, max(1, len(items)))
     for i, a in enumerate(items, 1):
         if stop.is_set():
             raise Stopped()
         vid = a["aweme_id"]
-        name = video_name(a)
-        mp4 = out / f"{name}.mp4"
+        have = downloaded_file(out, a)                        # đã tải rồi (kể cả trước khi có thư mục kênh)
+        folder = have.parent if have else folder_of(a)
+        name = have.stem if have else video_name(a, title_room(folder))
+        folder.mkdir(parents=True, exist_ok=True)
+        gathered = bool(have) and in_project(have)             # đã gom vào thư mục chung: không tạo thư mục con trong đó
+        if not gathered and str(folder) not in used:
+            used.append(str(folder))
+            if folder != out:
+                log(f"Thư mục kênh: {folder}")
+        mp4 = folder / f"{name}.mp4"
         if cfg.get("thumbs", True):
-            thumb = thumb_dir / f"{name}.png"
-            old = out / f"{name}.cover.jpg"  # file của bản cũ (khung hình video): xoá
+            if gathered:                                       # thư mục chung của video: thumbnail nằm ngay cạnh
+                thumb = folder / f"{name}_thumbnail.png"
+            else:
+                thumb = folder / "thumbnails" / f"{name}.png"
+                thumb.parent.mkdir(exist_ok=True)
+            old = folder / f"{name}.cover.jpg"  # file của bản cũ (khung hình video): xoá
             if not thumb.exists():
-                tmp_jpg = thumb_dir / f"{name}.tmp.jpg"
+                tmp_jpg = thumb.parent / f"{name}.tmp.jpg"
                 done_thumb = False
                 for cu in thumb_urls(a):
                     try:
@@ -757,7 +890,7 @@ def download_items(cfg, res, log, prog, stop):
                 good, err = download_file(s, url, mp4, stop)
                 if good:
                     if cfg.get("info", True):  # tải từ link: chỉ giữ đúng file video
-                        (out / f"{name}.json").write_text(
+                        (folder / f"{name}.json").write_text(
                             json.dumps({"id": vid, "desc": a.get("desc"), "create_time": a.get("create_time")},
                                        ensure_ascii=False, indent=2), encoding="utf-8")
                     log(f"[{i}/{len(items)}] đã tải: {mp4.name}")
@@ -769,6 +902,9 @@ def download_items(cfg, res, log, prog, stop):
                 time.sleep(cfg["sleep"])
         prog(i, len(items))
 
+    res["folders"] = used
+    if unknown:
+        log(f"Không biết ID kênh của {len(unknown)} video nên lưu thẳng vào {out}")
     summary = f"Tải xong. Tải mới: {ok} | Đã có từ trước: {skipped} | Lỗi: {fail}"
     log("XONG. " + summary)
     if failed_ids:
