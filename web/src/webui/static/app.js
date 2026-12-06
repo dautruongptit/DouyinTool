@@ -1060,7 +1060,8 @@ function tkShow(d) {
     " Giờ server: " + escapeHtml(d.now) + "." : "Lịch chưa chạy (bấm “Bắt đầu chạy lịch”).");
   if (d.message) lines.push("<b>" + escapeHtml(d.message) + "</b>");
   tkSay(lines.map((l) => "<div>" + l + "</div>").join(""));
-  $("tk_login_info").textContent = d.logged_in ? "Đã có hồ sơ Chrome TikTok trên server." : "Chưa đăng nhập TikTok trên server.";
+  $("tk_login_info").textContent = (d.logged_in ? "Đã có hồ sơ Chrome TikTok trên server." : "Chưa đăng nhập TikTok trên server.") +
+    " Telegram: " + ({ on: "đang báo kết quả.", no_chat: "có bot, chưa có chat nhận tin.", off: "chưa cài." }[d.telegram] || "?");
   $("tk_start").disabled = d.running || !d.rows.length;
   $("tk_pause").disabled = !d.running;
   const body = $("tk_table").querySelector("tbody");
@@ -1090,6 +1091,7 @@ document.querySelector('.tab[data-tab="t8"]').addEventListener("click", () => {
 $("tk_template").onclick = () => clickDownload("/api/tiktok/template");
 $("tk_export").onclick = () => clickDownload("/api/tiktok/export");
 $("tk_novnc").onclick = () => $("b_novnc").onclick();
+$("tk_tg").onclick = () => post("/api/tiktok/telegram").then((d) => tkSay(escapeHtml(d.message))).catch(tkFail);
 $("tk_login").onclick = () => {
   post("/api/tiktok/login").then(() => {
     tkSay("Đang mở Chrome tới TikTok Studio. Bấm “Mở màn hình Chrome” để đăng nhập (tool chờ tối đa 10 phút).");

@@ -373,6 +373,7 @@
     <div class="btns">
       <button id="tk_login">Đăng nhập TikTok</button>
       <button id="tk_novnc">Mở màn hình Chrome</button>
+      <button id="tk_tg">Gửi thử Telegram</button>
       <span id="tk_login_info" class="muted"></span>
     </div>
     <div class="btns">
@@ -397,6 +398,7 @@
       <li>Lần đầu: bấm “Đăng nhập TikTok”, rồi “Mở màn hình Chrome”, đăng nhập TikTok trong đó (nhanh nhất: chọn “Use QR code” rồi quét bằng app TikTok). Thấy trang tải video lên là xong.</li>
       <li>Bấm “Tải file mẫu Excel”, điền mỗi dòng một video. Cột “Thư mục video” là đường dẫn trong media như ở tab Video Douyin (ví dụ video_le/Ten_kenh/thu_muc_video); thư mục có bản _vi_thuyetminh thì tool lấy bản đó.</li>
       <li>Tải file lên: tool kiểm tra từng dòng (video có không, giờ đăng, độ dài tiêu đề, video đã đăng chưa) và báo lỗi theo dòng. Sửa file rồi tải lên lại.</li>
+      <li>Báo về Telegram (tuỳ chọn): tạo bot ở @BotFather, ghi TELEGRAM_BOT_TOKEN vào file .env trên server, chạy lại “docker compose up -d”, nhắn /start cho bot rồi bấm “Gửi thử Telegram” để biết số chat (ghi vào TELEGRAM_CHAT_ID). Sau đó mỗi lần đăng xong, lỗi (kèm ảnh màn hình) hoặc lỡ giờ đều báo về.</li>
       <li>Bấm “Bắt đầu chạy lịch”. Tới giờ, server tự đăng (đang có việc nặng khác thì đăng khi xong). Quá 60 phút sau giờ đăng mà chưa đăng được thì dòng thành “Lỡ giờ”, không tự đăng; bấm “Đăng ngay” nếu vẫn muốn.</li>
     </ol>
   </section>

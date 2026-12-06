@@ -17,7 +17,7 @@ Tên cũ của dự án là *Nimo Kids Tool* (đổi ở v3.0.0; "Nimo Kids" gi�
 - Thích công cụ bấm-1-click, giao diện/nhật ký/thông báo lỗi bằng tiếng Việt, dễ hiểu với người không gõ lệnh.
 
 ## Quy tắc QUAN TRỌNG NHẤT: lõi dùng chung
-- **Mọi nghiệp vụ nằm trong gói `douyin_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `translate.py`, `pipeline.py`, `hardsub.py`, `hybridsub.py`, `hanzi.py`, `livesub.py`, `voiceover.py`, `introcard.py`, `workspace.py`, `review.py`, `batch.py`, `openfiles.py`, `hashtags.py`, `report.py`, `cover.py`, `upload.py`, `sshupload.py`, `ytdl.py`, `tiktokpost.py`, `tiktokplan.py`, `common.py`).
+- **Mọi nghiệp vụ nằm trong gói `douyin_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `translate.py`, `pipeline.py`, `hardsub.py`, `hybridsub.py`, `hanzi.py`, `livesub.py`, `voiceover.py`, `introcard.py`, `workspace.py`, `review.py`, `batch.py`, `openfiles.py`, `hashtags.py`, `report.py`, `cover.py`, `upload.py`, `sshupload.py`, `ytdl.py`, `tiktokpost.py`, `tiktokplan.py`, `telegram.py`, `common.py`).
   Hai giao diện (Tkinter và web) chỉ **import** và gọi, **KHÔNG chép / viết lại nghiệp vụ** trong `desktop/` hay `web/`.
 - `douyin_core/` ở đây là **nguồn sự thật duy nhất** (không còn bản copy nào khác): sửa thẳng ở đây,
   cả bản máy tính lẫn bản web tự nhận theo. Dockerfile COPY thư mục này vào image.

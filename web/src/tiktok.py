@@ -6,7 +6,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from douyin_core import tiktokplan as tp
+from douyin_core import telegram, tiktokplan as tp
 from douyin_core import tiktokpost
 
 from . import config, store
@@ -35,12 +35,19 @@ def relative(path):
 
 
 class Scheduler:
-    def __init__(self, folder=FOLDER, profile=PROFILE, jobs=manager, clock=tp.now, studio=tiktokpost.Studio):
+    def __init__(self, folder=FOLDER, profile=PROFILE, jobs=manager, clock=tp.now, studio=tiktokpost.Studio, bot=None):
         self.store = tp.Store(folder)
         self.profile, self.jobs, self.clock, self.Studio = profile, jobs, clock, studio
         self.lock = threading.Lock()
         self.data = self.store.load()
         self.message = ""
+        self.bot = bot if bot is not None else telegram.Telegram.from_env()     # báo kết quả về Telegram (nếu cài)
+        self.notify = telegram.notifier(self.bot, lambda m: setattr(self, "message", m))
+
+    def _about(self, item):
+        """Mấy dòng mô tả một video cho tin nhắn Telegram."""
+        return (f"{item.get('caption', '')[:300]}\n🎬 {relative(item['video']) if item.get('video') else item['folder']}\n"
+                f"👁 {tp.PRIVACY_NAME.get(item.get('privacy', ''), '')}")
 
     # ------------------------------------------------------------ đọc / xem lịch
     def load_excel(self, path, name):
@@ -67,7 +74,7 @@ class Scheduler:
             nxt = tp.upcoming(self.data["rows"])
             count = {s: sum(1 for i in self.data["rows"] if i["status"] == s) for s in
                      (tp.WAIT, tp.DONE, tp.ERROR, tp.FAIL, tp.MISSED)}
-            return dict(rows=rows, running=self.data["running"], file=self.data.get("file", ""),
+            return dict(rows=rows, running=self.data["running"], file=self.data.get("file", ""), telegram=self.bot.state(),
                         loaded=self.data.get("loaded", ""), message=self.message, count=count,
                         next=tp.show_time(datetime.fromisoformat(nxt["when"])) if nxt else "",
                         now=tp.show_time(self.clock()), logged_in=self.profile.is_dir())
@@ -98,8 +105,14 @@ class Scheduler:
         with self.lock:
             if not self.data["running"]:
                 return None
+            missed = {i["line"] for i in self.data["rows"] if i["status"] == tp.MISSED}
             item = tp.next_due(self.data["rows"], self.clock())
             self.store.save(self.data)
+            late = [i for i in self.data["rows"] if i["status"] == tp.MISSED and i["line"] not in missed]
+        for i in late:
+            self.notify(f"⚠️ Lỡ giờ đăng TikTok (dòng {i['line']}, hẹn {tp.show_time(datetime.fromisoformat(i['when']))}): "
+                        f"không tự đăng nữa, vào tab 8 bấm 'Đăng ngay' nếu vẫn muốn.\n{self._about(i)}")
+        with self.lock:
             if not item or self.jobs.busy():
                 return None
         try:
@@ -135,12 +148,21 @@ class Scheduler:
         item = next(i for i in self.data["rows"] if i["line"] == line)
         job.log(f"Dòng {line}: {item['caption'][:80]}")
         job.log(f"Video: {relative(item['video'])} | Ai được xem: {tp.PRIVACY_NAME.get(item['privacy'], '')}")
+        shot = {"path": None}
         try:
             with self.Studio(self.profile, job.log, job.stop, channel=config.BROWSER_CHANNEL,
                              dump_dir=FOLDER / "loi", login_wait=30) as s:
-                how = s.post(item["video"], item["caption"], item["privacy"] or None, auto_post=True)
+                try:
+                    how = s.post(item["video"], item["caption"], item["privacy"] or None, auto_post=True)
+                except Exception:
+                    try:                                      # ảnh màn hình lúc lỗi: gửi kèm tin Telegram
+                        shot["path"] = s.dump(f"dong_{line}")
+                    except Exception:                         # chụp hỏng thì thôi, đừng che mất lỗi thật
+                        pass
+                    raise
         except tiktokpost.Stopped:
             self._set(line, tp.FAIL, "Đã bấm Dừng giữa lúc đăng: mở TikTok kiểm tra trước khi đăng lại.")
+            self.notify(f"⏹ Đã dừng giữa lúc đăng TikTok (dòng {line}): mở TikTok kiểm tra.\n{self._about(item)}")
             raise
         except tiktokpost.BrowserFatal as e:
             self._set(line, tp.FAIL, str(e))
@@ -148,14 +170,40 @@ class Scheduler:
                 self.data["running"] = False
                 self.store.save(self.data)
             self.message = f"Lịch đã tạm dừng: {e}"
+            self.notify(f"⏸ Lịch đăng TikTok đã TẠM DỪNG (dòng {line}): {e}\nVào tab 8 xử lý rồi bấm 'Bắt đầu chạy lịch'.",
+                        shot["path"])
             raise
         except Exception as e:
             self._set(line, tp.FAIL, str(e))
+            self.notify(f"❌ Lỗi đăng TikTok (dòng {line}): {e}\n{self._about(item)}", shot["path"])
             raise
         self.store.remember(item["video"], item)
         self._set(line, tp.DONE, f"Đã đăng lúc {tp.show_time(self.clock())}" +
                   ("" if how == "posted" else " (bạn tự bấm Đăng)"))
+        with self.lock:
+            left = sum(1 for i in self.data["rows"] if i["status"] == tp.WAIT)
+            nxt = tp.upcoming(self.data["rows"])
+        tail = (f"Còn {left} video chờ, kế tiếp lúc {tp.show_time(datetime.fromisoformat(nxt['when']))}." if nxt
+                else "🏁 Đã đăng hết lịch.")
+        self.notify(f"✅ Đã đăng TikTok (dòng {line}) lúc {tp.show_time(self.clock())}\n{self._about(item)}\n{tail}")
         return dict(message=f"Đã đăng dòng {line} lên TikTok.")
+
+    def telegram_test(self):
+        """Nút 'Gửi thử Telegram': gửi một tin thử; thiếu chat id thì liệt kê các chat vừa nhắn cho bot."""
+        state = self.bot.state()
+        if state == "off":
+            raise RuntimeError("Chưa cài bot Telegram: thêm TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID vào file .env trên "
+                               "server rồi chạy lại 'docker compose up -d'.")
+        if state == "no_chat":
+            chats = self.bot.chats()
+            if not chats:
+                return (f"Bot @{self.bot.bot_name()} chưa nhận tin nào. Mở Telegram, nhắn /start cho bot (hoặc thêm bot "
+                        f"vào nhóm rồi nhắn một câu), rồi bấm lại nút này.")
+            return ("Đã thấy các chat sau. Ghi số của chat cần nhận tin vào TELEGRAM_CHAT_ID trong .env rồi chạy lại "
+                    "'docker compose up -d': " + "; ".join(f"{cid} ({name})" for cid, name in chats))
+        self.bot.send(f"🔔 Tin thử từ Douyin Tool (tab Đăng TikTok) lúc {tp.show_time(self.clock())}. Từ nay mỗi lần "
+                      f"đăng xong / lỗi / lỡ giờ sẽ báo về đây.")
+        return "Đã gửi tin thử. Mở Telegram xem đã nhận chưa."
 
     def login(self):
         """Job mở Chrome tới TikTok Studio, chờ bạn đăng nhập qua 'Màn hình Chrome' (tối đa 10 phút)."""

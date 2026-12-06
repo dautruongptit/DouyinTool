@@ -13,7 +13,7 @@ from unittest import mock
 
 from chung import GOC, CoThuMucTam
 
-from douyin_core import report, tiktokplan as tp, tiktokpost
+from douyin_core import report, telegram, tiktokplan as tp, tiktokpost
 
 _du_lieu = tempfile.mkdtemp(prefix="dt_tiktok_")
 atexit.register(shutil.rmtree, _du_lieu, True)
@@ -192,6 +192,72 @@ class ViecGia:
         return job
 
 
+class BotGia(telegram.Telegram):
+    def __init__(self, chat="123"):
+        super().__init__("ma-bi-mat", chat)
+        self.tin = []
+
+    def send(self, text, photo=None):
+        self.tin.append((text, photo))
+        return True
+
+
+class Tra:
+    def __init__(self, status, body):
+        self.status_code, self._body = status, body
+
+    def json(self):
+        return self._body
+
+
+class MayTelegram:
+    def __init__(self, tra):
+        self.tra, self.goi = list(tra), []
+
+    def post(self, url, data=None, files=None, timeout=None):
+        self.goi.append((url.rsplit("/", 1)[1], data, sorted(files or {})))
+        tra = self.tra.pop(0)
+        if isinstance(tra, Exception):
+            raise tra
+        return tra
+
+
+class GuiTelegram(CoThuMucTam):
+    def test_gui_tin_va_anh(self):
+        anh = self.ghi("loi.png", b"PNG")
+        may = MayTelegram([Tra(200, {"ok": True, "result": {}})] * 4)
+        bot = telegram.Telegram("123:abc", "-100", session=may)
+        self.assertTrue(bot.send("xin chào"))
+        bot.send("có ảnh", anh)
+        bot.send("x" * 2000, anh)                                            # dài hơn chú thích ảnh: gửi thêm tin chữ
+        self.assertEqual([g[0] for g in may.goi], ["sendMessage", "sendPhoto", "sendPhoto", "sendMessage"])
+        self.assertEqual(may.goi[1][2], ["photo"])
+
+    def test_loi_khong_lo_token(self):
+        bot = telegram.Telegram("123:bi-mat-lam", "1", session=MayTelegram([
+            OSError("không nối được https://api.telegram.org/bot123:bi-mat-lam/sendMessage"),
+            Tra(401, {"ok": False, "error_code": 401, "description": "Unauthorized"})]))
+        for _ in range(2):
+            with self.assertRaises(RuntimeError) as e:
+                bot.send("a")
+            self.assertNotIn("bi-mat-lam", str(e.exception))
+        self.assertIn("Token bot sai", str(e.exception))
+
+    def test_tim_chat_id(self):
+        bot = telegram.Telegram("t", "", session=MayTelegram([Tra(200, {"ok": True, "result": [
+            {"message": {"chat": {"id": 42, "first_name": "Truong", "last_name": "Dau"}}},
+            {"message": {"chat": {"id": -100, "title": "Nhóm đăng video"}}}]})]))
+        self.assertEqual(bot.state(), "no_chat")
+        self.assertEqual(bot.chats(), [(42, "Truong Dau"), (-100, "Nhóm đăng video")])
+
+    def test_chua_cai_hoac_loi_thi_khong_lam_hong_viec_chinh(self):
+        ghi = []
+        self.assertFalse(telegram.notifier(telegram.Telegram("", ""), ghi.append)("a"))
+        loi = telegram.Telegram("t", "1", session=MayTelegram([OSError("mất mạng")]))
+        self.assertFalse(telegram.notifier(loi, ghi.append)("a"))
+        self.assertIn("Không báo được", ghi[0])
+
+
 class ChayLich(CoThuMucTam):
     def setUp(self):
         super().setUp()
@@ -204,8 +270,9 @@ class ChayLich(CoThuMucTam):
         StudioGia.loi, StudioGia.da_dang = None, []
         self.gio = [BAY_GIO]
         self.viec = ViecGia()
+        self.bot = BotGia()
         self.lich = tiktok.Scheduler(folder=self.tam / "tiktok", profile=self.tam / "profile", jobs=self.viec,
-                                     clock=lambda: self.gio[0], studio=StudioGia)
+                                     clock=lambda: self.gio[0], studio=StudioGia, bot=self.bot)
         f = ghi_lich(self.tam / "lich.xlsx", [[1, "2026-12-07 18:30", "Bé vui", "hoathinh", "kenh/v1", "Chỉ mình tôi"],
                                               [2, "2026-12-07 19:00", "Mèo", "", "kenh/v2.mp4", ""]])
         self.lich.load_excel(f, "lich.xlsx")
@@ -220,10 +287,13 @@ class ChayLich(CoThuMucTam):
         self.lich.tick()
         self.assertEqual(StudioGia.da_dang, [("v1_vi_thuyetminh.mp4", "Bé vui #hoathinh", "SELF_ONLY")])
         self.assertEqual(self.trang_thai(), [tp.DONE, tp.WAIT])
+        (tin, anh), = self.bot.tin
+        self.assertTrue(tin.startswith("✅ Đã đăng TikTok (dòng 2)") and "Bé vui #hoathinh" in tin and "kenh/v1" in tin, tin)
+        self.assertIn("Còn 1 video chờ, kế tiếp lúc 19:00 07/12/2026", tin)
         self.lich.tick()                                                     # không đăng lại
         self.assertEqual(len(StudioGia.da_dang), 1)
         lai = tiktok.Scheduler(folder=self.tam / "tiktok", profile=self.tam / "profile", jobs=self.viec,
-                               clock=lambda: self.gio[0], studio=StudioGia)
+                               clock=lambda: self.gio[0], studio=StudioGia, bot=BotGia())
         self.assertEqual(lai.snapshot()["running"], True)                    # khởi động lại server: lịch còn nguyên
         self.assertEqual(lai.load_excel(self.tam / "lich.xlsx", "lich.xlsx")["rows"][0]["status"], tp.DONE)
 
@@ -251,6 +321,33 @@ class ChayLich(CoThuMucTam):
         self.assertEqual((s["running"], s["rows"][0]["status"]), (False, tp.FAIL))
         self.assertIn("Chưa đăng nhập", s["message"])
         self.assertEqual(s["rows"][1]["status"], tp.WAIT)
+        self.assertTrue(self.bot.tin[0][0].startswith("⏸ Lịch đăng TikTok đã TẠM DỪNG"), self.bot.tin)
+
+    def test_lo_gio_thi_bao_mot_lan(self):
+        self.lich.set_running(True)
+        self.gio[0] = BAY_GIO + timedelta(hours=2, minutes=31)              # 18:30 và 19:00 đều quá 60 phút
+        self.lich.tick()
+        self.lich.tick()
+        self.assertEqual(self.trang_thai(), [tp.MISSED, tp.MISSED])
+        self.assertEqual([t.split(",")[0] for t, _ in self.bot.tin],
+                         ["⚠️ Lỡ giờ đăng TikTok (dòng 2", "⚠️ Lỡ giờ đăng TikTok (dòng 3"])
+        self.assertEqual(StudioGia.da_dang, [])
+
+    def test_loi_khi_dang_thi_bao_kem_ly_do(self):
+        self.lich.set_running(True)
+        StudioGia.loi = RuntimeError("TikTok không nhận video")
+        self.gio[0] = BAY_GIO + timedelta(minutes=31)
+        self.lich.tick()
+        self.assertEqual(self.trang_thai()[0], tp.FAIL)
+        self.assertTrue(self.bot.tin[0][0].startswith("❌ Lỗi đăng TikTok (dòng 2): TikTok không nhận video"))
+        self.assertTrue(self.lich.snapshot()["running"])                     # lỗi lẻ: lịch vẫn chạy
+
+    def test_gui_thu_telegram(self):
+        self.assertIn("Đã gửi tin thử", self.lich.telegram_test())
+        self.assertIn("Tin thử", self.bot.tin[0][0])
+        self.lich.bot = telegram.Telegram("", "")
+        with self.assertRaises(RuntimeError):
+            self.lich.telegram_test()
 
     def test_dang_ngay_va_xuat_excel(self):
         self.lich.post(3, now_=True)

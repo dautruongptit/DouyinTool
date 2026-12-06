@@ -217,6 +217,13 @@ Server tự đăng video lên trang TikTok của bạn đúng giờ ghi trong fi
 - Lỗi khi đăng: tool chụp màn hình + lưu trang vào `/data/app/tiktok/loi/`. Phần thao tác TikTok Studio dùng chung với tool máy tính **Auto Tiktok** (`douyin_core/tiktokpost.py`): TikTok đổi giao diện thì sửa một chỗ.
 - TikTok có thể hạn chế tài khoản dùng công cụ tự động: đăng vừa phải, các video nên cách nhau vài chục phút (tool nhắc khi hai video cách nhau dưới 5 phút).
 
+**Báo kết quả về Telegram** (tuỳ chọn): mỗi lần đăng xong (✅ kèm tiêu đề, video, ai được xem, còn bao nhiêu video và giờ video kế tiếp), lỗi (❌ kèm lý do và ảnh màn hình lúc lỗi), lỡ giờ (⚠️) hoặc lịch tự tạm dừng vì chưa đăng nhập (⏸) đều gửi tin về Telegram.
+1. Trong Telegram nhắn **@BotFather** → `/newbot` → đặt tên → chép **token**.
+2. Trên server, mở file `.env` của Douyin Tool, ghi `TELEGRAM_BOT_TOKEN=<token>`, chạy `docker compose up -d`.
+3. Mở chat với bot vừa tạo, bấm **Start** (muốn báo vào nhóm thì thêm bot vào nhóm rồi nhắn một câu).
+4. Tab 8 bấm **Gửi thử Telegram**: trang hiện số chat (ví dụ `123456789 (Truong Dau)`). Ghi vào `TELEGRAM_CHAT_ID=` trong `.env`, chạy `docker compose up -d` lần nữa, bấm **Gửi thử Telegram** để nhận tin thử.
+- Token là bí mật: chỉ để trong `.env` trên server, tool không ghi nó ra nhật ký hay thông báo lỗi. Telegram lỗi / mất mạng thì việc đăng vẫn chạy bình thường, chỉ không có tin báo.
+
 ### Lồng thuyết minh tiếng Việt (bản máy tính)
 Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, và giảm tiếng gốc từ lúc đọc tới hết câu thoại gốc. Ô **"Giữ lại tiếng gốc khi đang đọc (%)"** mặc định **20**; đặt **10** hoặc **5** nếu muốn nhỏ hơn, 0 là tắt hẳn (mất cả nhạc nền trong lúc đó). Video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
 

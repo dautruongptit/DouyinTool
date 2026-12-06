@@ -1025,6 +1025,14 @@ def tiktok_login():
     return {"ok": True}
 
 
+@app.post("/api/tiktok/telegram")
+def tiktok_telegram_test():
+    try:
+        return {"message": tiktok_lich.telegram_test()}
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/tiktok/clear")
 def tiktok_clear():
     tiktok_lich.clear()
