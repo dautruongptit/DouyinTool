@@ -140,11 +140,12 @@ def list_videos(folder: str, limit: int = 1000) -> list:
 
 
 def delete_video(rel: str) -> list:
-    """Xoá hẳn 1 video trong media cùng file đi kèm (.json, thumbnail). Trả tên các file đã xoá."""
+    """Xoá hẳn 1 video trong media cùng file đi kèm (.json, .txt tiêu đề, thumbnail). Trả tên các file đã xoá."""
     p = safe_media_path(rel)
     if not p.is_file() or p.suffix.lower() not in UPLOAD_EXT:
         raise ValueError("Không tìm thấy video.")
-    extra = [p.with_suffix(".json"), p.parent / f"{p.stem}.cover.jpg", p.parent / "thumbnails" / f"{p.stem}.png"]
+    extra = [p.with_suffix(".json"), p.with_suffix(".txt"), p.parent / f"{p.stem}.cover.jpg", p.parent / f"{p.stem}_thumbnail.png",
+             p.parent / "thumbnails" / f"{p.stem}.png", p.parent / "thumbnails" / f"{p.stem}.jpg"]
     gone = []
     for f in [p] + extra:
         if f.is_file():

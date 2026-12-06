@@ -25,9 +25,9 @@ from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
-from douyin_core import introcard, livesub, pipeline, subtitles, translate, voiceover
+from douyin_core import introcard, livesub, pipeline, subtitles, tiktokplan, translate, upload as nupload, voiceover
 
-from . import auth, config, push, store, thumbs, wm
+from . import auth, config, push, store, thumbs, tiktok, wm
 from .jobs import manager
 from .live import Busy, live
 
@@ -53,7 +53,6 @@ class ListReq(BaseModel):
     url: str
     folder: str = ""
     limit: int = 0
-    thumbs: bool = True
     by_channel: bool = True      # mỗi kênh một thư mục con <tên kênh>_<ID kênh>_<username>
 
 
@@ -65,7 +64,6 @@ class DownloadReq(BaseModel):
 class LinksReq(BaseModel):
     text: str                     # mỗi dòng một link video
     folder: str = ""             # thư mục trong /data/media
-    thumbs: bool = False          # mặc định chỉ tải đúng file video
     info_only: bool = False       # chỉ xem kênh đăng video, không tải gì
     by_channel: bool = True       # mỗi kênh một thư mục con <tên kênh>_<ID kênh>_<username>
 
@@ -293,7 +291,7 @@ def douyin_list(req: ListReq):
     out = store.safe_media_path(folder)
     cfg = dict(url=url, short=short, out=str(out), profile=str(config.BROWSER_PROFILE),
                channel=config.BROWSER_CHANNEL, limit=int(req.limit), sleep=2.0,
-               thumbs=req.thumbs, hidden=config.BROWSER_HIDDEN)
+               thumbs=True, hidden=config.BROWSER_HIDDEN)
 
     def fn(job):
         res = douyin.collect_list(cfg, job.log, job.prog, job.wait_user, job.stop)
@@ -356,7 +354,7 @@ def douyin_links(req: LinksReq):
     else:
         out = store.safe_media_path(folder)
     cfg = dict(text=req.text, out=str(out), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
-               hidden=config.BROWSER_HIDDEN, thumbs=req.thumbs and not device, info=False, sleep=2.0,
+               hidden=config.BROWSER_HIDDEN, thumbs=True, info=False, sleep=2.0,     # luôn giữ ảnh bìa gốc
                by_channel=req.by_channel and not device)
 
     def fn(job):
@@ -717,10 +715,9 @@ def sub_detect(req: VideoReq):
     video = _sub_source(req.video)
 
     def fn(job):
-        r = ncompile.detect_cn_region([video], job.log, job.stop)
+        r = pipeline.find_region(video, job.log, job.stop)
         if not r:
             raise RuntimeError("Không thấy dòng chữ Trung nào. Hãy đặt vị trí bằng tay rồi bấm 'Xem thử'.")
-        job.log(f"Chữ Trung ở {r['top']}% → {r['top'] + r['height']:.1f}% chiều cao.")
         return {"region": {"top": r["top"], "height": r["height"]}}
 
     if not manager.start("Dò vị trí chữ Trung", fn):
@@ -883,6 +880,49 @@ def ext_key_reset():
     return {"token": gate.reset_ext_token()}
 
 
+# ----------------------------------------------------------------------------
+# Tool máy tính gửi video lên (mã tải lên riêng, xem auth.UP_ROUTES)
+# ----------------------------------------------------------------------------
+@app.get("/api/up/ping")
+def up_ping():
+    return {"ok": True, "version": __version__, "folders": nupload.folders(config.MEDIA_DIR)}
+
+
+@app.get("/api/up/status")
+def up_status(folder: str, name: str, total: int, channel: str = ""):
+    try:
+        return nupload.status(config.MEDIA_DIR, folder, channel, name, total)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:
+        raise HTTPException(500, f"Máy chủ không đọc được ổ chứa video: {e.strerror}")
+
+
+@app.post("/api/up/chunk")
+async def up_chunk(request: Request, folder: str, name: str, offset: int, total: int, channel: str = ""):
+    data = bytearray()
+    async for piece in request.stream():
+        data += piece
+        if len(data) > nupload.CHUNK_MAX:
+            raise HTTPException(413, "Khúc tải lên quá lớn.")
+    try:
+        return nupload.receive(config.MEDIA_DIR, folder, channel, name, offset, total, bytes(data))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except OSError as e:
+        raise HTTPException(500, f"Máy chủ không ghi được file (ổ đầy hoặc không có quyền): {e.strerror}")
+
+
+@app.get("/api/up/key")                                      # chỉ quản trị
+def up_key():
+    return {"token": gate.up_token()}
+
+
+@app.post("/api/up/key/reset")
+def up_key_reset():
+    return {"token": gate.reset_up_token()}
+
+
 @app.get("/api/ext/download")
 def ext_download(request: Request):
     """Đóng gói thư mục extension thành .zip, điền sẵn địa chỉ máy chủ đang dùng."""
@@ -908,6 +948,94 @@ def ext_download(request: Request):
                 z.writestr(f.name, f.read_bytes())
     return Response(buf.getvalue(), media_type="application/zip", headers={
         "Content-Disposition": 'attachment; filename="douyin-tool-extension.zip"', "Cache-Control": "no-store"})
+
+
+# ----------------------------------------------------------------------------
+# Tab 8: đăng TikTok theo lịch trong file Excel (Chrome trên màn ảo, đăng nhập qua noVNC)
+# ----------------------------------------------------------------------------
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+tiktok_lich = tiktok.Scheduler().start_thread()
+
+
+class PlanUpload(BaseModel):
+    name: str = "lich.xlsx"
+    data: str                     # file .xlsx mã hoá base64
+
+
+class PlanLine(BaseModel):
+    line: int                     # số dòng trong file Excel
+
+
+class PlanRun(BaseModel):
+    on: bool
+
+
+@app.get("/api/tiktok/template")
+def tiktok_template():
+    f = tiktokplan.make_template(tiktok.FOLDER / "mau_lich_dang_tiktok.xlsx")
+    return FileResponse(f, media_type=XLSX, filename="mau_lich_dang_tiktok.xlsx", headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/tiktok/plan")
+def tiktok_plan_upload(req: PlanUpload):
+    try:
+        raw = base64.b64decode(req.data)
+    except ValueError:
+        raise HTTPException(400, "File tải lên bị hỏng.")
+    if not raw or len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(400, "File Excel rỗng hoặc lớn quá 5 MB.")
+    f = tiktok.FOLDER / "lich_tai_len.xlsx"
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_bytes(raw)
+    try:
+        return tiktok_lich.load_excel(f, Path(req.name).name)
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/tiktok/plan")
+def tiktok_plan():
+    return tiktok_lich.snapshot()
+
+
+@app.post("/api/tiktok/run")
+def tiktok_run(req: PlanRun):
+    try:
+        tiktok_lich.set_running(req.on)
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    return tiktok_lich.snapshot()
+
+
+@app.post("/api/tiktok/post")
+def tiktok_post_now(req: PlanLine):
+    _busy_guard()
+    try:
+        tiktok_lich.post(req.line, now_=True)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+    return {"ok": True}
+
+
+@app.post("/api/tiktok/login")
+def tiktok_login():
+    _busy_guard()
+    if not tiktok_lich.login():
+        _busy_guard()
+    return {"ok": True}
+
+
+@app.post("/api/tiktok/clear")
+def tiktok_clear():
+    tiktok_lich.clear()
+    return tiktok_lich.snapshot()
+
+
+@app.get("/api/tiktok/export")
+def tiktok_export():
+    f = tiktok_lich.export(tiktok.FOLDER / "lich_dang_tiktok_ket_qua.xlsx")
+    return FileResponse(f, media_type=XLSX, filename=f"lich_dang_tiktok_{datetime.now():%Y%m%d_%H%M}.xlsx",
+                        headers={"Cache-Control": "no-store"})
 
 
 # ----------------------------------------------------------------------------

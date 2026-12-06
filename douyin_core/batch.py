@@ -45,12 +45,12 @@ def state(video):
 
 def prepare_one(video, opts, log, prog, stop):
     """Gom thư mục, tạo sub Trung (nếu chưa có), cắt ảnh thẻ mở đầu, dịch (nếu chọn và chưa có sub Việt).
-    opts: model, translate (bool). -> dict(video (đường dẫn mới), note, blocked (Google đang chặn))."""
+    opts: model, translate (bool), only_screen (bool, xem pipeline.zh_sub). -> dict(video (đường dẫn mới), note, blocked (Google đang chặn))."""
     video, _ = workspace.organize(video, log)
     at = workspace.places(video)
     notes, blocked = [], False
     if not at["zh"].is_file():
-        zh_sub(dict(video=str(video), model=opts["model"], out=str(at["zh"])), log,
+        zh_sub(dict(video=str(video), model=opts["model"], out=str(at["zh"]), only_screen=opts.get("only_screen")), log,
                lambda v, m: prog(int(800 * v / max(1, m)), 1000), stop)
     if not at["card"].is_file():
         try:

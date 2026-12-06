@@ -40,16 +40,21 @@ from douyin_core.compile import (detect_cn_region, ensure_rapidocr, list_clips, 
 from douyin_core import introcard
 from soat_sub import ReviewWindow
 from hang_loat import BatchTab
+from bao_cao import ReportTools
+from len_server import AUTO_TEXT, UploadTab
 from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
-from douyin_core import openfiles, workspace
+from douyin_core import openfiles, report, workspace, ytdl
 from douyin_core.translate import backup, run_translate
-from douyin_core.douyin import (channel_dir, channels_of, collect_list, download_items, fetch_videos, is_downloaded, parse_channel_link,
+from douyin_core.douyin import (channel_dir, channels_of, collect_list, download_items, downloaded_file, fetch_videos, is_downloaded,
+                                  parse_channel_link,
+                                  filter_items, format_count, parse_count, post_year, video_stats,
                                   parse_video_links)
 from douyin_core.subtitles import has_nvidia, run_transcribe
 
 DEFAULT_URL = "https://www.douyin.com/user/MS4wLjABAAAAqpNISE46Jp14stf1jE4MoIXaWtQ9Gq-NPmPB5fG7M_Fk7T_aocX0ZDml2SIdaZ09"
 
 DEFAULT_OUT = "E:/MY PRO/Video AI/Download douyin/88951274316"
+DEFAULT_YT_OUT = "E:/MY PRO/Video AI/Download youtube tiktok"
 
 def settings_file():
     return app_data_dir() / "settings.json"
@@ -235,6 +240,7 @@ def run_gui():
         def target():
             try:
                 res = fn()
+                q.put(("prog", (1, 1)))                  # xong việc thì thanh phải đầy
                 msg = done_msg(res) if callable(done_msg) else done_msg
                 if show_timing:
                     tm = timing()
@@ -374,7 +380,7 @@ def run_gui():
     v_limit = tk.IntVar(value=0)
     v_channel = tk.StringVar(value="chrome")
     v_sleep = tk.DoubleVar(value=2.0)
-    v_thumbs = tk.BooleanVar(value=True)
+    v_upauto = tk.BooleanVar(value=bool(settings.get("up_auto", False)))   # tải xong tự gửi lên server (tab 1, 1b, 5)
     v_hidden = tk.BooleanVar(value=True)
     v_bych = tk.BooleanVar(value=bool(settings.get("by_channel", True)))   # dùng chung tab 1 và 1b
     BYCH_TEXT = "Lưu vào thư mục con của từng kênh (Tên kênh_ID kênh_username)"
@@ -401,17 +407,20 @@ def run_gui():
     ttk.Label(f2, text="Nghỉ giữa video (s):").pack(side="left", padx=(12, 0))
     ttk.Spinbox(f2, from_=0, to=30, increment=0.5, width=5, textvariable=v_sleep).pack(side="left", padx=6)
     f2.grid(row=2, column=0, columnspan=2, sticky="w", pady=3)
-    ttk.Checkbutton(t1, text="Tải kèm thumbnail PNG (ảnh minh hoạ như trên trang kênh, lưu trong thư mục 'thumbnails')",
-                    variable=v_thumbs).grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
+    ttk.Checkbutton(t1, text=AUTO_TEXT, variable=v_upauto).grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
     ttk.Checkbutton(t1, text="Chạy ẩn Chrome (chỉ hiện ra khi Douyin bắt đăng nhập / captcha)",
                     variable=v_hidden).grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
     ttk.Checkbutton(t1, text=BYCH_TEXT, variable=v_bych).grid(row=5, column=0, columnspan=2, sticky="w", pady=2)
+
+    def downloaded_videos(out, res):
+        """File video trên máy của các video vừa tải (kể cả video đã có từ trước)."""
+        return [f for f in (downloaded_file(out, a) for a in res["items"]) if f]
 
     def make_cfg(url, short):
         out = v_out.get().strip()
         return dict(url=url, short=short, out=out, profile=str(app_data_dir() / "browser_profile"),
                     channel=v_channel.get(), limit=int(v_limit.get()), sleep=float(v_sleep.get()),
-                    thumbs=v_thumbs.get(), hidden=v_hidden.get(), by_channel=v_bych.get())
+                    thumbs=True, hidden=v_hidden.get(), by_channel=v_bych.get())     # luôn giữ ảnh bìa gốc
 
     checked = set()  # iid (= aweme_id) đang được tích
 
@@ -454,7 +463,9 @@ def run_gui():
         total = f"/{res['total']}" if res.get("total") else ""
         ch = res.get("channel")
         name = f"Kênh {ch['name']}  •  " if ch else ""
-        status.configure(text=f"{name}Đã lấy {n}{total} video  •  Đang chọn {len(checked)} video để tải.",
+        shown = len(tree.get_children())
+        part = f"  •  Đang hiện {shown}" if shown < n else ""
+        status.configure(text=f"{name}Đã lấy {n}{total} video{part}  •  Đang chọn {len(checked)} video để tải.",
                          foreground="#0a7a2f")
         if not state["busy"]:
             dl_btn.configure(state="normal" if checked else "disabled")
@@ -468,27 +479,222 @@ def run_gui():
             tree.item(iid, image=IMG_ON if value else IMG_OFF)
         refresh_status()
 
+    ALL = "Tất cả"
+    rows = []                                            # mọi dòng của danh sách, kể cả dòng đang bị lọc ẩn
+    filt = {"match": None}                               # None = không lọc; còn lại: tập ID khớp điều kiện
+    v_year, v_like = tk.StringVar(value=ALL), tk.StringVar(value=ALL)
+    v_only = tk.BooleanVar(value=True)
+
+    def clear_rows():
+        if rows:
+            tree.delete(*rows)
+        rows.clear()
+        filt["match"] = None
+        sumline.configure(text="")
+
+    def cell(key, n, r, done):
+        """Chữ hiện trong một ô của bảng. r: report.video_row."""
+        if key == "n":
+            return n
+        if key == "state":
+            return "Đã tải" if done else ""
+        if key in ("like", "comment", "collect", "share"):
+            return format_count(r[key])
+        if key == "view":
+            return "ẩn" if r["view"] is None else format_count(r["view"])
+        if key == "seconds":
+            return "-" if not r[key] else f"{r[key] // 60}:{r[key] % 60:02d}"
+        return r[key][:300] if key == "title" else r[key]
+
     def fill_list(res):
-        tree.delete(*tree.get_children())
+        clear_rows()
         checked.clear()
         out = v_out.get().strip()
+        known = reports.known()
+        has_view = False
         for i, a in enumerate(res["items"], 1):
-            d = datetime.fromtimestamp(a.get("create_time", 0)).strftime("%d/%m/%Y")
+            r = report.video_row(a, known)
             done = is_downloaded(out, a)
-            iid = a["aweme_id"]
-            tree.insert("", "end", iid=iid, image=IMG_OFF,
-                        values=(i, d, "Đã tải" if done else "", (a.get("desc") or "").replace("\n", " ")[:120]))
+            has_view = has_view or r["view"] is not None
+            iid = r["id"]
+            tree.insert("", "end", iid=iid, image=IMG_OFF, values=[cell(k, i, r, done) for k in COLUMNS])
+            rows.append(iid)
             if not done:
                 checked.add(iid)  # mặc định: tích sẵn các video chưa tải
                 tree.item(iid, image=IMG_ON)
+        # Douyin hầu như không trả số view: không video nào có thì ẩn luôn cột đó
+        tree.configure(displaycolumns=[k for k in COLUMNS if k != "view" or has_view])
+        sort_state.update(key=None, reverse=False)
+        paint_headings()
+        found = {y for y in map(post_year, res["items"]) if y}
+        cb_year.config(values=[ALL] + [str(y) for y in sorted(found | {2025, 2026, 2027}, reverse=True)])
+        if v_year.get() != ALL or v_like.get() != ALL:      # đang đặt sẵn điều kiện thì áp luôn cho danh sách mới
+            apply_filter()
         refresh_status()
+        update_summary()
+
+    def shown_videos(iids=None):
+        """Video của các dòng đang hiện trong bảng (đúng thứ tự); iids: chỉ lấy các dòng này."""
+        items = {a["aweme_id"]: a for a in (listed["res"] or {}).get("items", [])}
+        return [items[i] for i in tree.get_children() if i in items and (iids is None or i in iids)]
+
+    def update_summary():
+        sumline.configure(text=report.summary_text(shown_videos(), reports.known()))
+
+    def redraw_tags():
+        """Bản dịch hashtag vừa đổi: vẽ lại cột tiếng Việt và dòng tổng hợp."""
+        known = reports.known()
+        for a in (listed["res"] or {}).get("items", []):
+            if tree.exists(a["aweme_id"]):
+                tree.set(a["aweme_id"], "tags_vi", report.video_row(a, known)["tags_vi"])
+        update_summary()
+
+    COLUMNS = ("n", "date", "state", "like", "comment", "collect", "share", "view", "seconds", "title", "tags", "tags_vi")
+    HEADINGS = {"n": "#", "date": "Ngày đăng", "state": "Trạng thái", "like": "Like", "comment": "Bình luận",
+                "collect": "Lưu", "share": "Chia sẻ", "view": "View", "seconds": "Dài", "title": "Tiêu đề",
+                "tags": "Hashtag gốc", "tags_vi": "Hashtag tiếng Việt"}
+    WIDTHS = {"n": 36, "date": 78, "state": 66, "like": 58, "comment": 64, "collect": 52, "share": 58, "view": 52,
+              "seconds": 44, "title": 250, "tags": 240, "tags_vi": 280}
+    SORTABLE = ("n", "date", "like", "comment", "collect", "share", "view", "seconds")
+    sort_state = {"key": None, "reverse": False}
+
+    def paint_headings():
+        for key in COLUMNS:
+            arrow = ("  ▼" if sort_state["reverse"] else "  ▲") if key == sort_state["key"] else ""
+            tree.heading(key, text=HEADINGS[key] + arrow)
+
+    def refresh_rows():
+        """Xếp lại và ẩn / hiện các dòng theo cột đang sắp xếp và điều kiện lọc."""
+        res = listed["res"]
+        if not res:
+            return
+        items = {a["aweme_id"]: (n, a) for n, a in enumerate(res["items"])}
+        key = sort_state["key"] or "n"
+
+        def value(iid):
+            n, a = items[iid]
+            if key == "n":
+                return n
+            if key == "date":
+                return a.get("create_time", 0)
+            found = report.video_seconds(a) if key == "seconds" else report.video_numbers(a)[key]
+            return -1 if found is None else found
+
+        order = sorted(rows, key=value, reverse=sort_state["reverse"])
+        if filt["match"] is not None and v_only.get():
+            order = [i for i in order if i in filt["match"]]
+        tree.set_children("", *order)
+        tree.yview_moveto(0)
+        refresh_status()
+        update_summary()
+
+    def sort_by(key):
+        """Bấm tiêu đề cột để sắp xếp; bấm lần nữa thì đảo chiều. Cột số liệu bấm lần đầu là từ cao xuống thấp."""
+        if not listed["res"]:
+            return
+        reverse = not sort_state["reverse"] if sort_state["key"] == key else key not in ("n", "date")
+        sort_state.update(key=key, reverse=reverse)
+        paint_headings()
+        refresh_rows()
+
+    def conditions():
+        """(năm đăng, số like tối thiểu) đang đặt, None = không xét. Số like gõ sai thì báo và trả None."""
+        year = None if v_year.get() == ALL else int(v_year.get())
+        text = v_like.get().replace("≥", "").replace(">", "").strip()
+        minimum = None
+        if text and text != ALL:
+            minimum = parse_count(text)
+            if minimum is None:
+                messagebox.showwarning("Sai số", "Nhập số like, ví dụ 5000, 5k hoặc 1,5k.")
+                return None
+        return year, minimum
+
+    def apply_filter(tick=True):
+        """Áp điều kiện năm đăng + mức like. tick: tích đúng các video khớp (bỏ qua video đã tải)."""
+        res = listed["res"]
+        found = conditions()
+        if not res or not found:
+            return
+        year, minimum = found
+        filtering = year is not None or minimum is not None
+        filt["match"] = set(filter_items(res["items"], year, minimum)) if filtering else None
+        refresh_rows()
+        if not tick:
+            return
+        match = filt["match"] if filtering else set(rows)
+        done = {i for i in match if tree.set(i, "state") == "Đã tải"}
+        set_checked([i for i in rows if i not in match - done], False)
+        set_checked([i for i in rows if i in match - done], True)
+        if filtering:
+            what = " và ".join(([f"đăng năm {year}"] if year else []) +
+                               ([f"từ {format_count(minimum)} like"] if minimum is not None else []))
+            note = f"Có {len(match)} video {what}; đã tích {len(match - done)}"
+            note += f" ({len(done)} video đã tải nên không tích)." if done else "."
+            if minimum is not None and any(video_stats(a)[0] is None for a in res["items"]):
+                note += " Một số video không có số like (Douyin không trả) nên không được tính."
+            log(note)
+
+    def set_like(text):
+        v_like.set(text)
+        apply_filter()
+
+    def clear_filter():
+        v_year.set(ALL)
+        v_like.set(ALL)
+        apply_filter()
+
+    def video_of(iid):
+        return next((a for a in (listed["res"] or {}).get("items", []) if a["aweme_id"] == iid), None)
+
+    def copy_text(text, note):
+        root.clipboard_clear()
+        root.clipboard_append(text)
+        log(note)
+
+    def copy_titles(iids):
+        titles = [" ".join((video_of(i).get("desc") or "").split()) for i in iids if video_of(i)]
+        if titles:
+            shown = titles[0][:60] + ("…" if len(titles[0]) > 60 else "")
+            copy_text("\n".join(titles), f"Đã chép tiêu đề: {shown}" if len(titles) == 1 else
+                      f"Đã chép {len(titles)} tiêu đề, mỗi tiêu đề một dòng.")
+
+    def copy_links(iids):
+        links = [f"https://www.douyin.com/video/{i}" for i in iids]
+        if links:
+            copy_text("\n".join(links), f"Đã chép {len(links)} link video.")
 
     def on_tree_click(ev):
-        if tree.identify_region(ev.x, ev.y) in ("cell", "tree") and tree.identify_column(ev.x) == "#0":
-            iid = tree.identify_row(ev.y)
+        region, column = tree.identify_region(ev.x, ev.y), tree.identify_column(ev.x)
+        iid = tree.identify_row(ev.y)
+        if region in ("cell", "tree") and column == "#0":
             if iid:
                 set_checked([iid], iid not in checked)
                 return "break"
+        elif region == "cell" and iid and not ev.state & 0x5:    # giữ Shift/Ctrl thì chỉ bôi đen
+            key = str(tree.column(column, "id"))
+            if key == "title":                                    # bấm vào tiêu đề / ô hashtag là chép
+                copy_titles([iid])
+            elif key in ("tags", "tags_vi") and tree.set(iid, key):
+                copy_text(tree.set(iid, key), f"Đã chép {HEADINGS[key].lower()} của video.")
+
+    def on_tree_menu(ev):
+        iid = tree.identify_row(ev.y)
+        if not iid:
+            return
+        if iid not in tree.selection():
+            tree.selection_set(iid)
+        chosen = list(tree.selection())
+        many = f" ({len(chosen)} dòng)" if len(chosen) > 1 else ""
+        menu = tk.Menu(root, tearoff=False)
+        menu.add_command(label=f"Chép tiêu đề{many}", command=lambda: copy_titles(chosen))
+        menu.add_command(label=f"Chép link video{many}", command=lambda: copy_links(chosen))
+        videos = shown_videos(set(chosen))
+        menu.add_command(label=f"Chép hashtag gốc{many}", command=lambda: reports.copy("tags", videos))
+        menu.add_command(label=f"Chép hashtag tiếng Việt{many}", command=lambda: reports.copy("tags_vi", videos))
+        menu.add_command(label=f"Sửa bản dịch hashtag{many}...", command=lambda: reports.edit(videos))
+        menu.add_command(label="Mở video trên trình duyệt",
+                         command=lambda: webbrowser.open(f"https://www.douyin.com/video/{iid}"))
+        menu.tk_popup(ev.x_root, ev.y_root)
 
     def toggle_selected(_=None):
         sel = tree.selection()
@@ -520,10 +726,13 @@ def run_gui():
                 messagebox.showwarning("Không nhận ra link", "Dán link trang kênh Douyin (douyin.com/user/MS4wLjAB...) "
                                        "hoặc link chia sẻ v.douyin.com/...")
             return
-        cfg = make_cfg(url, short)
+        found = conditions()
+        if not found:
+            return
+        cfg = dict(make_cfg(url, short), year=found[0], min_like=found[1])
         listed["res"], listed["url"] = None, None
         dl_btn.configure(state="disabled")
-        tree.delete(*tree.get_children())
+        clear_rows()
         status.configure(text="Đang lấy danh sách video...", foreground="#666")
 
         def wait_user(ready=None):
@@ -563,13 +772,16 @@ def run_gui():
             return
         cfg = make_cfg(listed["url"], None)
         res_sel = dict(res, items=sel)
+        send = up_tab.after_download()
+        if not send:
+            return
 
         def work():
             r = download_items(cfg, res_sel, log, prog, stop)
             folder = used_folder(res_sel, cfg["out"])
             q.put(("call", lambda: v_cmp_folder.set(folder)))
             q.put(("call", check_marks))
-            return r
+            return r + send(downloaded_videos(cfg["out"], res_sel))
 
         def check_marks():  # cập nhật cột "Đã tải" sau khi tải xong, giữ nguyên các ô tích
             items = {a["aweme_id"]: a for a in res["items"]}
@@ -580,8 +792,30 @@ def run_gui():
 
         start_worker(work, lambda r: r)
 
+    pick = ttk.Frame(t1)
+    pick.grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    ttk.Label(pick, text="Điều kiện lấy:", font=("Segoe UI", 9, "bold")).pack(side="left")
+    ttk.Label(pick, text="Năm đăng:").pack(side="left", padx=(8, 0))
+    cb_year = ttk.Combobox(pick, textvariable=v_year, values=[ALL, "2027", "2026", "2025"], width=7, state="readonly")
+    cb_year.pack(side="left", padx=(4, 0))
+    cb_year.bind("<<ComboboxSelected>>", lambda e: apply_filter())
+    ttk.Label(pick, text="Like:").pack(side="left", padx=(12, 0))
+    for text in ("≥ 5k", "≥ 10k", "≥ 20k"):
+        b = ttk.Button(pick, text=text, width=6, command=lambda t=text: set_like(t))
+        b.pack(side="left", padx=(4, 0))
+        all_buttons.append(b)
+    cb_like = ttk.Combobox(pick, textvariable=v_like, width=8,
+                           values=[ALL, "≥ 5k", "≥ 10k", "≥ 20k", "≥ 50k", "≥ 100k", "≥ 500k"])
+    cb_like.pack(side="left", padx=(6, 0))
+    cb_like.bind("<<ComboboxSelected>>", lambda e: apply_filter())
+    cb_like.bind("<Return>", lambda e: apply_filter())
+    ttk.Checkbutton(pick, text="Chỉ hiện video khớp", variable=v_only,
+                    command=lambda: apply_filter(tick=False)).pack(side="left", padx=(10, 0))
+    b = ttk.Button(pick, text="Bỏ lọc", width=7, command=clear_filter)
+    b.pack(side="left", padx=(8, 0))
+    all_buttons.append(b)
     bf = ttk.Frame(t1)
-    bf.grid(row=6, column=0, columnspan=2, sticky="w", pady=(8, 0))
+    bf.grid(row=7, column=0, columnspan=2, sticky="w", pady=(8, 0))
     b = MainButton(bf, text="1. Lấy danh sách video", command=do_list)
     b.pack(side="left")
     all_buttons.append(b)
@@ -591,37 +825,55 @@ def run_gui():
     go_btn.pack(side="left", padx=8)
     status = ttk.Label(t1, text="Chưa có danh sách. Dán link kênh rồi bấm '1. Lấy danh sách video'.",
                        foreground="#666")
-    status.grid(row=7, column=0, columnspan=2, sticky="w", pady=(6, 2))
+    status.grid(row=8, column=0, columnspan=2, sticky="w", pady=(6, 2))
     tf = ttk.Frame(t1)
-    tf.grid(row=8, column=0, columnspan=2, sticky="nsew")
-    t1.rowconfigure(8, weight=1)                         # danh sách video cao theo cửa sổ
+    tf.grid(row=9, column=0, columnspan=2, sticky="nsew")
+    t1.rowconfigure(9, weight=1)                         # danh sách video cao theo cửa sổ
     tf.columnconfigure(0, weight=1)
     tf.rowconfigure(0, weight=1)
-    tree = ttk.Treeview(tf, columns=("n", "date", "state", "title"), show="tree headings", height=7)
+    tree = ttk.Treeview(tf, columns=COLUMNS, show="tree headings", height=7)
     tree.heading("#0", text=" Chọn", image=IMG_OFF, anchor="w", command=header_click)
-    tree.heading("n", text="#")
-    tree.heading("date", text="Ngày đăng")
-    tree.heading("state", text="Trạng thái")
-    tree.heading("title", text="Tiêu đề")
-    tree.column("#0", width=72, anchor="w", stretch=False)
-    tree.column("n", width=40, anchor="e", stretch=False)
-    tree.column("date", width=90, stretch=False)
-    tree.column("state", width=75, anchor="center", stretch=False)
-    tree.column("title", width=300)
+    for key in COLUMNS:
+        tree.heading(key, text=HEADINGS[key], **({"command": lambda k=key: sort_by(k)} if key in SORTABLE else {}))
+    tree.column("#0", width=60, anchor="w", stretch=False)
+    for key in COLUMNS:
+        anchor = "e" if key in ("n", "like", "comment", "collect", "share", "view", "seconds") else "w"
+        tree.column(key, width=WIDTHS[key], minwidth=WIDTHS[key], anchor="center" if key == "state" else anchor,
+                    stretch=key in ("title", "tags", "tags_vi"))
     tsb = ttk.Scrollbar(tf, command=tree.yview)
-    tree.configure(yscrollcommand=tsb.set)
+    txb = ttk.Scrollbar(tf, orient="horizontal", command=tree.xview)
+    tree.configure(yscrollcommand=tsb.set, xscrollcommand=txb.set)
     tree.grid(row=0, column=0, sticky="nsew")
     tsb.grid(row=0, column=1, sticky="ns")
+    txb.grid(row=1, column=0, sticky="ew")
+    tree.bind("<Shift-MouseWheel>", lambda e: (tree.xview_scroll(-e.delta // 3, "units"), "break")[1])
     tree.bind("<Button-1>", on_tree_click)
     tree.bind("<space>", toggle_selected)
+    tree.bind("<Button-3>", on_tree_menu)
+    tree.bind("<Control-c>", lambda e: copy_titles(tree.selection()))
+    sumline = hint(t1, "")
+    sumline.configure(foreground="#333")
+    sumline.grid(row=10, column=0, columnspan=2, sticky="ew", pady=(4, 0))
     cf = ttk.Frame(t1)
-    cf.grid(row=9, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    cf.grid(row=11, column=0, columnspan=2, sticky="w", pady=(4, 0))
     dl_btn = MainButton(cf, text="2. Tải video đã chọn", state="disabled", command=do_download)
     dl_btn.pack(side="left")
     ttk.Button(cf, text="Đảo chọn dòng đang bôi đen (Space)", command=toggle_selected).pack(side="left", padx=6)
-    hint(t1, "Bấm ô vuông ở tiêu đề cột 'Chọn' để chọn/bỏ chọn tất cả; bấm ô ở từng dòng để tích riêng. Giữ Shift/Ctrl "
-             "bôi đen nhiều dòng rồi bấm Space. Mặc định tích sẵn video chưa tải.").grid(
-        row=10, column=0, columnspan=2, sticky="ew", pady=(4, 0))
+    reports = ReportTools(SimpleNamespace(
+        root=root, log=log, prog=prog, stop=stop, call=lambda fn: q.put(("call", fn)), start_worker=start_worker,
+        buttons=all_buttons, MainButton=MainButton, known_file=app_data_dir() / "hashtags.json",
+        open_file=lambda p: os.startfile(p) if hasattr(os, "startfile") else open_path(p),
+        result=lambda: listed["res"], shown=shown_videos, picked=lambda: shown_videos(set(tree.selection())),
+        downloaded=lambda: {i for i in tree.get_children() if tree.set(i, "state") == "Đã tải"},
+        save_dir=lambda: v_out.get().strip(), by_channel=v_bych.get, changed=redraw_tags))
+    MainButton(cf, text="Xuất báo cáo Excel", command=reports.export).pack(side="left", padx=(10, 0))
+    hf = ttk.Frame(t1)
+    hf.grid(row=12, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    reports.build(hf)
+    hint(t1, "Bấm tiêu đề hoặc ô hashtag để chép; chuột phải để chép link, sửa bản dịch. Bấm tên cột để sắp xếp. Kéo "
+             "thanh ngang (hoặc Shift + lăn chuột) để xem hết cột. Tích ô đầu dòng để chọn; có điều kiện lấy thì 'Số video "
+             "tối đa' đếm video khớp. Dịch hashtag dùng Google (hashtag được gửi lên Google), bị chặn thì 'Chép để tự dịch' "
+             "rồi 'Dán bản dịch'.").grid(row=13, column=0, columnspan=2, sticky="ew", pady=(4, 0))
 
     # ======================= TAB 1b: TẢI VIDEO TỪ LINK =======================
     t1b = new_tab("1b. Tải video từ link")
@@ -639,8 +891,8 @@ def run_gui():
     ttk.Button(lf_, text="Mở", width=5, command=lambda: open_path(v_lk_out)).pack(side="left", padx=(4, 0))
     ttk.Label(t1b, text="Lưu vào thư mục:").grid(row=3, column=0, sticky="w", pady=3)
     lf_.grid(row=3, column=1, sticky="ew", pady=3)
-    hint(t1b, "Video tải về là bản KHÔNG có watermark Douyin (link phát gốc). Dùng chung trình duyệt, 'Chạy ẩn Chrome' và "
-              "'Tải kèm thumbnail' với tab 1.").grid(row=4, column=0, columnspan=2, sticky="ew")
+    hint(t1b, "Video tải về là bản KHÔNG có watermark Douyin (link phát gốc), luôn kèm ảnh bìa gốc. Dùng chung trình duyệt "
+              "và 'Chạy ẩn Chrome' với tab 1.").grid(row=4, column=0, columnspan=2, sticky="ew")
     lk_status = ttk.Label(t1b, text="Dán link rồi bấm 'Tải video'.", foreground="#666")
 
     def lk_count(_=None):
@@ -659,7 +911,7 @@ def run_gui():
             messagebox.showwarning("Chưa có link", "Dán ít nhất 1 link video Douyin.")
             return None
         return dict(text=text, profile=str(app_data_dir() / "browser_profile"), channel=v_channel.get(),
-                    hidden=v_hidden.get(), thumbs=v_thumbs.get(), info=False, sleep=float(v_sleep.get()))
+                    hidden=v_hidden.get(), thumbs=True, info=False, sleep=float(v_sleep.get()))
 
     def lk_wait_user(ready=None):
         q.put(("waiting", None))
@@ -686,6 +938,9 @@ def run_gui():
             messagebox.showwarning("Chưa chọn thư mục", "Chọn thư mục lưu video.")
             return
         cfg.update(out=out, by_channel=v_bych.get())
+        send = up_tab.after_download()
+        if not send:
+            return
         show_channels(None)
 
         def work():
@@ -695,7 +950,7 @@ def run_gui():
                 r += f"\nKhông lấy được {len(res['failed'])} video: " + ", ".join(res["failed"][:10])
             folder = used_folder(res, out)
             q.put(("call", lambda: v_cmp_folder.set(folder)))
-            return r
+            return r + send(downloaded_videos(out, res))
 
         start_worker(work, lambda r: r)
 
@@ -753,7 +1008,10 @@ def run_gui():
             ttk.Button(row_, text="Mở trang kênh", command=lambda c=ch: webbrowser.open(c["url"])).pack(side="left")
         lk_chan.grid()
 
-    ttk.Checkbutton(t1b, text=BYCH_TEXT, variable=v_bych).grid(row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    checks = ttk.Frame(t1b)
+    checks.grid(row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    ttk.Checkbutton(checks, text=BYCH_TEXT, variable=v_bych).pack(anchor="w")
+    ttk.Checkbutton(checks, text=AUTO_TEXT, variable=v_upauto).pack(anchor="w", pady=(4, 0))
     lb_ = ttk.Frame(t1b)
     lb_.grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
     b = MainButton(lb_, text="Tải video", command=do_link_download)
@@ -1008,7 +1266,23 @@ def run_gui():
     v_sd_bg = tk.IntVar(value=100)                    # độ đậm nền đen bo góc sau chữ Việt (%), 0 = không nền
     v_sd_blur = tk.BooleanVar(value=False)            # làm mờ chữ Trung (mặc định tắt vì đã có nền đen)
     v_sd_wm = tk.BooleanVar(value=False)
-    v_sd_auto = tk.BooleanVar(value=True)             # tự dò vị trí chữ Trung khi xem thử / xuất
+    v_sd_auto = tk.BooleanVar(value=True)             # luôn tự dò vị trí chữ Trung; chỉ tắt khi người dùng tự sửa hai ô số
+    sd_region = {"filling": False}                    # tool đang tự điền hai ô số (không tính là người dùng sửa)
+
+    def sd_fill_region(found):
+        sd_region["filling"] = True
+        try:
+            v_sd_top.set(found["top"])
+            v_sd_h.set(found["height"])
+        finally:
+            sd_region["filling"] = False
+
+    def sd_region_typed(*_):
+        if not sd_region["filling"]:
+            v_sd_auto.set(False)
+
+    v_sd_top.trace_add("write", sd_region_typed)
+    v_sd_h.trace_add("write", sd_region_typed)
     sd_fonts = sub_fonts()                            # {tên: file}; font đầu tiên là mặc định
     v_sd_font = tk.StringVar(value=next((n for n in ("Tahoma", "Arial") if n in sd_fonts), next(iter(sd_fonts), "")))
     v_sd_wmtext = tk.StringVar(value="nimokids")
@@ -1140,13 +1414,36 @@ def run_gui():
             v_sd_video.set(str(new))
             if image and Path(image) in moved:
                 v_sd_card.set(str(moved[Path(image)]))
+            follow_video(video, new)
         return new
+
+    def sd_shorten():
+        p = sd_paths()
+        if p and sd_organize(p[0]) == p[0]:
+            messagebox.showwarning("Chưa đổi được tên", "Xem nhật ký bên dưới. Thường do video đang mở trong chương trình "
+                                                        "khác: đóng lại rồi bấm lại.")
+
+    def follow_video(old, new):
+        """Video vừa đổi chỗ hoặc đổi tên: các danh sách và cửa sổ soát đang trỏ tới nó phải theo."""
+        for tab in (hang_loat, up_tab):
+            if old in tab.videos:
+                tab.videos[tab.videos.index(old)] = new
+                if old in getattr(tab, "notes", {}):
+                    tab.notes[new] = tab.notes.pop(old)
+                tab.refresh()
+        for key, window in list(reviews.items()):
+            if window.video == old:
+                at = workspace.places(new)
+                window.video, window.zh, window.vi = new, at["zh"], at["vi"]
+                reviews[at["vi"]] = reviews.pop(key)
 
     def sd_show_folder(video):
         """Dòng cho biết thư mục riêng của video (bấm để mở), hoặc tên thư mục sẽ tạo."""
         if video is None:
             sd_dir_lbl.pack_forget()
+            sd_short_btn.pack_forget()
             return
+        long_name = workspace.short_name(video.stem) != video.stem
         if workspace.in_project(video):
             sd_dir_lbl.config(text=f"Thư mục của video: {video.parent.name}   (bấm để mở)", foreground="#1a56b0",
                               cursor="hand2")
@@ -1154,6 +1451,10 @@ def run_gui():
             sd_dir_lbl.config(text="Khi tạo sub, chọn file .vi.srt hoặc xuất, video sẽ được chuyển vào thư mục mới: "
                                    f"{workspace.folder_name(video)}", foreground="#666", cursor="")
         sd_dir_lbl.pack(anchor="w", pady=(2, 0))
+        if long_name and workspace.in_project(video):
+            sd_short_btn.pack(anchor="w", pady=(3, 0))
+        else:
+            sd_short_btn.pack_forget()
 
     def sd_choose_vi():
         p = sd_paths()
@@ -1231,6 +1532,7 @@ def run_gui():
     sd_state = ttk.Label(state_row, text="")
     sd_state.pack(anchor="w")
     sd_dir_lbl = ttk.Label(state_row, wraplength=850, justify="left")
+    sd_short_btn = ttk.Button(state_row, text="Rút gọn tên video, sub và ảnh", command=lambda: sd_shorten())
 
     def sd_open_folder(_=None):
         video = Path(v_sd_video.get().strip() or "_")
@@ -1281,7 +1583,8 @@ def run_gui():
         model = "large-v3" if has_nvidia() else "medium"
 
         def work():
-            out, msg = zh_sub(dict(video=str(video), model=model, out=str(zh)), log, prog, stop)
+            # only_screen: câu chỉ nghe được mà trên hình không có chữ (lời hát, nhạc nền) thì không đưa vào sub
+            out, msg = zh_sub(dict(video=str(video), model=model, out=str(zh), only_screen=True), log, prog, stop)
             log(f"File sub vừa tạo: {out}")
             q.put(("call", lambda: sd_created(out)))
             sd_scan_card(video)                              # dò luôn thẻ chữ mở đầu cho tiện
@@ -1428,13 +1731,11 @@ def run_gui():
         video = p[0]
 
         def work():
-            if not ensure_rapidocr(log):
-                raise RuntimeError("Cài thư viện nhận dạng chữ thất bại.")
-            r = detect_cn_region([video], log, stop)
+            r = find_region(video, log, stop)
             if not r:
                 raise RuntimeError("Không thấy dòng chữ Trung nào. Hãy đặt vị trí bằng tay rồi bấm 'Xem thử'.")
-            q.put(("call", lambda: (v_sd_top.set(r["top"]), v_sd_h.set(r["height"]))))
-            log(f"Chữ Trung ở {r['top']}% → {r['top'] + r['height']:.1f}% chiều cao. Đã điền vào ô.")
+            q.put(("call", lambda: (sd_fill_region(r), v_sd_auto.set(True))))
+            log("Đã điền vị trí vào ô.")
             return None
 
         start_worker(work, show_timing=False)
@@ -1462,7 +1763,7 @@ def run_gui():
                 found = find_region(cfg["folder"], log, stop)
                 if found:
                     cfg["cover"].update(found)
-                    q.put(("call", lambda: (v_sd_top.set(found["top"]), v_sd_h.set(found["height"]))))
+                    q.put(("call", lambda: sd_fill_region(found)))
             png = preview_frame(cfg, log, dest)
             q.put(("call", lambda: show_preview(png)))
             return None
@@ -1501,17 +1802,19 @@ def run_gui():
     ttk.Entry(s3c, textvariable=v_sd_wmtext, width=14).pack(side="left", padx=6)
     s3a = ttk.Frame(box_sub)
     s3a.pack(fill="x", pady=(8, 0))
-    ttk.Checkbutton(s3a, text="Tự dò vị trí chữ Trung khi xem thử / xuất", variable=v_sd_auto).pack(side="left")
-    ttk.Label(s3a, text="Đặt tay: từ mép trên (%):").pack(side="left", padx=(20, 0))
+    ttk.Label(s3a, text="Vị trí chữ Trung: từ mép trên (%):").pack(side="left")
     sp_top = ttk.Spinbox(s3a, from_=0, to=99, increment=1, width=5, textvariable=v_sd_top)
     sp_top.pack(side="left", padx=6)
     ttk.Label(s3a, text="Cao (%):").pack(side="left", padx=(8, 0))
     sp_h = ttk.Spinbox(s3a, from_=2, to=40, increment=1, width=5, textvariable=v_sd_h)
     sp_h.pack(side="left", padx=6)
 
-    def sd_auto_changed(*_):                             # đang tự dò thì khóa hai ô số cho khỏi nhầm
-        for box in (sp_top, sp_h):
-            box.state(["disabled"] if v_sd_auto.get() else ["!disabled"])
+    lb_region = ttk.Label(s3a, foreground="#666")
+    lb_region.pack(side="left", padx=(8, 0))
+
+    def sd_auto_changed(*_):
+        lb_region.config(text="tool tự dò khi xem thử / xuất (sửa số nếu dò sai)" if v_sd_auto.get() else
+                              "đang dùng số bạn sửa (bấm 'Tự dò vị trí chữ Trung' để tự dò lại)")
 
     v_sd_auto.trace_add("write", sd_auto_changed)
     sd_auto_changed()
@@ -1690,6 +1993,7 @@ def run_gui():
         if v_sd_video.get() == sd_card["video"]:
             return
         sd_card["video"] = v_sd_video.get()
+        v_sd_auto.set(True)                              # video khác: lại tự dò vị trí chữ Trung
         if v_sd_card.get() or v_sd_card_from.get() or v_sd_card_to.get():
             log("Đã đổi video nên bỏ ảnh thay thẻ chữ của video trước.")
         sd_card_clear()
@@ -1856,7 +2160,7 @@ def run_gui():
                 found = find_region(video, log, stop)
                 if found:
                     cfg.update(found)
-                    q.put(("call", lambda: (v_sd_top.set(found["top"]), v_sd_h.set(found["height"]))))
+                    q.put(("call", lambda: sd_fill_region(found)))
                 cfg["auto_region"] = False
             bad, total = textless_cues(vi)
             made = sub_video(cfg, log, prog, stop)[-1]
@@ -1892,7 +2196,7 @@ def run_gui():
     v_sd_ttsdir.trace_add("write", sd_voices)
     sd_voices()
 
-    all_buttons.extend([b_sd1, b_sd1h, b_sd_tr, b_sd_review, b_sd_file, b_sd_del, b_sd_del_zh, b_sd_det, b_sd_pv, b_sd_card, b_sd_both, b_sd_out, b_sd_dub, b_sd_listen])
+    all_buttons.extend([sd_short_btn, b_sd1, b_sd1h, b_sd_tr, b_sd_review, b_sd_file, b_sd_del, b_sd_del_zh, b_sd_det, b_sd_pv, b_sd_card, b_sd_both, b_sd_out, b_sd_dub, b_sd_listen])
     v_sd_video.trace_add("write", sd_refresh)
     sd_refresh()
     sd_card_autofill()
@@ -1903,7 +2207,7 @@ def run_gui():
     def batch_options():
         """Tùy chọn xuất lấy theo tab 3; ô số nhập sai thì báo và trả None."""
         try:
-            return dict(auto_region=v_sd_auto.get(), top=float(v_sd_top.get()), height=float(v_sd_h.get()),
+            return dict(auto_region=True, top=float(v_sd_top.get()), height=float(v_sd_h.get()),
                         size=float(v_sd_size.get()), wm_text=v_sd_wmtext.get().strip() if v_sd_wm.get() else "",
                         voice=v_sd_voice.get(), font=sd_fonts.get(v_sd_font.get()), bg=int(v_sd_bg.get()),
                         blur=v_sd_blur.get(), models=v_sd_ttsdir.get().strip() or None,
@@ -1919,6 +2223,7 @@ def run_gui():
     def batch_moved(old, new):
         if Path(v_sd_video.get().strip() or "_") == old:     # tab 3 đang chọn video vừa được chuyển vào thư mục riêng
             v_sd_video.set(str(new))
+        follow_video(old, new)
 
     hang_loat = BatchTab(t6, SimpleNamespace(
         root=root, log=log, prog=prog, stop=stop, call=lambda fn: q.put(("call", fn)), start_worker=start_worker,
@@ -1926,12 +2231,97 @@ def run_gui():
         review=open_review, open_path=open_path, open_in_tab3=open_in_tab3, moved=batch_moved))
     hang_loat.add(settings.get("batch", []))
 
+    # ======================= TAB 5: GỬI LÊN SERVER =======================
+    t7 = new_tab("5. Lên server")
+    up_tab = UploadTab(t7, SimpleNamespace(
+        log=log, prog=prog, stop=stop, call=lambda fn: q.put(("call", fn)), start_worker=start_worker,
+        buttons=all_buttons, MainButton=MainButton, hint=hint, open_path=open_path, auto=v_upauto), settings)
+
+    # ======================= TAB 6: TẢI YOUTUBE / TIKTOK =======================
+    t8 = new_tab("6. YouTube / TikTok")
+    t8.columnconfigure(1, weight=1)
+    v_yt_out = tk.StringVar(value=settings.get("yt_out", DEFAULT_YT_OUT))
+    v_yt_quality = tk.StringVar(value=settings.get("yt_quality", ytdl.DEFAULT_QUALITY))
+    v_yt_bych = tk.BooleanVar(value=bool(settings.get("yt_bych", False)))
+    ttk.Label(t8, text="Link video YouTube / TikTok (mỗi dòng một link):").grid(row=0, column=0, columnspan=2, sticky="w")
+    yt_txt = tk.Text(t8, height=10, wrap="none", font=("Consolas", 9))
+    yt_txt.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(2, 4))
+    yt_txt.insert("1.0", settings.get("yt_text", ""))
+    hint(t8, "Nhận: youtube.com/watch?v=..., youtu.be/..., youtube.com/shorts/..., tiktok.com/@kênh/video/..., "
+             "vm.tiktok.com/... (link chia sẻ). Dán từng video, không phải link kênh hay danh sách phát. Chỉ tải video "
+             "của bạn hoặc đã được tác giả đồng ý.").grid(row=2, column=0, columnspan=2, sticky="ew")
+    yf = ttk.Frame(t8)
+    ttk.Entry(yf, textvariable=v_yt_out).pack(side="left", fill="x", expand=True)
+    ttk.Button(yf, text="Chọn...", command=lambda: browse_dir(v_yt_out)).pack(side="left", padx=(6, 0))
+    ttk.Button(yf, text="Mở", width=5, command=lambda: open_path(v_yt_out)).pack(side="left", padx=(4, 0))
+    ttk.Label(t8, text="Lưu vào thư mục:").grid(row=3, column=0, sticky="w", pady=3)
+    yf.grid(row=3, column=1, sticky="ew", pady=3)
+    yq = ttk.Frame(t8)
+    yq.grid(row=4, column=0, columnspan=2, sticky="w", pady=3)
+    ttk.Label(yq, text="Chất lượng:").pack(side="left")
+    ttk.Combobox(yq, textvariable=v_yt_quality, values=list(ytdl.QUALITIES), width=14,
+                 state="readonly").pack(side="left", padx=6)
+    ttk.Label(yq, text="(file .mp4, kèm ảnh bìa gốc; video đã có thì bỏ qua)", foreground="#666").pack(side="left", padx=6)
+    ttk.Checkbutton(t8, text="Lưu vào thư mục con của từng kênh (tên kênh)", variable=v_yt_bych).grid(
+        row=5, column=0, columnspan=2, sticky="w", pady=2)
+    ttk.Checkbutton(t8, text=AUTO_TEXT, variable=v_upauto).grid(row=6, column=0, columnspan=2, sticky="w", pady=2)
+    yt_status = ttk.Label(t8, text="", foreground="#666")
+
+    def yt_count(_=None):
+        got = ytdl.parse_links(yt_txt.get("1.0", "end"))["links"]
+        n_yt = sum(1 for l in got if l["site"] == "youtube")
+        yt_status.configure(text=f"Nhận ra {len(got)} video ({n_yt} YouTube, {len(got) - n_yt} TikTok)." if got
+                            else "Chưa nhận ra link video nào.", foreground="#0a7a2f" if got else "#666")
+
+    yt_txt.bind("<KeyRelease>", yt_count)
+    yt_txt.bind("<<Paste>>", lambda e: root.after(50, yt_count))
+
+    def do_yt_download():
+        text = yt_txt.get("1.0", "end")
+        if not ytdl.parse_links(text)["links"]:
+            messagebox.showwarning("Chưa có link", "Dán ít nhất 1 link video YouTube hoặc TikTok.")
+            return
+        out = v_yt_out.get().strip()
+        if not out:
+            messagebox.showwarning("Chưa chọn thư mục", "Chọn thư mục lưu video.")
+            return
+        cfg = dict(text=text, out=out, quality=v_yt_quality.get(), by_channel=v_yt_bych.get())
+        send = up_tab.after_download()
+        if not send:
+            return
+
+        def work():
+            res = ytdl.run_download(cfg, log, prog, stop)
+            if not res["files"]:
+                raise RuntimeError("Không tải được video nào. Xem nhật ký bên dưới; nếu YouTube / TikTok vừa đổi cách phát "
+                                   "video thì bấm 'Cập nhật yt-dlp' rồi tải lại.")
+            videos = [f for f in res["files"] if f.suffix.lower() in workspace.VIDEO_EXT]
+            return res["summary"] + send(videos)
+
+        start_worker(work, lambda r: r)
+
+    def do_yt_update():
+        start_worker(lambda: ytdl.update_ytdlp(log), lambda v: f"yt-dlp đã ở bản {v}.", show_timing=False)
+
+    yb = ttk.Frame(t8)
+    yb.grid(row=7, column=0, columnspan=2, sticky="w", pady=(6, 0))
+    b = MainButton(yb, text="Tải video", command=do_yt_download)
+    b.pack(side="left")
+    all_buttons.append(b)
+    b = ttk.Button(yb, text="Cập nhật yt-dlp", command=do_yt_update)
+    b.pack(side="left", padx=(8, 0))
+    all_buttons.append(b)
+    hint(t8, "Lần đầu tool tự cài yt-dlp (vài chục giây). YouTube / TikTok hay đổi cách phát video làm tải lỗi: bấm "
+             "'Cập nhật yt-dlp' rồi thử lại.").grid(row=8, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+    yt_status.grid(row=9, column=0, columnspan=2, sticky="w", pady=(6, 2))
+    yt_count()
+
     # nút tab: tab đang chọn nền tím chữ trắng, còn lại nền xám chữ đen
     tab_buttons = {}
     for tab_id in nb.tabs():
         btn = tk.Button(tabbar, text=nb.tab(tab_id, "text"), font=("Segoe UI", 10, "bold"), relief="solid", bd=1,
-                        padx=12, pady=6, cursor="hand2", command=lambda t=tab_id: nb.select(t))
-        btn.pack(side="left", padx=(0, 6))
+                        padx=9, pady=6, cursor="hand2", command=lambda t=tab_id: nb.select(t))
+        btn.pack(side="left", padx=(0, 4))                   # cửa sổ nhỏ nhất được nới ra vừa mọi nút tab
         tab_buttons[tab_id] = btn
 
     def paint_tabs(_event=None):
@@ -1946,6 +2336,8 @@ def run_gui():
     except (IndexError, ValueError, TypeError, tk.TclError):
         pass
     paint_tabs()
+    root.update_idletasks()                                  # đủ chỗ cho mọi nút tab, cửa sổ không thu hẹp hơn
+    root.minsize(max(root.minsize()[0], tabbar.winfo_reqwidth() + 24), root.minsize()[1])
 
     # ======================= DƯỚI: tiến độ + nhật ký =======================
     bottom = ttk.Frame(root)
@@ -2046,8 +2438,12 @@ def run_gui():
                            win=settings.get("win", "") if zoomed else root.geometry(),
                            link_out=v_lk_out.get(), link_text=lk_txt.get("1.0", "end").strip(),
                            by_channel=v_bych.get(), batch=[str(v) for v in hang_loat.videos],
-                           cmp_out=v_cmp_out.get(),
-                           cmp_vsub=v_vsub_dir.get(), sd_video=v_sd_video.get()))
+                           cmp_out=v_cmp_out.get(), up_url=up_tab.url.get().strip(), up_token=up_tab.saved_token(),
+                           up_folder=up_tab.folder.get(), up_auto=v_upauto.get(), up_method=up_tab.method.get(),
+                           up_user=up_tab.user.get().strip(), up_root=up_tab.root.get().strip(),
+                           cmp_vsub=v_vsub_dir.get(), sd_video=v_sd_video.get(),
+                           yt_out=v_yt_out.get(), yt_quality=v_yt_quality.get(), yt_bych=v_yt_bych.get(),
+                           yt_text=yt_txt.get("1.0", "end").strip()))
         root.destroy()
 
     # ======================= KÉO THẢ FILE VÀO CỬA SỔ (video / .srt) =======================
@@ -2062,6 +2458,9 @@ def run_gui():
             return
         if nb.select() == str(t6.outer) and videos:      # đang ở tab hàng loạt: thả nhiều video vào danh sách
             log(f"Đã thêm {hang_loat.add(videos)} video vào danh sách làm hàng loạt.")
+            return
+        if nb.select() == str(t7.outer) and videos:      # đang ở tab gửi server: thả video vào danh sách gửi
+            log(f"Đã thêm {up_tab.add(videos)} video vào danh sách gửi lên server.")
             return
         nb.select(t5.outer)                              # kéo thả là việc của tab Sub Douyin
         if videos:

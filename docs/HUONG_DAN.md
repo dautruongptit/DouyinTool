@@ -29,13 +29,59 @@ Quy trình chung: **Tải video Douyin → Ghép thành video dài có watermark
 6. Tool báo lỗi khi mở: xem file `desktop\douyin_tool_error.log`.
 
 ### Các tab
-1. **Tải kênh Douyin:** dán link kênh → *1. Lấy danh sách video* → tích chọn video (có nút *Chỉ chọn video chưa tải*, *Đảo chọn dòng*) → *2. Tải video đã chọn*. Nếu Douyin bắt đăng nhập hoặc captcha, xử lý trong cửa sổ Chrome hiện ra rồi bấm tiếp tục.
+1. **Tải kênh Douyin:** dán link kênh → (tuỳ chọn) đặt **Điều kiện lấy** ở hàng trên nút (năm đăng, mức like; khi đó *Số video tối đa* đếm video khớp) → *1. Lấy danh sách video* → tích chọn video (có nút *Chỉ chọn video chưa tải*, *Đảo chọn dòng*; **lọc** theo *Năm đăng* và *Like* (*≥ 5k*, *≥ 10k*, *≥ 20k* hoặc tự nhập): tool tích các video khớp chưa tải, tích *Chỉ hiện video khớp* để ẩn số còn lại, *Bỏ lọc* để xem lại tất cả; bấm tên cột số liệu / *Ngày đăng* để sắp xếp; bấm vào tiêu đề để chép, chuột phải để chép link. Bảng có Like, Bình luận, Lưu, Chia sẻ, Dài, hashtag gốc và tiếng Việt (Douyin không trả số view); dưới bảng là dòng tổng hợp. *Dịch sang tiếng Việt* (Google), nếu bị chặn thì *Chép để tự dịch* rồi *Dán bản dịch*; *Sửa bản dịch...* để tự sửa; *Xuất báo cáo Excel* lưu file vào thư mục kênh rồi mở) → *2. Tải video đã chọn*. Nếu Douyin bắt đăng nhập hoặc captcha, xử lý trong cửa sổ Chrome hiện ra rồi bấm tiếp tục.
 2. **Ghép video + watermark:** chọn thư mục video nguồn, đặt thời lượng, watermark chữ hoặc logo PNG (có nút *Tạo logo Nimo Kids*). Khung **Chữ trong video** gồm:
    - *Che phụ đề cũ* (làm mờ hoặc hộp đen), *Tự dò vị trí chữ Trung*, *Xem thử 1 khung hình*;
    - *Chèn phụ đề tiếng Việt* từ file SRT.
 3. **Sub Douyin:** làm một video: tạo sub, chèn sub Việt, lồng thuyết minh (xem mục dưới).
+4. **Làm hàng loạt** và 5. **Lên server:** xem các mục dưới.
+6. **YouTube / TikTok:** xem mục *Tải video YouTube / TikTok* dưới đây.
 
-Bản máy tính đánh số: 1, 1b (tải video từ link), 2, 3.
+Bản máy tính đánh số: 1, 1b (tải video từ link), 2, 3, 4, 5, 6.
+
+### Tải video YouTube / TikTok (máy tính, tab 6)
+Dán link **từng video** (mỗi dòng một link): `youtube.com/watch?v=...`, `youtu.be/...`, `youtube.com/shorts/...`, `tiktok.com/@kênh/video/...`, link chia sẻ `vm.tiktok.com/...`. Link kênh, danh sách phát, trang khác bị bỏ qua (nhật ký báo từng link). Chọn thư mục lưu và **Chất lượng** (*Tốt nhất*, tối đa 1080p / 720p / 480p), bấm **Tải video**.
+- File `<ngày đăng>_<ID video>_<tiêu đề rút gọn>.mp4` (hashtag bị bỏ khỏi tên), ảnh bìa ở `thumbnails/<cùng tên>.png` và **đã gắn vào file MP4**, tiêu đề đầy đủ + mô tả + link gốc ở `<cùng tên>.txt`. Tích *Lưu vào thư mục con của từng kênh* thì mỗi kênh một thư mục theo tên kênh.
+- Video đã có (cùng ID, ở thư mục lưu hoặc thư mục con ngay dưới) thì bỏ qua. Một video lỗi (riêng tư, đã xóa, bị chặn...) không làm dừng các video còn lại; nhật ký ghi lý do và cách xử lý.
+- Tích *Tải xong tự gửi lên server* thì video vừa tải được gửi lên server như tab 1 / 1b.
+- Dùng thư viện **yt-dlp**, tool tự cài ở lần tải đầu tiên (cần mạng, vài chục giây). YouTube / TikTok hay đổi cách phát video nên bản cũ sẽ báo lỗi: bấm **Cập nhật yt-dlp** rồi tải lại. Chỉ tải video của bạn hoặc đã được tác giả đồng ý.
+- Video để tạo sub / xuất ở tab 3 cũng dùng được: chọn file đã tải làm video.
+- Bản web chưa có tab này (lõi `douyin_core/ytdl.py` dùng chung, sẽ thêm khi cần).
+
+### Ảnh bìa của video (máy tính và web)
+Tải ở đâu cũng luôn kèm đúng ảnh bìa trên Douyin: gắn vào trong file MP4 (Explorer hiện đúng bìa) và lưu thêm file PNG. Video gắn sub / thuyết minh giữ nguyên bìa. Ghép **nhiều** video thành một thì không gắn bìa.
+- Video tải từ bản cũ chưa có bìa: dán lại link ở tab 1b (hoặc tích lại ở tab 1), thư mục lưu như cũ, rồi tải; video không tải lại, chỉ thêm bìa.
+- Explorer còn nhớ ảnh cũ: đổi tên thư mục rồi đổi lại, hoặc đợi một lúc.
+
+### Gửi video lên server (máy tính tab 5)
+Có hai cách gửi, chọn ở dòng **Cách gửi**.
+
+**SSH, cổng 22 (mặc định, dùng khi có IP server).** Tool ghi thẳng vào ổ video trên server; không cần cập nhật bản web, không cần mở thêm cổng. Cài một lần:
+1. Gõ **Địa chỉ server** (IP trong Tailscale / mạng nhà), **Tài khoản SSH** (tên đăng nhập trên server), **Ổ video trên server** (mặc định `/media/mos/PhotoStorage`).
+2. Bấm **Cài khóa SSH (lần đầu)**. Cửa sổ đen hiện ra: gõ `yes` nếu được hỏi, rồi gõ **mật khẩu server** (chữ không hiện ra). Tool không đọc, không lưu mật khẩu.
+3. Bấm **Kiểm tra kết nối**.
+
+Khóa nằm ở `%USERPROFILE%\.ssh\douyin_tool_ed25519`, không đặt mật khẩu cho khóa: ai lấy được file này thì đăng nhập được server. Muốn thu hồi: xóa dòng có chữ `douyin-tool` trong `~/.ssh/authorized_keys` trên server.
+
+Nếu tool báo **chưa có quyền ghi**, chạy trên server đúng lệnh mà tool hiện ra (dùng `setfacl`, cho cả tài khoản của bạn và trang web).
+
+**Qua trang web (mã tải lên).** Cần bản web 6.6.0 trở lên:
+1. Trên web, đăng nhập quản trị → tab **1b** → mở **Gửi video từ tool máy tính lên máy chủ này** → **Chép mã**.
+2. Trên tool: chọn *Qua trang web*, gõ **Địa chỉ server**, dán **Mã tải lên** (không phải mật khẩu web), bấm **Kiểm tra kết nối**.
+
+Địa chỉ server là địa chỉ trang web, hoặc IP server (chỉ gõ IP thì tool hiểu là `http://<IP>:8600`). Gửi thẳng bằng IP Tailscale thì mở cổng một lần trên server:
+```bash
+sudo tailscale serve --bg --tcp=8600 tcp://127.0.0.1:8600   # chỉ máy trong tailnet của bạn vào được
+tailscale serve status                                      # xem lại
+sudo tailscale serve --tcp=8600 off                         # tắt
+```
+Mã tải lên lưu trong cài đặt trên máy này. Lộ mã thì bấm **Tạo mã mới** trên web, mã cũ hết dùng.
+
+**Dùng (cả hai cách):**
+- Tích **Tải xong tự gửi lên server** (có ở tab 1, 1b và 5): tải xong là gửi luôn.
+- Hoặc ở tab 5: **Thêm video...** / **Thêm cả thư mục...** / kéo thả vào → **Gửi lên server**.
+- **Thư mục trên server** mặc định `video_le` (trên server ZBook là `/media/mos/PhotoStorage/video_le`). Video nằm trong thư mục kênh thì server cũng xếp theo kênh; thumbnail ở `thumbnails/`.
+- Đứt mạng: bấm gửi lại, tool gửi tiếp từ chỗ dở. File server đã có đúng cỡ thì bỏ qua (cùng tên, cùng cỡ được coi là đã có).
 
 ### Thư mục theo kênh (tab 1 và 1b, máy tính và web)
 Ô **Lưu vào thư mục con của từng kênh** (web: *Thư mục con theo kênh*) bật sẵn. Video vào thư mục `<tên kênh>_<ID kênh>_<username>` nằm trong thư mục lưu bạn chọn, ví dụ `小小梦工厂 看动画学英语_2376519771776668_88951274316`. *ID kênh* là mã số tài khoản, *username* là ID Douyin (抖音号).
@@ -43,6 +89,14 @@ Bản máy tính đánh số: 1, 1b (tải video từ link), 2, 3.
 - Thư mục lưu nên là thư mục chung (ví dụ `...\Download douyin`), đừng là thư mục riêng của một kênh, kẻo bị lồng hai lớp.
 - Không lấy được ID kênh (Douyin không trả đủ dữ liệu) thì video lưu thẳng vào thư mục lưu, nhật ký có báo.
 - Tab 2 (ghép video) lấy video trong đúng thư mục đã chọn, nên chọn thư mục của kênh.
+
+### Tên file video
+Video tải về có tên `<ngày đăng>_<ID video>_<tên truyện>.mp4`, ví dụ `20260807_7671151749335355750_水莽鬼.mp4`. *Tên truyện* là chữ trong 《 》 của tiêu đề (không có thì lấy cụm chữ đầu, tối đa 20 ký tự).
+- Tiêu đề đầy đủ, hashtag và link gốc nằm trong file `.txt` cùng tên cạnh video.
+- Đừng xóa **ID** (dãy 19 số) khỏi tên: tool dựa vào đó để biết video đã tải.
+- Video tải từ trước còn tên dài: ở tab 3 bấm **Rút gọn tên video, sub và ảnh**. Tool cũng tự rút khi bạn tạo sub, dịch, soát, dò thẻ chữ hoặc xuất video đó (tab 3 và 4). Cả bộ file đổi tên cùng lúc: video, sub (và bản `.bak`), ảnh thẻ mở đầu, ảnh đã dịch, thumbnail, video đã xuất. File bạn tự đặt tên (không bắt đầu bằng tên video) giữ nguyên.
+- Có file đang mở (VLC, trình xem ảnh, phần mềm dựng) thì tool không đổi file nào; đóng lại rồi bấm lại.
+- Video đã gửi lên server dưới tên cũ, nếu gửi lại sẽ thành bản thứ hai dưới tên mới.
 
 ### Xem kênh của một video (tab "1b", máy tính và web)
 Dán link video rồi bấm **Xem tên kênh** (không tải gì) hoặc **Tải video**. Khung *Kênh đăng video* hiện tên kênh, ID kênh, username và link trang kênh.
@@ -60,7 +114,7 @@ Dán link video rồi bấm **Xem tên kênh** (không tải gì) hoặc **Tải
 | `<tên>.mp4` | video gốc |
 | `<tên>.srt` / `<tên>.vi.srt` | phụ đề tiếng Trung / tiếng Việt |
 | `<tên>_the_goc.png` / `<tên>_the_vi.*` | ảnh thẻ mở đầu / ảnh đã dịch bạn chọn |
-| `<tên>_thumbnail.png` | ảnh minh hoạ của video (tải kèm ở tab 1 / 1b) |
+| `<tên>_thumbnail.png` | ảnh bìa của video (luôn tải kèm ở tab 1 / 1b) |
 | `<tên>_vi.mp4`, `<tên>_thuyetminh.mp4`, `<tên>_vi_thuyetminh.mp4` | video xuất |
 
 - File cũ của video đó trong `subtitles/`, `the_chu/`, `sub_viet/` (và thumbnail) được chuyển vào luôn; file tên khác thì giữ nguyên.
@@ -71,7 +125,7 @@ Dán link video rồi bấm **Xem tên kênh** (không tải gì) hoặc **Tải
 2. **Bước 1:** *Tạo sub tiếng Trung*, hoặc *Tạo sub khớp sub gốc (Whisper + OCR)* nếu video có sub in sẵn.
 3. Bấm **Dịch sang tiếng Việt (Google)** (miễn phí, lời thoại được gửi lên Google; Google có lúc chặn vì gửi nhiều, lỗi 429, chờ vài giờ rồi thử lại). Bản dịch máy nên soát lại. Hoặc dịch file `.srt` tiếng Trung ở ngoài (Subtitle Edit, nhờ người dịch...), rồi bấm **Chọn file .vi.srt...** ở Bước 1, cạnh *Mở thư mục video* (tool chép file vào thư mục của video). Chọn lại file khác bất cứ lúc nào; bấm **✕** cạnh tên file để xóa (bản `.bak` vẫn giữ). Nếu sub Trung và sub Việt lệch số câu, tool hiện cảnh báo đỏ kèm mốc giây. Watermark mặc định tắt; đóng tool thì chỉ nhớ đường dẫn video.
 4. **Bước 2 (tùy chỉnh, để mặc định cũng chạy được):** ba thẻ nhỏ:
-   - *Phụ đề Việt*: cỡ chữ, *Font chữ sub*, *Nền đen sau chữ*, *Làm mờ chữ Trung*, *Xem thử 1 khung hình*; vị trí chữ Trung tự dò khi xuất (bỏ tích thì hai ô số mới mở ra để đặt tay). *Nền đen sau chữ (%)* là độ đậm của hộp đen bo góc sau câu tiếng Việt; mặc định 100 (đen đặc, che hẳn chữ Trung). Muốn nền trong mờ như 75 thì tích thêm *Làm mờ chữ Trung* (mặc định tắt), nếu không chữ Trung sẽ hiện xuyên qua nền.
+   - *Phụ đề Việt*: cỡ chữ, *Font chữ sub*, *Nền đen sau chữ*, *Làm mờ chữ Trung*, *Xem thử 1 khung hình*; vị trí chữ Trung luôn tự dò khi xem thử / xuất, hai ô số hiện chỗ tool dò được (dò sai thì sửa số, tool dùng số của bạn cho video đang chọn; bấm *Tự dò vị trí chữ Trung* để tự dò lại; tab 4 luôn tự dò). *Nền đen sau chữ (%)* là độ đậm của hộp đen bo góc sau câu tiếng Việt; mặc định 100 (đen đặc, che hẳn chữ Trung). Muốn nền trong mờ như 75 thì tích thêm *Làm mờ chữ Trung* (mặc định tắt), nếu không chữ Trung sẽ hiện xuyên qua nền.
    - *Thẻ chữ mở đầu*: thay đoạn giới thiệu nền đen chữ Trung bằng ảnh (xem mục riêng ở dưới).
    - *Thuyết minh*: chọn giọng, *Nghe thử giọng*, mức giữ tiếng gốc.
 5. **Bước 3:** bấm một trong ba nút xuất.
@@ -89,7 +143,7 @@ Tên video đã xuất hiện ngay dưới hàng nút; bấm vào tên để m�
 Xuất lại khi video cũ đang mở trong VLC (hoặc trình xem video khác): tool hỏi *Ghi đè?*, đóng trình xem đó rồi ghi đè đúng tên cũ. Chương trình khác (ví dụ phần mềm dựng video) đang mở file thì bạn tự đóng; tool không ghi đè khi file còn đang mở.
 
 ### Soát sub (máy tính)
-Ở Bước 1 bấm **Soát sub...** (hoặc nhấp đôi một dòng ở tab 4). Bảng hiện từng câu tiếng Trung và tiếng Việt; câu có vấn đề tô đỏ: *Chưa có bản dịch*, *Bỏ trống*, *Không phải chữ*, *Còn chữ Trung*, *Dài, đọc không kịp*. Tích *Chỉ hiện câu có vấn đề* để sửa nhanh. Sửa ở ô bên dưới (Ctrl+Enter sang câu sau), **Xem khung hình** (hoặc nhấp đôi) để xem cảnh đó, rồi **Lưu file** (Ctrl+S). Bản cũ giữ `.bak`.
+Ở Bước 1 bấm **Soát sub...** (hoặc nhấp đôi một dòng ở tab 4). Bảng hiện từng câu tiếng Trung và tiếng Việt; câu có vấn đề tô đỏ: *Chưa có bản dịch*, *Bỏ trống*, *Không phải chữ*, *Còn chữ Trung*, *Giọng đọc không kịp* (giọng thuyết minh phải đọc nhanh quá 1,35 lần), *Chữ hiện nhanh* (màu cam: trên 25 ký tự/giây), *Nghi đọc sai chữ* (màu tím: tool đọc chữ Trung trên hình chưa chắc, dòng giải thích nói rõ chữ nào; xem khung hình, sai thì sửa câu tiếng Việt, đúng thì bấm **Bỏ đánh dấu**, rồi lưu). Hai mục *Giọng đọc không kịp*, *Chữ hiện nhanh* chỉ tính trên câu tiếng Việt, câu tiếng Trung để đối chiếu; chép nó bằng nút *Chép*, Ctrl+C hoặc chuột phải trên bảng. Tích *Chỉ hiện câu có vấn đề* để sửa nhanh. Sửa ở ô bên dưới (Ctrl+Enter sang câu sau), Chọn câu nào thì khung hình câu đó hiện ngay bên phải (bấm vào ảnh hoặc nhấp đôi một dòng để phóng to). **Chuột phải vào ảnh**: *Lưu ảnh vào thư mục video* (`<tên video>_anh_<phút>m<giây>s.png`, đúng độ phân giải video, không ghi đè ảnh đã có) hoặc *Sao chép ảnh* để dán bằng Ctrl+V. Xong thì **Lưu file** (Ctrl+S). Bản cũ giữ `.bak`. Tool đọc sai chữ Trung thì sửa ngay ở ô **Tiếng Trung** (mở được cả khi chưa dịch, để sửa xong mới đem dịch); dòng nào gộp nhiều câu Trung thì chỉ xem, không sửa.
 
 ### Làm hàng loạt (máy tính, tab 4)
 1. **Thêm video...** hoặc **Thêm cả thư mục...** (lấy cả thư mục kênh bên trong, bỏ video đã xuất). Đang ở tab 4 thì kéo thả video vào được.
@@ -149,11 +203,35 @@ Dùng: mở riêng một video (địa chỉ có `/video/...` hoặc `modal_id=.
 
 Giới hạn: chỉ video có sub chữ Trung in sẵn trên hình; chữ dọc hoặc chữ giữa màn hình không được dịch; mỗi lúc máy chủ làm một việc, đang tải / ghép video thì extension báo bận; đổi sang video khác trong lúc đang dịch thì việc cũ bị dừng. Lời thoại được gửi lên Google Translate (hoặc Claude nếu chọn, tính phí theo API key). Chỉ dùng để xem, video tải về bị xoá ngay sau khi đọc xong.
 
+## Bản web: tab "8. Đăng TikTok" (đăng theo lịch trong file Excel)
+Server tự đăng video lên trang TikTok của bạn đúng giờ ghi trong file Excel, bằng Google Chrome trên màn hình ảo (như khi đăng nhập Douyin); đóng trang web vẫn đăng. Chỉ đăng video của bạn hoặc đã được tác giả đồng ý.
+1. **Đăng nhập một lần:** bấm *Đăng nhập TikTok*, rồi *Mở màn hình Chrome*, đăng nhập TikTok trong đó (nhanh nhất: *Use QR code* rồi quét bằng app TikTok). Thấy trang tải video lên là xong; hồ sơ Chrome TikTok nằm ở `/data/tiktok_profile` (riêng với hồ sơ Douyin).
+2. **File lịch:** bấm *Tải file mẫu Excel*. Mỗi dòng một video:
+   - *Thời gian đăng*: giờ Việt Nam, viết `2026-12-07 20:00` hoặc `07/12/2026 20:00` (ô ngày giờ của Excel cũng được). Server ở múi giờ khác thì đặt biến `TIKTOK_TZ_OFFSET` (mặc định 7).
+   - *Tiêu đề*, *Hashtag* (cách nhau bằng dấu cách / dấu phẩy, thiếu `#` thì tool thêm): ghép thành chú thích, tối đa 2200 ký tự.
+   - *Thư mục video*: đường dẫn trong media như ở tab *Video Douyin* (ví dụ `video_le/Ten_kenh/<thư mục của video>`). Là thư mục thì tool lấy bản đã xuất `_vi_thuyetminh`, rồi `_vi`, rồi `_thuyetminh`, không có thì video duy nhất trong đó; hoặc ghi thẳng file `.mp4`.
+   - *Ai được xem*: *Công khai* / *Bạn bè* / *Chỉ mình tôi*, trống = theo mặc định TikTok.
+3. **Tải lên và kiểm tra:** tool báo lỗi theo từng dòng (không thấy video, thư mục có nhiều video, giờ đã qua, không đọc được giờ, trùng video, chú thích quá dài, video đã đăng trước đây). Sửa file rồi tải lên lại.
+4. **Bắt đầu chạy lịch:** tới giờ server tự đăng; đang có việc nặng khác (tải, ghép, phụ đề) thì đăng ngay khi việc đó xong. Quá 60 phút sau giờ đăng mà chưa đăng được (server tắt, bận lâu) thì dòng thành *Lỡ giờ*, không tự đăng; bấm *Đăng ngay* nếu vẫn muốn. Chưa đăng nhập TikTok thì lịch tự tạm dừng và báo trên trang.
+5. *Tải Excel kèm trạng thái* để xem / lưu lại cột *Trạng thái*, *Ghi chú*. Video đã đăng được nhớ (theo file và dung lượng) nên tải lại file cũ cũng không đăng lại.
+- Lỗi khi đăng: tool chụp màn hình + lưu trang vào `/data/app/tiktok/loi/`. Phần thao tác TikTok Studio dùng chung với tool máy tính **Auto Tiktok** (`douyin_core/tiktokpost.py`): TikTok đổi giao diện thì sửa một chỗ.
+- TikTok có thể hạn chế tài khoản dùng công cụ tự động: đăng vừa phải, các video nên cách nhau vài chục phút (tool nhắc khi hai video cách nhau dưới 5 phút).
+
 ### Lồng thuyết minh tiếng Việt (bản máy tính)
 Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, và giảm tiếng gốc từ lúc đọc tới hết câu thoại gốc. Ô **"Giữ lại tiếng gốc khi đang đọc (%)"** mặc định **20**; đặt **10** hoặc **5** nếu muốn nhỏ hơn, 0 là tắt hẳn (mất cả nhạc nền trong lúc đó). Video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
 
 ### Sub tiếng Trung khớp sub gốc (máy tính và web)
 Bản máy tính: tab **Sub Douyin**, bước 1. Bản web: tab **6. Sub Việt + thuyết minh**, ngay dưới ô chọn video (chạy bằng CPU nên khá lâu; lần đầu dùng một model thì server phải tải model đó về). Với video có sub Trung in sẵn trên hình, bấm **Tạo sub khớp sub gốc (Whisper + OCR)** thay cho nút nghe giọng nói. File nằm ở `subtitles/<tên video>.srt` cạnh video, bản cũ giữ `.bak`. Câu hiện và tắt đúng lúc sub gốc, đúng mặt chữ. Tự chọn thiết bị: có card NVIDIA (và `paddleocr`) thì chạy GPU; không có thì chạy CPU bằng RapidOCR, chậm hơn khoảng 4 lần. Lần đầu có GPU tải thêm 2 model OCR (~170MB). Nên mở file soát lại, nhất là dòng chú thích của tác giả. Muốn so sánh với bản Whisper: `py -3.13 tools/sub_hybrid.py "video.mp4"`.
+
+**Video có nhạc nền:** chữ và mốc thời gian lấy từ sub trên hình, nên nhạc không làm sai các câu đó. Giọng đọc chỉ dùng để đối chiếu:
+- Chỗ phông chữ trang trí làm máy đọc nhầm (儿 thành 八, 见 thành 贝, 兄 thành 只...) được sửa khi giọng đọc nghe ra đúng chữ kia **và** bộ đọc chữ cũng thấy chữ đó có khả năng; không cần biết trước cặp chữ nào. Chữ đồng âm (他/她, 的/得) thì giữ theo hình. Cách tổng quát này cần PaddleOCR (máy có card NVIDIA) và bộ phát âm của `piper-tts` (cài sẵn khi dùng thuyết minh); thiếu thì chỉ sửa các cặp chữ đã biết.
+- Chữ phồn thể lẻ lẫn trong sub giản thể được đổi về giản thể (chỉ trên Windows; video viết bằng chữ phồn thể thì giữ nguyên).
+- Chỗ tool không tự quyết được thì đánh dấu **Nghi đọc sai chữ** trong *Soát sub* (ghi ở file `<tên sub>.nghi.json` cạnh sub tiếng Trung). Không phải chỗ nào sai cũng phát hiện được: cả hình lẫn giọng cùng nhầm thì tool không biết.
+- Câu Whisper chỉ nghe trùng câu sub bên cạnh, hoặc nghe ra chữ từ nhạc / tiếng ồn ở chỗ không có sub, thì bị bỏ.
+- **Chỉ lấy câu có chữ trên hình (bỏ lời hát, nhạc nền)** (máy tính, tự làm, cả tab 3 và tab 4): câu chỉ nghe được mà trên hình không có chữ thì không đưa vào sub; nhật ký ghi phút:giây từng câu đã bỏ. Chữ trên hình không đi cùng phần lớn lời nói (video chỉ có vài dòng chú thích) thì tool giữ hết. Cần đủ cả lời không kèm chữ thì dùng nút *Tạo sub tiếng Trung* (chỉ nghe giọng đọc).
+- Video ngắn, sub chỉ hiện vài lúc: tool tìm dải sub bằng cách xem khung hình đúng lúc có người nói và đối chiếu chữ với lời. Khi xuất, *tự dò vị trí chữ Trung* cũng dùng sub Trung đã có để tìm đúng dòng.
+- Nhật ký liệt kê từng chữ đã sửa, từng câu đã bỏ và câu bị đánh dấu (kèm phút:giây) để bạn kiểm tra lại.
+- Sub đã tạo từ trước không tự đổi: bấm tạo sub khớp sub gốc lại (bản cũ giữ `.bak`) rồi dịch lại.
 
 ### Tải video có watermark
 Ở **Hoạt hình**, **TH97**, **Nimo Kids** (điền sẵn `@nimokids`) và **VocabImage Studio** (điền sẵn `@VocabImage Studio`), bấm nút tải sẽ hiện hộp: sửa chữ (điền sẵn `@TH97`) rồi **Tải kèm watermark**, hoặc **Tải không watermark**. Chèn chữ lần đầu phải chờ (nút hiện %), lần sau cùng chữ thì tải ngay.
@@ -181,7 +259,7 @@ Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **
 Vẫn cần mạng và server đang chạy.
 
 ### Bản web: tab "1b. Tải video từ link"
-Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có; hoặc **Chỉ tải về máy này** để video chỉ lưu về máy đang dùng, không nằm lại trên server: file tạm tự xoá sau 30 phút) → dán link (mỗi dòng một link; nút **📋 Dán** thay ô link bằng thứ bạn vừa sao chép) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
+Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có; hoặc **Chỉ tải về máy này** để video chỉ lưu về máy đang dùng, không nằm lại trên server: file tạm tự xoá sau 30 phút) → dán link (mỗi dòng một link; nút **📋 Dán** thay ô link bằng thứ bạn vừa sao chép) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Mục **Gửi video từ tool máy tính lên máy chủ này** (cuối tab, chỉ quản trị) chứa mã tải lên cho tab 5 của tool. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
 
 ### Bản web: tab "4. Watermark + nền"
 Có hai nguồn: *Tải file từ máy lên*, hoặc *Lấy từ link Douyin* (dán link → **Xử lý** → video đã đóng watermark tự lưu về máy bạn, server không giữ lại).

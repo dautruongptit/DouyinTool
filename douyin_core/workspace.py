@@ -25,13 +25,42 @@ WINDOWS_PATH = 259
 
 
 def story_title(text):
-    """Tên truyện trong tiêu đề: chữ trong 《》 (bỏ tên bộ truyện nếu còn tên khác), không có thì cụm chữ đầu tiên."""
+    """Tên truyện trong tiêu đề: chữ trong 《》 (bỏ tên bộ truyện nếu còn tên khác), không có thì cụm chữ đầu tiên.
+    Đưa cả tên file do tool tải (<ngày>_<ID>_<tiêu đề>) thì chỉ xét phần tiêu đề."""
+    named = DOUYIN_NAME.fullmatch(text or "")
+    if named:
+        text = named.group(3)
     names = [n.strip() for n in re.findall(r"《([^《》]+)》", text or "") if n.strip()]
     own = [n for n in names if not n.startswith(SERIES)] or names
     if own:
         return own[0]
     plain = re.sub(r"【[^】]*】|#\S+", " ", text or "")
     return next((p for p in re.split(r"[\s，。！？、；：!?,;:|]+", plain) if p), "")
+
+
+def short_title(text, limit=20):
+    """Tên truyện rút gọn, dùng được trong tên file và tên thư mục."""
+    return " ".join(safe(story_title(text) or "video", limit).split()).strip(". _") or "video"
+
+
+def video_stem(date, number, desc, limit=20):
+    """Tên file video ngắn: <ngày đăng>_<ID đầy đủ>_<tên truyện>."""
+    title = short_title(desc, min(20, limit))
+    if f"_{title}".endswith(OUTPUTS):                    # không để trùng đuôi của video đã xuất (_vi, _thuyetminh)
+        title += " goc"
+    return f"{date}_{number}_{title}"
+
+
+def short_name(stem):
+    """Tên rút gọn của một video tải từ trước (chép cả tiêu đề). Tên đã ngắn, video đã xuất, hoặc file không phải do
+    tool tải thì giữ nguyên."""
+    m = DOUYIN_NAME.fullmatch(stem)
+    if not m or stem.endswith(OUTPUTS):
+        return stem
+    date, number, title = m.groups()
+    if len(title) <= 20 and not re.search("[《【]", title):
+        return stem
+    return video_stem(date, number, title)
 
 
 def folder_name(video):
@@ -45,8 +74,7 @@ def folder_name(video):
         date = datetime.fromtimestamp(video.stat().st_mtime).strftime("%Y%m%d")
         text = video.stem
         tag = f"{int(hashlib.md5(video.stem.encode('utf-8')).hexdigest(), 16) % 10 ** 6:06d}"
-    title = " ".join(safe(story_title(text) or "video", 20).split()).strip(". _") or "video"
-    return f"{date}_{title}_{tag}"
+    return f"{date}_{short_title(text)}_{tag}"
 
 
 def in_project(video):
@@ -99,9 +127,11 @@ def _own_files(parent, stem, new):
             for tail in (".srt", ".vi.srt"):
                 if f.is_file() and (f.name == stem + tail or f.name.startswith(stem + tail + ".bak")):
                     found.append((f, new + f.name[len(stem):]))
+    found.append((subs / f"{stem}.nghi.json", f"{new}.nghi.json"))             # câu sub đọc chưa chắc
     found.append((parent / "the_chu" / f"{stem}.png", f"{new}_the_goc.png"))
     found += [(parent / "sub_viet" / f"{stem}{o}.mp4", f"{new}{o}.mp4") for o in OUTPUTS]
     found.append((parent / f"{stem}.json", f"{new}.json"))
+    found.append((parent / f"{stem}.txt", f"{new}.txt"))                       # tiêu đề đầy đủ
     found.append((parent / "thumbnails" / f"{stem}.png", f"{new}_thumbnail.png"))
     return [(f, name) for f, name in found if f.is_file()]
 
@@ -120,12 +150,51 @@ def _short_stem(folder, stem, windows=None):
     return stem[:room].rstrip(". ")
 
 
+def _keep_title(video, old_stem):
+    """Tên bị rút ngắn thì giữ lại tiêu đề (phần có trong tên cũ) và link gốc ở <tên mới>.txt, nếu chưa có file đó."""
+    m = DOUYIN_NAME.fullmatch(old_stem)
+    note = video.with_suffix(".txt")
+    if m and not note.exists():
+        note.write_text(f"{m.group(3)}\n\nhttps://www.douyin.com/video/{m.group(2)}\n", encoding="utf-8")
+
+
+def shorten(video, log):
+    """Rút ngắn tên video và mọi file đi kèm (sub, ảnh thẻ, video đã xuất...) trong thư mục chung của nó.
+    -> (đường dẫn video mới, {đường dẫn cũ: đường dẫn mới}). Đổi được hết hoặc không đổi gì (có file đang mở)."""
+    video = Path(video)
+    stem, new = video.stem, short_name(video.stem)
+    if new == stem or not video.is_file():
+        return video, {}
+    files = [video] + sorted(f for f in video.parent.iterdir()
+                             if f != video and f.is_file() and f.name.startswith((stem + ".", stem + "_")))
+    pairs = [(f, f.with_name(new + f.name[len(stem):])) for f in files]
+    taken = next((b for _, b in pairs if b.exists()), None)
+    if taken:
+        log(f"Giữ tên cũ vì thư mục đã có file tên ngắn: {taken.name}")
+        return video, {}
+    done = []
+    try:
+        for a, b in pairs:
+            a.rename(b)
+            done.append((a, b))
+    except OSError as e:
+        for a, b in reversed(done):
+            b.rename(a)
+        log(f"Chưa rút ngắn được tên file, có thể đang mở trong chương trình khác: {a.name} ({e.strerror}).")
+        return video, {}
+    target = pairs[0][1]
+    _keep_title(target, stem)
+    log(f"Đã rút ngắn tên {len(pairs)} file thành: {new}...")
+    return target, dict(pairs)
+
+
 def organize(video, log):
-    """Chuyển video cùng phụ đề, ảnh thẻ, video đã xuất của nó vào thư mục chung (đã ở trong đó thì thôi).
+    """Chuyển video cùng phụ đề, ảnh thẻ, video đã xuất của nó vào thư mục chung, đồng thời rút ngắn tên file kiểu cũ
+    (đã ở trong thư mục chung thì chỉ rút tên).
     -> (đường dẫn video mới, {đường dẫn cũ: đường dẫn mới}). Video không chuyển được thì không đụng gì."""
     video = Path(video)
     if in_project(video):
-        return video, {}
+        return shorten(video, log)
     if not video.is_file():
         raise RuntimeError("Không thấy video.")
     parent, stem = video.parent, video.stem
@@ -134,7 +203,7 @@ def organize(video, log):
     while folder.is_dir() and any(f.suffix.lower() in VIDEO_EXT for f in folder.iterdir()):
         n += 1                                         # đã có video khác (hoặc bản sao) ở đó: không trộn vào
         folder = parent / f"{base}_{n}"
-    new = _short_stem(folder, stem)
+    new = _short_stem(folder, short_name(stem))
     others = _own_files(parent, stem, new)
     made = not folder.exists()
     folder.mkdir(exist_ok=True)
@@ -163,4 +232,6 @@ def organize(video, log):
         except OSError:
             pass
     log(f"Đã chuyển video và {len(moved) - 1} file đi kèm vào thư mục chung: {folder}")
+    if new != stem:
+        _keep_title(target, stem)
     return target, moved

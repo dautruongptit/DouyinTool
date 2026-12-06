@@ -17,6 +17,7 @@ import wave
 from pathlib import Path
 
 from .common import NO_WINDOW, Stopped, fmt_duration, need, probe
+from .cover import keep_cover
 from .openfiles import finish_file
 from .compile import has_text, read_srt
 
@@ -266,6 +267,7 @@ def run_voiceover(cfg, log, prog, stop):
     log("Trộn giọng đọc vào video (giữ nguyên hình)...")
     out = mix(video, clips, out, duration, has_audio, float(cfg.get("duck", DUCK)), float(cfg.get("volume", 1.0)), log,
               lambda v, m: prog(600 + int(400 * v / max(1, m)), 1000), stop, hold=st["hold"])
+    keep_cover(video, out, log, stop)
     prog(1000, 1000)
     log(f"Xong: {out.name} ({st['read']} câu thuyết minh, mất {fmt_duration(time.time() - t0)}).")
     return out

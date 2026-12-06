@@ -8,7 +8,8 @@ from datetime import datetime
 from pathlib import Path
 
 from .common import Stopped, safe, save_png
-from .workspace import OUTPUTS, in_project
+from .cover import cover_stream, embed_cover
+from .workspace import OUTPUTS, in_project, video_stem
 
 REFERER = "https://www.douyin.com/"
 
@@ -70,9 +71,19 @@ def resolve_short(short_url):
                            "để vào trang kênh rồi copy link trang kênh.")
     raise RuntimeError("Không tìm thấy mã kênh (sec_uid) trong link rút gọn này.")
 
-def video_name(a, title_len=60):
+def video_name(a, title_len=20):
+    """Tên file video: <ngày đăng>_<ID đầy đủ>_<tên truyện>. ID giữ nguyên vì tool nhận video đã tải theo nó; tiêu đề đầy
+    đủ nằm trong file .txt cạnh video (save_title)."""
     date = datetime.fromtimestamp(a.get("create_time", 0)).strftime("%Y%m%d")
-    return f"{date}_{a['aweme_id']}_{safe(a.get('desc'), title_len)}"
+    return video_stem(date, a["aweme_id"], a.get("desc"), title_len)
+
+
+def save_title(video, a):
+    """Ghi tiêu đề đầy đủ (kèm hashtag) và link gốc vào <tên video>.txt cạnh video; đã có thì giữ nguyên."""
+    note = video.with_suffix(".txt")
+    desc = (a.get("desc") or "").strip()
+    if desc and not note.exists():
+        note.write_text(f"{desc}\n\nhttps://www.douyin.com/video/{a['aweme_id']}\n", encoding="utf-8")
 
 
 def title_room(folder, windows=None):
@@ -224,14 +235,27 @@ GRID_JS = r"""() => {
     let cover = img ? (img.currentSrc || img.src || '') : '';
     if (cover.startsWith('data:')) cover = '';
     const box = a.closest('li') || a;
-    const lines = (box.innerText || '').split('\n').map(s => s.trim()).filter(s => s && !/^[0-9.,]+[KkWw万]?$/.test(s));
+    const all = (box.innerText || '').split('\n').map(s => s.trim()).filter(s => s);
+    const number = /^[0-9.,]+[KkWw万亿]?$/;
+    const lines = all.filter(s => !number.test(s));
     lines.sort((x, y) => y.length - x.length);
-    rows.push({id: id, cover: cover, title: lines[0] || ''});
+    rows.push({id: id, cover: cover, title: lines[0] || '', likes: all.find(s => number.test(s)) || ''});
   }
   return rows;
 }"""
 
 # Trên trang một video: lấy link file mp4 từ thẻ <video>.
+# Ảnh bìa trên trang một video (dùng khi không bắt được dữ liệu của video)
+PAGE_COVER_JS = """() => {
+  const v = document.querySelector('video');
+  if (v && /^https?:/.test(v.poster || '')) return v.poster;
+  const p = document.querySelector('xg-poster, .xgplayer-poster');
+  const m = p && /url\\(["']?(https?:[^"')]+)/.exec(getComputedStyle(p).backgroundImage || '');
+  if (m) return m[1];
+  const og = document.querySelector('meta[property="og:image"]');
+  return og ? og.content : '';
+}"""
+
 VIDEO_SRC_JS = r"""() => {
   const urls = [];
   for (const v of document.querySelectorAll('video')) {
@@ -243,15 +267,78 @@ VIDEO_SRC_JS = r"""() => {
 }"""
 
 
+def parse_count(text):
+    """"5k" -> 5000, "1,5k" -> 1500, "2.1万" -> 21000, "10000" -> 10000; không đọc được thì None."""
+    m = re.fullmatch(r"\s*(\d+(?:[.,]\d+)?)\s*([kKmMwW万亿]?)\s*", str(text or ""))
+    if not m:
+        return None
+    number, unit = m.group(1), m.group(2).lower()
+    if not unit:
+        return int(re.sub(r"[.,]", "", number))              # số đầy đủ: dấu chấm / phẩy là phân cách hàng nghìn
+    scale = {"k": 1_000, "m": 1_000_000, "w": 10_000, "万": 10_000, "亿": 100_000_000}[unit]
+    return round(float(number.replace(",", ".")) * scale)
+
+
+def format_count(n):
+    """Số like / view cho dễ đọc: 856, 5,2k, 1,3M. Làm tròn XUỐNG để 4999 không hiện thành 5k. None -> "-"."""
+    if n is None:
+        return "-"
+    if n < 1000:
+        return str(n)
+    value, unit = (n / 1_000_000, "M") if n >= 1_000_000 else (n / 1000, "k")
+    return f"{int(value * 10) / 10:.1f}".replace(".0", "").replace(".", ",") + unit
+
+
+def video_stats(a):
+    """(số like, số view) của một video; None = không biết. Douyin thường không công khai view (trả 0)."""
+    s = a.get("statistics") or {}
+    like = s.get("digg_count")
+    return (int(like) if like is not None else None), (int(s["play_count"]) if s.get("play_count") else None)
+
+
+def post_year(a):
+    """Năm đăng video, hoặc None nếu không biết."""
+    return datetime.fromtimestamp(a["create_time"]).year if a.get("create_time") else None
+
+
+def filter_items(items, year=None, min_like=None):
+    """ID các video đăng trong năm `year` và có từ `min_like` like trở lên (None = không xét điều kiện đó)."""
+    return [a["aweme_id"] for a in items
+            if (year is None or post_year(a) == year)
+            and (min_like is None or (video_stats(a)[0] or 0) >= min_like)]
+
+
+def enough_matches(items, limit, year=None, min_like=None):
+    """Đã đủ `limit` video khớp điều kiện chưa (limit = 0: không giới hạn nên không bao giờ "đủ")."""
+    return bool(limit) and len(filter_items(items, year, min_like)) >= limit
+
+
+def cut_to_limit(items, limit, year=None, min_like=None):
+    """Cắt danh sách (mới nhất đứng trước) ngay sau video khớp thứ `limit`. Video không khớp đứng xen giữa vẫn giữ,
+    để nới điều kiện thì xem được mà không phải lấy lại."""
+    if not limit:
+        return items
+    match, count = set(filter_items(items, year, min_like)), 0
+    for i, a in enumerate(items):
+        count += a["aweme_id"] in match
+        if count >= limit:
+            return items[:i + 1]
+    return items
+
+
 def dom_to_aweme(row):
     """Chuyển 1 ô trên lưới thành dict giống aweme của API. ID video của Douyin có 32 bit cao là mốc thời gian (giây)."""
     vid = row["id"]
     ts = int(vid) >> 32
-    return {"aweme_id": vid, "desc": row.get("title", ""), "create_time": ts if 1_400_000_000 < ts < 4_000_000_000 else 0,
-            "video": {"cover": {"url_list": [row["cover"]] if row.get("cover") else []}}, "_dom": True}
+    a = {"aweme_id": vid, "desc": row.get("title", ""), "create_time": ts if 1_400_000_000 < ts < 4_000_000_000 else 0,
+         "video": {"cover": {"url_list": [row["cover"]] if row.get("cover") else []}}, "_dom": True}
+    likes = parse_count(row.get("likes"))                    # ô trên lưới kênh ghi số like
+    if likes is not None:
+        a["statistics"] = {"digg_count": likes}
+    return a
 
 
-def scrape_grid(page, log, stop, limit, total, prog, popup):
+def scrape_grid(page, log, stop, enough, total, prog, popup):
     """Cuộn trang kênh và đọc lưới video. Trả về list dict {id, cover, title}."""
     found = {}
     idle = 0
@@ -275,7 +362,7 @@ def scrape_grid(page, log, stop, limit, total, prog, popup):
             idle = 0
         else:
             idle += 1
-        if (limit and n >= limit) or (total and n >= total) or idle >= 6:
+        if enough([dom_to_aweme(r) for r in found.values()]) or (total and n >= total) or idle >= 6:
             break
         try:
             page.evaluate(SCROLL_JS)
@@ -516,10 +603,18 @@ def fetch_videos(cfg, log, prog, wait_user, stop):
                         + (f"  (kênh: {ch['name']})" if ch else ""))
                 elif src:
                     title = re.sub(r"\s*-\s*抖音\s*$", "", page.title() or "").strip()
-                    it = dom_to_aweme({"id": vid, "cover": "", "title": title})
-                    it["video"]["play_addr"] = {"url_list": [src]}
+                    if a:                                      # có thông tin video, chỉ thiếu link phát
+                        it = dict(a, video=dict(a.get("video") or {}, play_addr={"url_list": [src]}))
+                    else:
+                        try:
+                            image = page.evaluate(PAGE_COVER_JS) or ""
+                        except Exception:
+                            image = ""
+                        it = dom_to_aweme({"id": vid, "cover": image, "title": title})
+                        it["video"]["play_addr"] = {"url_list": [src]}
                     items.append(it)
-                    log(f"[{n}/{len(ids)}] {vid}: lấy link từ trình phát (không có thumbnail). {title[:50]}")
+                    log(f"[{n}/{len(ids)}] {vid}: lấy link từ trình phát"
+                        + ("" if thumb_urls(it) else " (không tìm được thumbnail)") + f". {title[:50]}")
                 else:
                     failed.append(vid)
                     log(f"[{n}/{len(ids)}] {vid}: KHÔNG lấy được link video (video riêng tư/đã gỡ, "
@@ -591,7 +686,8 @@ def open_for_login(cfg, log, prog, wait_user, stop):
 
 
 def collect_list(cfg, log, prog, wait_user, stop):
-    """Bước 1: dùng Chrome lấy danh sách video + cookie. Trả về dict(items, cookies, ua, total)."""
+    """Bước 1: dùng Chrome lấy danh sách video + cookie. Trả về dict(items, cookies, ua, total).
+    cfg["year"], cfg["min_like"] (tuỳ chọn): điều kiện lấy; khi đó cfg["limit"] đếm số video KHỚP điều kiện."""
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
@@ -604,6 +700,11 @@ def collect_list(cfg, log, prog, wait_user, stop):
     out = Path(cfg["out"]).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     limit = cfg["limit"]
+    year, min_like = cfg.get("year"), cfg.get("min_like")
+
+    def full(items):
+        return enough_matches(items, limit, year, min_like)
+
     collected = {}
     info = {"total": None, "has_more": True, "posts": []}
     popup = {"n": 0}
@@ -699,7 +800,7 @@ def collect_list(cfg, log, prog, wait_user, stop):
             # Không cần đăng nhập: trang kênh vẫn hiện lưới video -> đọc danh sách thẳng từ trang
             log("Douyin không trả danh sách qua API, thử đọc danh sách trực tiếp từ trang kênh (không cần đăng nhập)...")
             try:
-                rows = scrape_grid(page, log, stop, limit, info["total"], prog, popup)
+                rows = scrape_grid(page, log, stop, full, info["total"], prog, popup)
             except Stopped:
                 ctx.close()
                 raise
@@ -709,7 +810,7 @@ def collect_list(cfg, log, prog, wait_user, stop):
             def has_api():
                 return any(not a.get("_dom") for a in collected.values())
 
-            enough = (limit and len(collected) >= limit) or (info["total"] and len(collected) >= info["total"])
+            enough = full(list(collected.values())) or (info["total"] and len(collected) >= info["total"])
             if not enough and not has_api():
                 # Thiếu video thì KHÔNG coi là xong: giữ Chrome mở để người dùng đăng nhập rồi lấy tiếp
                 log(f"Cảnh báo: mới đọc được {len(collected)}/{info['total'] or '?'} video vì Douyin không trả phần còn lại. "
@@ -747,7 +848,7 @@ def collect_list(cfg, log, prog, wait_user, stop):
                 ctx.close()
                 raise Stopped()
             n = len(collected)
-            if limit and n >= limit:
+            if full(list(collected.values())):
                 break
             if not info["has_more"] or (info["total"] and n >= info["total"]):
                 break  # Douyin báo đã hết video
@@ -780,8 +881,7 @@ def collect_list(cfg, log, prog, wait_user, stop):
         ctx.close()
 
     items = sorted(collected.values(), key=lambda a: a.get("create_time", 0), reverse=True)
-    if limit:
-        items = items[:limit]
+    items = cut_to_limit(items, limit, year, min_like)
     (out / "links.txt").write_text(
         "\n".join(f"https://www.douyin.com/video/{a['aweme_id']}" for a in items), encoding="utf-8")
     msg = f"Lấy danh sách xong: {len(items)}{tot()} video. Chrome đã đóng."
@@ -789,6 +889,7 @@ def collect_list(cfg, log, prog, wait_user, stop):
         msg += (f" (Kênh báo {info['total']}, chênh {info['total'] - len(items)} video: có thể là video ẩn/riêng tư/đã gỡ, "
                 "hoặc đã tải về từ trước. Bấm 'Lấy danh sách' lại nếu muốn thử tiếp.)")
     log(msg)
+    prog(1, 1)                   # xong: kênh có thể báo nhiều hơn số lấy được, đừng để thanh dừng lưng chừng
     channel = list_channel(info.get("user"), items, cfg["url"])
     if channel:
         log(f"Kênh: {channel['name']}  |  ID kênh: {channel['id'] or '?'}  |  Username: {channel['username'] or '?'}")
@@ -900,6 +1001,19 @@ def download_items(cfg, res, log, prog, stop):
                     fail += 1
                     failed_ids.append(vid)
                 time.sleep(cfg["sleep"])
+        if mp4.is_file():
+            try:
+                save_title(mp4, a)
+            except OSError as e:
+                log(f"   không ghi được file tiêu đề cho {mp4.name}: {e}")
+        if cfg.get("thumbs", True) and mp4.is_file() and thumb.is_file():
+            try:                                               # Explorer / web hiện đúng ảnh bìa của video gốc
+                if cover_stream(mp4) is None:
+                    embed_cover(mp4, thumb, log, stop)
+            except Stopped:
+                raise
+            except Exception as e:
+                log(f"   không gắn được ảnh bìa vào {mp4.name}: {e}")
         prog(i, len(items))
 
     res["folders"] = used

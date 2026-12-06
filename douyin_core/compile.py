@@ -1,5 +1,6 @@
 """Ghép nhiều video thành 1 video tổng + watermark (chữ / logo PNG) di chuyển.
 Không chứa giao diện: dùng chung cho bản máy tính (Tkinter) và bản web trên server."""
+import difflib
 import os
 import random
 import re
@@ -10,6 +11,8 @@ import tempfile
 from pathlib import Path
 
 from .common import NO_WINDOW, Stopped, default_font, need, probe
+from .cover import keep_cover
+from .hanzi import simplified
 from .openfiles import finish_file, require_closed
 
 def build_title_ops(*a, **k):
@@ -763,6 +766,8 @@ def run_compile(cfg, log, prog, stop, dry=False):
             raise RuntimeError("ffmpeg lỗi:\n" + "\n".join(errors[-8:]))
         prog(1000, 1000)
         finish_file(part, out, log, stop)
+        if len(chosen) == 1:                                 # xử lý đúng 1 video: giữ ảnh bìa của video gốc
+            keep_cover(chosen[0][0], out, log, stop)
         log(f"XONG: {out}")
         return out
     finally:
@@ -804,9 +809,12 @@ def grab_frame(video, t, dest, crop_bottom=None, max_w=None):
     r = subprocess.run(cmd + [str(dest)], capture_output=True, creationflags=NO_WINDOW)
     return r.returncode == 0 and Path(dest).exists()
 
-def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, ocr=None):
+def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, ocr=None, hints=None):
     """Tự dò vị trí dòng phụ đề chữ Trung cứng trong video bằng OCR (RapidOCR, chạy CPU).
     Lấy ~n_frames khung hình mỗi video, chỉ xét nửa dưới, giữ ô chữ có ký tự Hán xuất hiện ở nhiều khung.
+    hints: [(bắt đầu, kết thúc, lời)] của video (giọng đọc Whisper nghe được, hoặc sub Trung đã có). Có thì trước hết
+    lấy khung ngay lúc có lời và tìm chữ trên hình khớp lời đó: video ngắn, sub chỉ hiện vài lúc vẫn dò ra, chữ cố
+    định (logo, watermark) không bị nhận nhầm. Không khớp đủ thì dò rải đều như thường.
     Trả về dict(top, height, width) tính bằng % khung hình (đã chừa lề), hoặc None nếu không thấy."""
     if ocr is None:                                 # mặc định RapidOCR (CPU); có thể truyền bộ đọc khác (PaddleOCR GPU)
         try:
@@ -816,13 +824,16 @@ def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, o
         ocr = lambda p: engine(p)[0]
     need("ffmpeg")
     videos = list(videos)
+    if hints and len(videos) == 1:
+        found = _region_at_speech(videos[0], hints, log, stop, bottom, ocr)
+        if found:
+            return found
     if len(videos) > max_videos:
         idx = sorted({round(i * (len(videos) - 1) / (max_videos - 1)) for i in range(max_videos)})
         videos = [videos[i] for i in idx]
     tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_ocr_"))
     boxes, frames = [], 0
     try:
-        from PIL import Image
         for vp in videos:
             info = probe(vp)
             if not info:
@@ -831,27 +842,79 @@ def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, o
             for k in range(n_frames):
                 if stop.is_set():
                     raise Stopped()
-                t = dur * (0.08 + 0.84 * k / max(1, n_frames - 1))
-                img = tmp / "f.png"
-                if img.exists():
-                    img.unlink()
-                if not grab_frame(vp, t, img, crop_bottom=bottom, max_w=1280):
+                found = _scan_frame(vp, dur * (0.08 + 0.84 * k / max(1, n_frames - 1)), tmp, bottom, ocr)
+                if found is None:
                     continue
-                W, H = Image.open(img).size
                 frames += 1
-                res = ocr(str(img))
-                for pts, text, score in (res or []):
-                    if not CJK_RE.search(text) or float(score) < 0.5:
-                        continue
-                    xs = [pt[0] for pt in pts]
-                    ys = [pt[1] for pt in pts]
-                    boxes.append((frames, min(xs) / W, max(xs) / W,
-                                  (1 - bottom) + min(ys) / H * bottom, (1 - bottom) + max(ys) / H * bottom))
+                boxes += [(frames, *box) for box, _ in found]
             log(f"  Đã quét {vp.name} ({frames} khung hình, thấy {len(boxes)} ô chữ Trung)")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     if not boxes or not frames:
         return None
+    return _main_row(boxes, frames, max(2, 0.3 * frames))
+
+
+def _scan_frame(video, t, tmp, bottom, ocr):
+    """Ô chữ Trung ở nửa dưới khung hình tại giây t: [((x0, x1, y0, y1) theo tỉ lệ cả khung, chữ)]; None nếu không lấy
+    được khung."""
+    from PIL import Image
+    img = tmp / "f.png"
+    if img.exists():
+        img.unlink()
+    if not grab_frame(video, t, img, crop_bottom=bottom, max_w=1280):
+        return None
+    with Image.open(img) as picture:
+        W, H = picture.size
+    out = []
+    for pts, text, score in (ocr(str(img)) or []):
+        if not CJK_RE.search(text) or float(score) < 0.5:
+            continue
+        xs = [pt[0] for pt in pts]
+        ys = [pt[1] for pt in pts]
+        out.append(((min(xs) / W, max(xs) / W, (1 - bottom) + min(ys) / H * bottom, (1 - bottom) + max(ys) / H * bottom),
+                    text))
+    return out
+
+
+def says_the_same(shown, heard):
+    """Chữ đọc trên hình có phải là lời vừa nghe không (cho phép nghe sai vài chữ đồng âm, hình chỉ chứa một phần câu)."""
+    shown = simplified("".join(CJK_RE.findall(shown)))
+    heard = simplified("".join(CJK_RE.findall(heard)))
+    if len(shown) < 2 or len(heard) < 2:
+        return False
+    common = sum(m.size for m in difflib.SequenceMatcher(None, shown, heard, autojunk=False).get_matching_blocks())
+    return common >= max(2, 0.6 * min(len(shown), len(heard)))
+
+
+def _region_at_speech(video, hints, log, stop, bottom, ocr, limit=16):
+    """Dò dải sub tại những lúc có lời: chỉ tính ô chữ khớp với lời. Cần ít nhất 2 khung khớp, nếu không trả None."""
+    lines = [(a, b, t) for a, b, t in hints if len(CJK_RE.findall(t)) >= 3]
+    if len(lines) > limit:                                       # lấy rải đều cả video
+        lines = [lines[round(i * (len(lines) - 1) / (limit - 1))] for i in range(limit)]
+    if len(lines) < 2:
+        return None
+    tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_ocr_"))
+    boxes, frames = [], 0
+    try:
+        for a, b, heard in lines:
+            if stop.is_set():
+                raise Stopped()
+            found = _scan_frame(video, (a + b) / 2, tmp, bottom, ocr)
+            if found is None:
+                continue
+            frames += 1
+            boxes += [(frames, *box) for box, text in found if says_the_same(text, heard)]
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    region = _main_row(boxes, frames, 2) if boxes else None
+    if region:
+        log(f"  Chữ trên hình khớp lời nói ở {region['seen']}/{frames} lúc xem thử.")
+    return region
+
+
+def _main_row(boxes, frames, need_seen):
+    """boxes: [(số khung, x0, x1, y0, y1)] -> dải chứa dòng chữ có mặt ở nhiều khung nhất (dict %), None nếu quá ít."""
     # gom các ô chữ theo độ cao (cùng một dòng phụ đề), chọn dòng xuất hiện ở nhiều khung nhất
     boxes.sort(key=lambda b: (b[3] + b[4]) / 2)
     clusters = []
@@ -864,7 +927,7 @@ def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, o
             clusters.append(dict(cy=cyb, items=[b]))
     best = max(clusters, key=lambda c: len({i[0] for i in c["items"]}))
     seen = len({i[0] for i in best["items"]})
-    if seen < max(2, 0.3 * frames):
+    if seen < need_seen:
         return None
     it = best["items"]
     x0, x1 = min(i[1] for i in it), max(i[2] for i in it)
@@ -876,6 +939,7 @@ def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, o
     width = min(1.0, 2 * half + 0.03)
     return dict(top=round(top * 100, 1), height=round(height * 100, 1), width=round(width * 100, 1),
                 seen=seen, frames=frames)
+
 
 def preview_frame(cfg, log, dest):
     """Dựng thử 1 khung hình (video đầu tiên) với đúng khung che, phụ đề Việt và watermark đang chọn."""

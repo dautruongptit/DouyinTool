@@ -19,6 +19,35 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.6.0
+
+**Thêm**
+- [Lõi][Web] Tab mới **"8. Đăng TikTok"**: đăng video lên trang TikTok của bạn theo lịch trong file Excel (thời gian đăng, tiêu đề, hashtag, thư mục video, ai được xem). Có file mẫu, kiểm tra từng dòng trước khi chạy, tới giờ server tự đăng bằng Chrome trên màn ảo (đăng nhập TikTok một lần qua noVNC), ghi trạng thái ra lại Excel, nhớ video đã đăng, quá 60 phút thì *Lỡ giờ* (không đăng dồn), có *Đăng ngay*. Đọc .xlsx không cần thư viện ngoài. (`tiktokplan.py`, `tiktokpost.py`, `report.read_xlsx`, `web/src/tiktok.py`)
+- [Lõi][Máy tính] Tab mới **"6. YouTube / TikTok"**: dán link từng video YouTube / TikTok (kể cả youtu.be, shorts, link rút gọn vm.tiktok.com), chọn chất lượng, tải về `.mp4` kèm ảnh bìa gắn sẵn, tiêu đề + link gốc ghi vào `.txt`; video đã có thì bỏ qua, một video lỗi không chặn các video khác; có thể tự gửi lên server. Dùng yt-dlp (tự cài lần đầu, nút *Cập nhật yt-dlp*). Cửa sổ nhỏ nhất tự nới vừa 7 nút tab. (`ytdl.py`)
+- [Lõi][Máy tính][Web] **Ảnh bìa giống video gốc:** tải về là gắn đúng bìa Douyin vào trong file MP4 (Explorer, web hiện đúng bìa) và vẫn lưu file PNG; bản gắn sub / thuyết minh / ghép từ **một** video giữ nguyên bìa đó. Video đã tải từ trước: tải lại là được gắn bìa, không tải lại video. Web lấy ảnh thu nhỏ từ bìa gốc. (`cover.py`)
+- [Lõi][Máy tính] **Gửi qua SSH (cổng 22)**, cách mặc định ở tab 5: chỉ cần IP server, ghi thẳng vào ổ video, server không phải cài thêm gì; đăng nhập bằng khóa SSH (nút **Cài khóa SSH**), tool không lưu mật khẩu. (`sshupload.py`)
+- [Lõi][Máy tính][Web] **Gửi video lên server:** tab mới **"5. Lên server"** ở bản máy tính gửi video kèm thumbnail lên máy chủ (qua SSH, hoặc qua địa chỉ trang web), mặc định vào thư mục `video_le` (chọn được thư mục khác), giữ nguyên thư mục kênh; đứt mạng thì gửi tiếp, file server đã có thì bỏ qua. Ô **Tải xong tự gửi lên server** ở tab 1 / 1b. Gửi qua web thì chia khúc 8 MB, đăng nhập bằng **mã tải lên** lấy ở web (tab 1b, mục *Gửi video từ tool máy tính*); mã chỉ gửi file được, không vào được chỗ nào khác. (`upload.py`, `desktop/len_server.py`, `/api/up/*`)
+- [Lõi][Máy tính] Tab 1: bấm tên cột số liệu để sắp xếp (cao → thấp, bấm lại: thấp → cao); **lọc theo năm đăng và mức like** (≥ 5k, ≥ 10k, ≥ 20k hoặc tự nhập; chỉ hiện video khớp, tự tích video chưa tải; hàng **Điều kiện lấy** nằm ngay trên *Lấy danh sách video*, đặt trước khi lấy thì áp luôn và *Số video tối đa* đếm video khớp); **bấm vào tiêu đề để chép**, chuột phải để chép tiêu đề / link nhiều dòng.
+- [Lõi][Máy tính] Tab 1: bảng danh sách đầy đủ: **Like, Bình luận, Lưu, Chia sẻ, Dài, Tiêu đề, Hashtag gốc, Hashtag tiếng Việt** (cột View chỉ hiện khi Douyin có trả số), dòng **tổng hợp** dưới bảng (tổng số liệu, hashtag dùng nhiều) và nút **Xuất báo cáo Excel** (3 trang: Video, Hashtag, Tổng hợp; đúng các dòng đang hiện). **Dịch hashtag** bằng Google, hoặc *Chép để tự dịch* → *Dán bản dịch* khi Google chặn; *Sửa bản dịch...*; bấm ô hashtag để chép. Bản dịch được nhớ trong `hashtags.json`.
+
+**Thay đổi**
+- [Lõi][Máy tính][Web] **Sub khớp sub gốc đối chiếu giọng đọc với chữ trên hình:** sửa chữ máy đọc nhầm vì phông trang trí (儿/八, 见/贝, 兄/只...) khi giọng đọc nghe ra đúng chữ đó. Cách sửa dựa trên xác suất từng ký tự của PaddleOCR và cách đọc của hai chữ (khác âm mới sửa), nên áp được cho cặp chữ chưa từng gặp; không có PaddleOCR GPU (bản web) thì chỉ sửa các cặp đã biết. Trên Windows, chữ phồn thể lẻ trong sub giản thể được đổi về giản thể. Chỗ còn chưa chắc được đánh dấu **Nghi đọc sai chữ** trong Soát sub, có nút *Bỏ đánh dấu* (`hanzi.py`, `<sub>.nghi.json`). Bỏ câu Whisper chỉ nghe trùng câu sub bên cạnh hoặc nghe ra từ nhạc / tiếng ồn; nhật ký liệt kê từng chỗ. (`hardsub.fix_by_voice`, `hardsub.clean_spans`)
+- [Lõi][Máy tính] Sub khớp sub gốc **chỉ lấy câu có chữ trên hình (bỏ lời hát, nhạc nền)**, tự làm; câu bị bỏ được ghi vào nhật ký. (`hybridsub.drop_unseen`)
+- [Máy tính] Tab 3: bỏ ô tích *Tự dò vị trí chữ Trung khi xem thử / xuất*: nay luôn tự dò; chỉ khi bạn tự sửa hai ô vị trí thì tool dùng số đó cho video đang chọn.
+- [Lõi][Máy tính] Soát sub: chọn câu là **hiện ngay khung hình** (lấy ở luồng nền, không khựng; bỏ nút *Xem khung hình*); **chuột phải vào ảnh** để lưu vào thư mục video hoặc sao chép ảnh. (`review.save_frame`)
+- [Lõi][Máy tính] Soát sub: **sửa được chữ Tiếng Trung** ngay trong cửa sổ (giữ `.bak`, giữ mốc giờ); chưa dịch vẫn thấy câu bị đánh dấu nghi đọc sai. (`review.save_zh`)
+- [Máy tính][Web] Bỏ ô **Tải kèm thumbnail PNG**: nay luôn tải thumbnail.
+- [Lõi][Máy tính][Web] **Tên video ngắn:** `<ngày>_<ID>_<tên truyện>` (ví dụ `20260807_7671151749335355750_水莽鬼`) thay vì chép cả tiêu đề; tiêu đề đầy đủ, hashtag và link gốc ghi vào `<tên>.txt` cạnh video. Video tải từ trước được **rút tên cùng cả bộ file** (sub, bản .bak, ảnh thẻ mở đầu, ảnh đã dịch, thumbnail, video đã xuất) khi làm việc với nó ở tab 3 / 4, hoặc bấm **Rút gọn tên video, sub và ảnh** ở tab 3; có file đang mở thì giữ nguyên toàn bộ tên cũ.
+- [Web] Xoá video trên web thì xoá luôn thumbnail đi kèm.
+- [Máy tính] Soát sub: khung hình lớn hơn (bấm vào hình để phóng to, đổi câu thì hình đổi theo); chép được tiếng Trung (bôi đen, nút *Chép*, Ctrl+C hoặc chuột phải trên bảng, chép cả loạt câu đang hiện); mỗi câu có dòng giải thích vì sao bị báo.
+
+**Sửa lỗi**
+- [Lõi][Máy tính][Web] **Video có sub trên hình mà báo "không thấy sub cứng"** (video ngắn, sub chỉ hiện vài lúc, chữ nhỏ): nay tìm dải sub bằng khung hình đúng lúc có lời, đối chiếu chữ với lời. Tự dò vị trí chữ Trung khi xuất (và nút *Tự dò*) dùng sub Trung đã có nên cũng tìm ra. (`compile.detect_cn_region(hints=...)`, `pipeline.find_region`)
+- [Lõi] Cảnh báo lệch số câu giữa sub Trung và sub Việt lúc xuất không hiện với video đã gom vào thư mục riêng.
+- [Lõi][Máy tính][Web] **Dòng sub dài bị mất chữ ở hai đầu** khi đọc chữ trên hình (tool chỉ đọc phần giữa, theo bề ngang dò trên vài khung mẫu): nay đọc gần hết bề ngang; chữ lẻ ngoài rìa (watermark) và chữ trang trí lệch dòng vẫn bị bỏ. Đọc chữ trên GPU chậm hơn: thường khoảng 10–50%, có lần đo gần gấp đôi.
+- [Lõi][Máy tính][Web] Thanh tiến độ dừng lưng chừng sau khi lấy danh sách kênh (kênh báo nhiều video hơn số lấy được, ví dụ 18/22): làm xong thì thanh đầy 100%.
+- [Lõi] Soát sub báo "Dài, đọc không kịp" sai: trước chỉ chia số ký tự cho thời gian chữ hiện. Nay tách hai việc: **Giọng đọc không kịp** (tính theo thời gian giọng đọc đo thật, kể cả khoảng lặng tới câu sau) và **Chữ hiện nhanh** (người xem khó đọc kịp). Cả hai đều chỉ xét câu tiếng Việt.
+
 ## 6.5.0
 
 **Thêm**

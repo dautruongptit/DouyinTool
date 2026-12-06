@@ -12,6 +12,7 @@ from .introcard import resolve_card
 from .openfiles import require_closed
 from .translate import backup
 from .voiceover import DUCK, list_voices, run_voiceover, speakable
+from .workspace import places
 
 
 def link_to_watermarked(cfg, log, prog, stop, wait_user):
@@ -26,7 +27,7 @@ def link_to_watermarked(cfg, log, prog, stop, wait_user):
         res = fetch_videos(cfg, log, prog, wait_user, stop)
         if not res["items"]:
             raise RuntimeError("Không lấy được video nào từ các link này (kiểm tra đăng nhập Douyin).")
-        download_items(dict(out=str(src), thumbs=False, info=False, sleep=1.0), res, log, prog, stop)
+        download_items(dict(out=str(src), thumbs=True, info=False, sleep=1.0), res, log, prog, stop)
         videos = sorted(src.glob("*.mp4"))
         if not videos:
             raise RuntimeError("Lấy được thông tin nhưng không tải được file video. Thử lại sau.")
@@ -73,7 +74,8 @@ def zh_srt_path(video):
 
 def zh_sub(cfg, log, prog, stop):
     """Tạo phụ đề tiếng Trung khớp sub gốc (Whisper + OCR) cho 1 video -> subtitles/<tên video>.srt, bản cũ giữ .bak.
-    cfg: video, model, out (file .srt đích khác, vd trong thư mục chung của video). Trả về (file .srt, thông báo)."""
+    cfg: video, model, out (file .srt đích khác, vd trong thư mục chung của video), only_screen (bỏ câu không có chữ
+    trên hình: lời hát, nhạc nền). Trả về (file .srt, thông báo)."""
     video = Path(cfg["video"])
     if not video.is_file():
         raise RuntimeError("Không thấy video.")
@@ -82,7 +84,8 @@ def zh_sub(cfg, log, prog, stop):
     old = backup(out)
     if old:
         log(f"Phụ đề tiếng Trung cũ được giữ ở: {old.name}")
-    message = run_hybrid(dict(src=str(video), out=str(out), model=cfg["model"], lang="zh"), log, prog, stop)
+    message = run_hybrid(dict(src=str(video), out=str(out), model=cfg["model"], lang="zh",
+                              only_screen=bool(cfg.get("only_screen"))), log, prog, stop)
     return out, message
 
 
@@ -111,11 +114,20 @@ def card_cfg(video, out, card):
     return c
 
 
+def known_zh(video):
+    """Các câu của sub tiếng Trung đã có cho video (thư mục riêng của video hoặc subtitles/), rỗng nếu chưa có."""
+    for srt in (places(video)["zh"], zh_srt_path(video)):
+        if srt.is_file():
+            return read_srt(srt)
+    return []
+
+
 def find_region(video, log, stop):
-    """Dò vị trí dòng chữ Trung in sẵn -> dict(top, height) theo % chiều cao, hoặc None nếu không thấy."""
+    """Dò vị trí dòng chữ Trung in sẵn -> dict(top, height) theo % chiều cao, hoặc None nếu không thấy.
+    Đã có sub tiếng Trung thì dùng nó để tìm đúng dòng chữ trên hình."""
     if not ensure_rapidocr(log):
         return None
-    r = detect_cn_region([Path(video)], log, stop)
+    r = detect_cn_region([Path(video)], log, stop, hints=known_zh(video))
     if not r:
         log("Không dò thấy dòng chữ Trung: dùng vị trí đã đặt trong ô.")
         return None
@@ -167,9 +179,9 @@ def sub_video(cfg, log, prog, stop):
         log(f"Phụ đề: {len(cues)} câu.")
         if bad:                                      # vẫn xuất; các câu này được bỏ qua và báo rõ
             log(textless_report(bad, total))
-        zh = zh_srt_path(video)
-        if zh.is_file():
-            warning = srt_mismatch(read_srt(zh), cues)
+        zh = known_zh(video)
+        if zh:
+            warning = srt_mismatch(zh, cues)
             if warning:
                 log(f"CẢNH BÁO: {warning}")
         source = video

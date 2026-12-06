@@ -260,9 +260,22 @@ def pick_device(pref, log):
         log("Không bật được GPU, chạy bằng CPU (chậm hơn).")
     return device
 
+def speech_regions(audio, log):
+    """[(từ giây, đến giây)] bộ nhận tiếng người (silero, đi kèm faster-whisper) cho là có người nói; None nếu không chạy
+    được. KHÔNG dùng để cắt âm thanh trước khi nghe: có nhạc to là nó bỏ sót nhiều câu thoại thật."""
+    try:
+        from faster_whisper.vad import VadOptions, get_speech_timestamps
+        found = get_speech_timestamps(audio, VadOptions(threshold=0.25, min_speech_duration_ms=100,
+                                                        min_silence_duration_ms=200, speech_pad_ms=100))
+    except Exception as e:
+        log(f"   Không chạy được bộ nhận tiếng người ({type(e).__name__}): không lọc theo nhạc.")
+        return None
+    return [(x["start"] / 16000, x["end"] / 16000) for x in found]
+
 def whisper_spans(path, model_size, lang, device_pref, log, prog, stop):
     """Chỉ lấy MỐC THỜI GIAN + chữ nghe được, không ngắt câu theo độ dài (để ghép với chữ đọc từ hình).
-    Trả về dict(spans=[[bắt đầu, kết thúc, chữ]], words=[[bắt đầu, kết thúc, từ]], device, seconds, language).
+    Trả về dict(spans=[[bắt đầu, kết thúc, chữ]], words=[[bắt đầu, kết thúc, từ]], device, seconds, language,
+    voice=[[độ chắc của Whisper, phần thời gian có tiếng người]] song song với spans, để lọc chữ nghe ra từ nhạc).
     Mốc của mỗi câu lấy từ từ đầu và từ cuối nên sát tiếng nói hơn mốc thô của Whisper."""
     need("ffmpeg")
     ensure_faster_whisper(log)
@@ -274,12 +287,13 @@ def whisper_spans(path, model_size, lang, device_pref, log, prog, stop):
     model = WhisperModel(str(model_dir), device=device, compute_type="float16" if device == "cuda" else "int8")
     audio = load_audio_16k(path)
     if audio.size < 1600:
-        return dict(spans=[], words=[], device=device, seconds=0.0, language=lang)
+        return dict(spans=[], words=[], voice=[], device=device, seconds=0.0, language=lang)
     total = max(1.0, audio.size / 16000)
     # giống run_transcribe (đã thử trên video thật của kênh): tắt VAD, mốc từng từ, không dùng câu trước làm gợi ý
     segs, info = model.transcribe(audio, language=lang, task="transcribe", vad_filter=False, beam_size=5,
                                   word_timestamps=True, condition_on_previous_text=False)
-    spans, words = [], []
+    speech = speech_regions(audio, log)
+    spans, words, voice = [], [], []
     for sg in segs:
         if stop.is_set():
             raise Stopped()
@@ -288,9 +302,12 @@ def whisper_spans(path, model_size, lang, device_pref, log, prog, stop):
         if text and not any(h.lower() in text.lower() for h in HALLUCINATIONS):
             a, b = (ws[0][0], ws[-1][1]) if ws else (sg.start, sg.end)
             spans.append([round(a, 2), round(b, 2), text])
+            sure = [w.probability for w in (sg.words or [])]
+            heard = sum(max(0.0, min(b, y) - max(a, x)) for x, y in speech) / max(1e-6, b - a) if speech is not None else 1.0
+            voice.append([round(sum(sure) / len(sure), 3) if sure else 1.0, round(min(1.0, heard), 3)])
             words += [[round(a_, 2), round(b_, 2), w_] for a_, b_, w_ in (ws or [(sg.start, sg.end, text)])]
         prog(int(1000 * min(1.0, sg.end / total)), 1000)
-    return dict(spans=spans, words=words, device=device, seconds=round(time.time() - t0, 1),
+    return dict(spans=spans, words=words, voice=voice, device=device, seconds=round(time.time() - t0, 1),
                 language=getattr(info, "language", lang))
 
 def run_transcribe(cfg, log, prog, stop):

@@ -36,6 +36,9 @@ PUBLIC_PREFIX = ("/static/",)
 # Extension trình duyệt không dùng cookie đăng nhập mà gửi MÃ TRUY CẬP riêng, và chỉ vào được đúng các chỗ này
 EXT_HEADER = "x-dt-token"
 EXT_ROUTES = {("GET", "/api/ext/ping"), ("GET", "/api/ext/sub"), ("POST", "/api/ext/sub"), ("POST", "/api/ext/stop")}
+# Tool máy tính gửi video lên bằng MÃ TẢI LÊN riêng (khác mã extension), và chỉ vào được đúng các chỗ này
+UP_HEADER = "x-dt-upload"
+UP_ROUTES = {("GET", "/api/up/ping"), ("GET", "/api/up/status"), ("POST", "/api/up/chunk")}
 
 
 def hash_password(password: str, salt: bytes = None, iterations: int = ITERATIONS) -> str:
@@ -67,6 +70,7 @@ class Auth:
         self.password_hash = password_hash or DEFAULT_HASH
         self.key_file = Path(data_dir) / "session.key"
         self.ext_file = Path(data_dir) / "extension.token"
+        self.up_file = Path(data_dir) / "upload.token"
         self.fails = {}                    # địa chỉ -> [số lần sai, thời điểm sai gần nhất]
 
     def ext_token(self) -> str:
@@ -77,17 +81,32 @@ class Auth:
 
     def reset_ext_token(self) -> str:
         """Đổi mã: mọi extension đang dùng mã cũ hết vào được."""
-        token = secrets.token_urlsafe(24)
-        self.ext_file.parent.mkdir(parents=True, exist_ok=True)
-        self.ext_file.write_text(token, encoding="ascii")
-        try:
-            os.chmod(self.ext_file, 0o600)
-        except OSError:
-            pass
-        return token
+        return self._new_token(self.ext_file)
 
     def check_ext(self, value: str) -> bool:
         return bool(value) and hmac.compare_digest(value.encode("utf-8"), self.ext_token().encode("utf-8"))
+
+    def up_token(self) -> str:
+        """Mã tải lên cho tool máy tính: tạo ở lần cần đầu tiên."""
+        if not self.up_file.exists():
+            return self.reset_up_token()
+        return self.up_file.read_text(encoding="ascii").strip()
+
+    def reset_up_token(self) -> str:
+        return self._new_token(self.up_file)
+
+    def check_up(self, value: str) -> bool:
+        return bool(value) and hmac.compare_digest(value.encode("utf-8"), self.up_token().encode("utf-8"))
+
+    def _new_token(self, path: Path) -> str:
+        token = secrets.token_urlsafe(24)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(token, encoding="ascii")
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return token
 
     def _key(self) -> bytes:
         if not self.key_file.exists():
@@ -199,6 +218,11 @@ class AuthGate:
                 return await self.app(scope, receive, send)
             return await _reply(send, 401, {"error": "Mã truy cập của extension sai hoặc đã đổi. Lấy mã mới ở tab "
                                                      "Extension trên web rồi dán vào phần Cài đặt extension."})
+        if (method, path) in UP_ROUTES:
+            if self.auth.check_up(headers.get(UP_HEADER, "")):
+                return await self.app(scope, receive, send)
+            return await _reply(send, 401, {"error": "Mã tải lên sai hoặc đã đổi. Lấy mã mới trên trang web, tab "
+                                                     "'1b. Video lẻ', rồi dán vào tool."})
         return await _reply(send, 401, {"error": "Cần đăng nhập quản trị."})
 
     async def _login(self, scope, receive, send, headers, secure):

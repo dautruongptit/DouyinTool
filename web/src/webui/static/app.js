@@ -223,7 +223,6 @@ $("b_list").onclick = async () => {
       url: $("d_url").value.trim(),
       folder: $("d_folder").value.trim(),
       limit: parseInt($("d_limit").value || "0", 10),
-      thumbs: $("d_thumbs").checked,
       by_channel: $("d_bych").checked,
     });
   } catch (e) { state.kind = null; toast(e.message); $("d_status").textContent = "Lỗi: " + e.message; }
@@ -350,7 +349,7 @@ $("b_links").onclick = async () => {
   const timer = setTimeout(() => giveUp.abort(), 30000);
   try {
     await api("/api/douyin/links", { method: "POST", signal: giveUp.signal, body: JSON.stringify({
-      text: $("l_text").value, folder: $("l_folder").value, thumbs: $("l_thumbs").checked, by_channel: $("l_bych").checked,
+      text: $("l_text").value, folder: $("l_folder").value, by_channel: $("l_bych").checked,
     }) });
     state.kind = "links";
     state.lastBusy = true;
@@ -1011,6 +1010,107 @@ $("v7_copy").onclick = async () => {
 $("v7_reset").onclick = () => {
   if (!confirm("Tạo mã mới? Extension đang dùng mã cũ sẽ phải dán lại mã.")) return;
   post("/api/ext/key/reset").then((d) => { $("v7_token").value = d.token; v7Say("Đã tạo mã mới."); }).catch(v7Fail);
+};
+
+// ---------- mã tải lên cho tool máy tính (tab 1b) ----------
+const upSay = (m) => { $("up_result").textContent = m; };
+const upFail = (e) => upSay("Lỗi: " + e.message);
+$("up_box").addEventListener("toggle", () => {
+  if ($("up_box").open && !$("up_token").value) api("/api/up/key").then((d) => { $("up_token").value = d.token; }).catch(upFail);
+});
+$("up_show").onclick = () => {
+  const hidden = $("up_token").type === "password";
+  $("up_token").type = hidden ? "text" : "password";
+  $("up_show").textContent = hidden ? "Ẩn mã" : "Hiện mã";
+};
+$("up_copy").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($("up_token").value);
+    upSay("Đã chép mã.");
+  } catch (e) {
+    $("up_token").type = "text";
+    $("up_token").select();
+    upSay("Không chép tự động được: mã đã bôi đen, bấm Ctrl+C.");
+  }
+};
+$("up_reset").onclick = () => {
+  if (!confirm("Tạo mã mới? Tool máy tính đang dùng mã cũ sẽ phải dán lại mã.")) return;
+  post("/api/up/key/reset").then((d) => { $("up_token").value = d.token; upSay("Đã tạo mã mới."); }).catch(upFail);
+};
+
+// ================= TAB 8: đăng TikTok theo lịch Excel =================
+const tkSay = (html) => { $("tk_summary").innerHTML = html; };
+const tkFail = (e) => tkSay("Lỗi: " + escapeHtml(e.message));
+let tkTimer = null;
+
+function tkStatusClass(s) {
+  if (s === "Đã đăng") return "st-ok";
+  if (s === "Chờ đăng" || s === "Đang đăng") return "st-wait";
+  return "st-bad";
+}
+
+function tkShow(d) {
+  const c = d.count || {};
+  const lines = [];
+  if (d.file) lines.push("File: <b>" + escapeHtml(d.file) + "</b> (tải lên " + escapeHtml(d.loaded) + ") — " +
+    (c["Chờ đăng"] || 0) + " chờ đăng, " + (c["Đã đăng"] || 0) + " đã đăng, " +
+    ((c["Lỗi trong file"] || 0) + (c["Lỗi khi đăng"] || 0) + (c["Lỡ giờ"] || 0)) + " lỗi / lỡ giờ.");
+  else lines.push("Chưa có lịch. Tải file mẫu, điền rồi tải lên.");
+  lines.push(d.running ? "<b>Lịch đang chạy.</b> " + (d.next ? "Video kế tiếp lúc " + escapeHtml(d.next) + "." : "Không còn video chờ.") +
+    " Giờ server: " + escapeHtml(d.now) + "." : "Lịch chưa chạy (bấm “Bắt đầu chạy lịch”).");
+  if (d.message) lines.push("<b>" + escapeHtml(d.message) + "</b>");
+  tkSay(lines.map((l) => "<div>" + l + "</div>").join(""));
+  $("tk_login_info").textContent = d.logged_in ? "Đã có hồ sơ Chrome TikTok trên server." : "Chưa đăng nhập TikTok trên server.";
+  $("tk_start").disabled = d.running || !d.rows.length;
+  $("tk_pause").disabled = !d.running;
+  const body = $("tk_table").querySelector("tbody");
+  body.innerHTML = d.rows.map((r) => {
+    const can = ["Chờ đăng", "Lỗi khi đăng", "Lỡ giờ"].includes(r.status);
+    return "<tr><td>" + r.line + "</td><td>" + escapeHtml(r.when) + "</td><td class='cap'>" + escapeHtml(r.caption) +
+      "</td><td class='vid'>" + escapeHtml(r.video) + "</td><td>" + escapeHtml(r.privacy) + "</td><td><span class='" +
+      tkStatusClass(r.status) + "'>" + escapeHtml(r.status) + "</span>" +
+      (r.note ? "<span class='note'>" + escapeHtml(r.note) + "</span>" : "") + "</td><td>" +
+      (can ? "<button data-line='" + r.line + "' class='tk-now'>Đăng ngay</button>" : "") + "</td></tr>";
+  }).join("");
+  body.querySelectorAll(".tk-now").forEach((btn) => {
+    btn.onclick = () => {
+      if (!confirm("Đăng ngay dòng " + btn.dataset.line + " lên TikTok (không chờ giờ)?")) return;
+      post("/api/tiktok/post", { line: Number(btn.dataset.line) }).then(tkLoad).catch(tkFail);
+    };
+  });
+}
+
+function tkLoad() { return get("/api/tiktok/plan").then(tkShow).catch(tkFail); }
+
+document.querySelector('.tab[data-tab="t8"]').addEventListener("click", () => {
+  tkLoad();
+  clearInterval(tkTimer);
+  tkTimer = setInterval(() => { if ($("t8").classList.contains("active")) tkLoad(); }, 10000);
+});
+$("tk_template").onclick = () => clickDownload("/api/tiktok/template");
+$("tk_export").onclick = () => clickDownload("/api/tiktok/export");
+$("tk_novnc").onclick = () => $("b_novnc").onclick();
+$("tk_login").onclick = () => {
+  post("/api/tiktok/login").then(() => {
+    tkSay("Đang mở Chrome tới TikTok Studio. Bấm “Mở màn hình Chrome” để đăng nhập (tool chờ tối đa 10 phút).");
+  }).catch(tkFail);
+};
+$("tk_upload").onclick = async () => {
+  const file = $("tk_file").files[0];
+  if (!file) { tkSay("Chọn file Excel (.xlsx) trước."); return; }
+  try {
+    const data = toBase64(await file.arrayBuffer());
+    tkShow(await post("/api/tiktok/plan", { name: file.name, data }));
+  } catch (e) { tkFail(e); }
+};
+$("tk_start").onclick = () => {
+  if (!confirm("Bắt đầu chạy lịch? Tới giờ, server sẽ tự đăng các video đang chờ lên TikTok.")) return;
+  post("/api/tiktok/run", { on: true }).then(tkShow).catch(tkFail);
+};
+$("tk_pause").onclick = () => post("/api/tiktok/run", { on: false }).then(tkShow).catch(tkFail);
+$("tk_clear").onclick = () => {
+  if (!confirm("Xoá lịch đang có trên server? (Video đã đăng vẫn được nhớ để không đăng lại.)")) return;
+  post("/api/tiktok/clear").then(tkShow).catch(tkFail);
 };
 
 // ---------- helpers ----------

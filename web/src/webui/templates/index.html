@@ -32,6 +32,7 @@
   <button class="tab" data-tab="t5">5. Video Douyin</button>
   <button class="tab" data-tab="t6">6. Sub Việt + thuyết minh</button>
   <button class="tab" data-tab="t7">7. Extension xem sub Việt</button>
+  <button class="tab" data-tab="t8">8. Đăng TikTok</button>
 </nav>
 
 <main>
@@ -54,7 +55,6 @@
       <label class="narrow">Số video tối đa (0 = tất cả)
         <input id="d_limit" type="number" value="0" min="0">
       </label>
-      <label class="chk"><input id="d_thumbs" type="checkbox" checked> Tải kèm thumbnail PNG</label>
       <label class="chk"><input id="d_bych" type="checkbox" checked> Thư mục con theo kênh (Tên kênh_ID kênh_username)</label>
     </div>
     <div class="btns">
@@ -101,7 +101,6 @@
           <option value="VocabImage Studio">VocabImage Studio</option>
         </select>
       </label>
-      <label class="chk"><input id="l_thumbs" type="checkbox"> Tải kèm thumbnail PNG</label>
       <label class="chk"><input id="l_bych" type="checkbox" checked> Thư mục con theo kênh (Tên kênh_ID kênh_username)</label>
     </div>
     <div class="btns">
@@ -113,6 +112,18 @@
     <div id="l_result" class="muted">Video tải về không có logo Douyin. Chỉ tải video của tác giả đã đồng ý.
       Nếu Douyin bắt đăng nhập, bấm “Mở màn hình Chrome” ở khung hiện ra.</div>
     <div id="l_chan" aria-live="polite"></div>
+    <details id="up_box">
+      <summary>Gửi video từ tool máy tính lên máy chủ này</summary>
+      <label>Mã tải lên (dán vào tab “5. Lên server” của tool; không đưa cho người khác)
+        <input id="up_token" type="password" readonly>
+      </label>
+      <div class="btns">
+        <button id="up_show" type="button">Hiện mã</button>
+        <button id="up_copy" type="button">Chép mã</button>
+        <button id="up_reset" type="button">Tạo mã mới</button>
+      </div>
+      <div id="up_result" class="muted" aria-live="polite"></div>
+    </details>
     </div>
     <aside class="split-right">
       <div class="side-head"><b>Xem video trên server</b>
@@ -354,6 +365,40 @@
       <li>Mở riêng một video trên douyin.com rồi bấm nút “Sub Việt” ở góc trên bên phải.</li>
     </ol>
     <div class="muted">Mỗi lúc máy chủ chỉ làm một việc nặng. Video đã dịch được lưu lại, mở lần sau có sub ngay. Tiến độ và tốc độ xem ở nhật ký bên dưới.</div>
+  </section>
+
+  <!-- ================= TAB 8: đăng TikTok theo lịch Excel ================= -->
+  <section id="t8" class="panel">
+    <div class="muted">Đăng video lên trang TikTok của bạn theo lịch trong file Excel: mỗi dòng một video (thời gian đăng, tiêu đề, hashtag, thư mục video trong media, ai được xem). Server tự thao tác trên TikTok Studio bằng Chrome trên màn hình ảo; trang web này đóng cũng vẫn đăng. Chỉ đăng video của bạn hoặc đã được tác giả đồng ý.</div>
+    <div class="btns">
+      <button id="tk_login">Đăng nhập TikTok</button>
+      <button id="tk_novnc">Mở màn hình Chrome</button>
+      <span id="tk_login_info" class="muted"></span>
+    </div>
+    <div class="btns">
+      <button id="tk_template">Tải file mẫu Excel</button>
+      <label class="chk">File lịch đăng (.xlsx) <input id="tk_file" type="file" accept=".xlsx"></label>
+      <button id="tk_upload" class="primary">Tải lên và kiểm tra</button>
+    </div>
+    <div id="tk_summary" class="s-result" aria-live="polite"></div>
+    <div class="btns">
+      <button id="tk_start" class="primary">Bắt đầu chạy lịch</button>
+      <button id="tk_pause">Tạm dừng lịch</button>
+      <button id="tk_export">Tải Excel kèm trạng thái</button>
+      <button id="tk_clear" class="danger">Xoá lịch</button>
+    </div>
+    <div class="tk-wrap">
+      <table id="tk_table">
+        <thead><tr><th>Dòng</th><th>Giờ đăng</th><th>Tiêu đề + hashtag</th><th>Video</th><th>Ai xem</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <ol class="muted v7-steps">
+      <li>Lần đầu: bấm “Đăng nhập TikTok”, rồi “Mở màn hình Chrome”, đăng nhập TikTok trong đó (nhanh nhất: chọn “Use QR code” rồi quét bằng app TikTok). Thấy trang tải video lên là xong.</li>
+      <li>Bấm “Tải file mẫu Excel”, điền mỗi dòng một video. Cột “Thư mục video” là đường dẫn trong media như ở tab Video Douyin (ví dụ video_le/Ten_kenh/thu_muc_video); thư mục có bản _vi_thuyetminh thì tool lấy bản đó.</li>
+      <li>Tải file lên: tool kiểm tra từng dòng (video có không, giờ đăng, độ dài tiêu đề, video đã đăng chưa) và báo lỗi theo dòng. Sửa file rồi tải lên lại.</li>
+      <li>Bấm “Bắt đầu chạy lịch”. Tới giờ, server tự đăng (đang có việc nặng khác thì đăng khi xong). Quá 60 phút sau giờ đăng mà chưa đăng được thì dòng thành “Lỡ giờ”, không tự đăng; bấm “Đăng ngay” nếu vẫn muốn.</li>
+    </ol>
   </section>
 </main>
 

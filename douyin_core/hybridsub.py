@@ -4,6 +4,10 @@
   2. PaddleOCR PP-OCRv5 server (GPU) quét dải phụ đề của CẢ video (kể cả đoạn Whisper không nghe thấy gì): chữ đổi lúc nào
      thì câu đổi lúc đó, mặt chữ lấy từ hình. Câu nào OCR không đọc được (bị che chữ, video không có sub cứng) thì
      dùng chữ Whisper làm dự phòng (xem hardsub.merge_spans_ocr).
+  3. Đối chiếu hai bên: chữ OCR đọc nhầm vì giống hình được sửa theo giọng đọc (hardsub.fix_by_voice, dựa trên xác
+     suất từng ký tự của bộ đọc chữ và cách đọc của hai chữ); câu Whisper chỉ nghe trùng câu bên cạnh hoặc nghe ra chữ
+     từ nhạc/tiếng ồn bị bỏ (hardsub.clean_spans); chữ phồn thể lẻ đưa về giản thể (hardsub.one_script); chỗ còn đáng
+     ngờ ghi vào <tên sub>.nghi.json để Soát sub đánh dấu (review.save_doubts).
 
 Hai giai đoạn chạy ở HAI tiến trình riêng (python -m douyin_core.hybridsub --stage ...): hai bộ thư viện CUDA không
 đụng nhau, GPU được giải phóng giữa hai bước, và giao diện (Tkinter) không phải nạp paddle.
@@ -23,6 +27,7 @@ import time
 from pathlib import Path
 
 from .common import NO_WINDOW, Stopped, fmt_duration
+from .hanzi import simplified
 
 MARK = "@@"                     # dòng log của tiến trình con bắt đầu bằng dấu này thì mới chuyển lên giao diện
 WHISPER_SHARE = 0.4             # phần trăm thanh tiến độ dành cho bước nghe (còn lại là OCR)
@@ -60,7 +65,8 @@ def _stage_ocr(a):
         engine = "PaddleOCR PP-OCRv5 (GPU)" if hardsub._PADDLE is not None else "RapidOCR (CPU)"
     _say(f"   Bộ đọc chữ: {engine}")
     stop = threading.Event()
-    region = detect_cn_region([Path(a.video)], _say, stop, ocr=read)
+    heard = json.loads(Path(a.heard).read_text(encoding="utf-8"))["spans"] if a.heard else None
+    region = detect_cn_region([Path(a.video)], _say, stop, ocr=read, hints=heard)
     out = dict(region=region, cues=[], seconds=0.0, engine=engine)
     if region:
         _say(f"   Sub nằm ở {region['top']}% → {region['top'] + region['height']:.1f}% chiều cao khung hình.")
@@ -72,8 +78,9 @@ def _stage_ocr(a):
                 print(f"{MARK}P {v} {m}", flush=True)
 
         # quét CẢ video: có đoạn trên hình có sub mà Whisper không nghe thấy tiếng (nhạc nền, nói nhỏ)
-        cues = hardsub.ocr_cues(Path(a.video), region, _say, prog, stop, fps=a.fps, read=read)
-        out.update(cues=cues)
+        details = []
+        cues = hardsub.ocr_cues(Path(a.video), region, _say, prog, stop, fps=a.fps, read=read, details=details)
+        out.update(cues=cues, chars=details)
     else:
         _say("   Không thấy sub cứng trên hình: sẽ dùng toàn bộ chữ Whisper.")
     out["seconds"] = round(time.time() - t0, 1)
@@ -87,6 +94,7 @@ def main():
     ap.add_argument("--stage", required=True, choices=["whisper", "ocr"])
     ap.add_argument("--video", required=True)
     ap.add_argument("--json", required=True)
+    ap.add_argument("--heard", default="")          # file JSON của bước nghe: giúp tìm dải sub
     ap.add_argument("--model", default="large-v3")
     ap.add_argument("--lang", default="zh")
     ap.add_argument("--fps", type=float, default=5.0)
@@ -173,12 +181,39 @@ def compare(whisper_cues, hybrid, region, w_secs, o_secs, words):
     return "\n".join(l for l in lines if l is not None)
 
 
+def drop_unseen(hybrid):
+    """Video có sub cứng đi cùng lời thoại: bỏ những câu chỉ nghe được mà trên hình không có chữ (thường là lời hát
+    của nhạc nền). Chỉ bỏ khi chữ trên hình là nguồn chính (từ 2 câu và không ít hơn số câu chỉ nghe được), để video
+    chỉ có vài dòng chữ chú thích không bị mất lời thoại. hybrid: [(bắt đầu, kết thúc, chữ, nguồn)].
+    Trả về (các câu giữ, các câu bỏ)."""
+    seen = [h for h in hybrid if h[3] == "ocr"]
+    unseen = [h for h in hybrid if h[3] != "ocr"]
+    if len(seen) < 2 or len(unseen) > len(seen):
+        return hybrid, []
+    return seen, unseen
+
+
+def place_doubts(doubts, hybrid):
+    """Gắn các câu đáng ngờ (hardsub.fix_by_voice) vào đúng câu của file sub cuối cùng; hybrid: [(bắt đầu, kết thúc,
+    chữ, nguồn)]. Chữ trong ghi chú đổi theo nếu câu đã được đưa về giản thể."""
+    marked = []
+    for d in doubts:
+        line = next((h for h in hybrid if h[3] == "ocr" and abs(h[0] - d["start"]) < 0.05), None)
+        if line:
+            notes = [[x if x in line[2] else simplified(x), y, kind] for x, y, kind in d["notes"]]
+            marked.append(dict(start=line[0], end=line[1], zh=line[2], notes=notes))
+    return marked
+
+
 def run_hybrid(cfg, log, prog, stop):
     """cfg: src (video), out (file .srt đích), model ('large-v3'|'medium'|...), lang ('zh'), fps (5),
-    ocr ('auto'|'paddle'|'rapid'), report_dir (nếu có: ghi thêm <tên>.whisper.srt, <tên>.so_sanh.txt và 2 file json).
+    ocr ('auto'|'paddle'|'rapid'), only_screen (video có sub cứng: bỏ câu không có chữ trên hình, xem drop_unseen),
+    report_dir (nếu có: ghi thêm <tên>.whisper.srt, <tên>.so_sanh.txt và 2 file json).
     Trả về chuỗi thông báo kết quả."""
-    from .hardsub import merge_spans_ocr
-    from .subtitles import build_cues, write_srt
+    from .hanzi import same_sound_checker
+    from .review import DOUBT, save_doubts
+    from .hardsub import clean_spans, fix_by_voice, merge_spans_ocr, one_script
+    from .subtitles import build_cues, srt_time, write_srt
     video, out = Path(cfg["src"]), Path(cfg["out"])
     if not video.is_file():
         raise RuntimeError(f"Không thấy video: {video}")
@@ -193,23 +228,64 @@ def run_hybrid(cfg, log, prog, stop):
         _run_stage(["--stage", "whisper", "--video", str(video), "--json", str(wjson), "--model", cfg.get("model", "large-v3"),
                     "--lang", cfg.get("lang", "zh")], log, prog, stop, 0.0, WHISPER_SHARE)
         log("Bước 2/2: đọc chữ sub trên hình (quét cả video)...")
-        _run_stage(["--stage", "ocr", "--video", str(video), "--json", str(ojson),
+        _run_stage(["--stage", "ocr", "--video", str(video), "--json", str(ojson), "--heard", str(wjson),
                     "--fps", str(cfg.get("fps", 5.0)),
                     "--ocr", cfg.get("ocr", "auto")], log, prog, stop, WHISPER_SHARE, 1.0 - WHISPER_SHARE)
         w = json.loads(wjson.read_text(encoding="utf-8"))
         o = json.loads(ojson.read_text(encoding="utf-8"))
         whisper_only = build_cues([tuple(x) for x in w["words"]])      # đúng như tool đang tạo sub bằng Whisper
+        checks, doubts = [], []             # những gì đã sửa/bỏ khi đối chiếu giọng đọc với chữ trên hình; câu còn ngờ
         if o["region"]:
-            hybrid = merge_spans_ocr([tuple(x) for x in w["spans"]], [tuple(c) for c in o["cues"]])
+            cues, fixed = fix_by_voice([tuple(c) for c in o["cues"]], [tuple(x) for x in w["words"]],
+                                       details=o.get("chars"), same=same_sound_checker(), doubts=doubts)
+            spans, dropped = clean_spans([tuple(x) for x in w["spans"]], cues, w.get("voice"))
+            if fixed:
+                checks.append(f"Sửa {sum(fixed.values())} chữ đọc nhầm trên hình theo giọng đọc: "
+                              + ", ".join(f"{k} ({n})" for k, n in fixed.most_common()))
+            if dropped:
+                checks.append(f"Bỏ {len(dropped)} câu Whisper không phải lời thoại thiếu sub:")
+                checks += [f"   {srt_time(s)[3:8]}  {t}  ({why})" for s, _, t, why in dropped]
+            for line in checks:
+                log(line)
+            hybrid = merge_spans_ocr(spans, cues)
+            if cfg.get("only_screen"):
+                hybrid, unseen = drop_unseen(hybrid)
+                note = []
+                if unseen:
+                    note = [f"Bỏ {len(unseen)} câu chỉ nghe được, trên hình không có chữ (lời hát, nhạc nền). Cần đủ cả "
+                            f"lời không có chữ thì dùng nút 'Tạo sub tiếng Trung':"]
+                    note += [f"   {srt_time(a_)[3:8]}  {t_}" for a_, _, t_, _ in unseen]
+                elif any(h[3] == "whisper" for h in hybrid):
+                    note = ["Giữ các câu chỉ nghe được: chữ trên hình không đi cùng phần lớn lời nói nên không dám bỏ."]
+                checks += note
+                for line in note:
+                    log(line)
         else:
             hybrid = [(a_, b_, t_, "whisper") for a_, b_, t_ in whisper_only]
         if not hybrid:
             raise RuntimeError("Không có câu nào (video không có tiếng nói và không có sub cứng).")
+        texts, changed = one_script([h[2] for h in hybrid])
+        hybrid = [(h[0], h[1], t, h[3]) for h, t in zip(hybrid, texts)]
+        if changed:
+            note = f"Đổi {sum(changed.values())} chữ phồn thể lẫn trong sub giản thể: " + ", ".join(
+                f"{k} ({n})" for k, n in changed.most_common())
+            checks.append(note)
+            log(note)
         out.parent.mkdir(parents=True, exist_ok=True)
         write_srt([(a_, b_, t_) for a_, b_, t_, _ in hybrid], out)
+        marked = place_doubts(doubts, hybrid)
+        save_doubts(out, marked)
+        if marked:
+            notes = [f"{len(marked)} câu đọc chưa chắc, được đánh dấu '{DOUBT}' trong Soát sub:"]
+            notes += [f"   {srt_time(d['start'])[3:8]}  {d['zh']}  (chữ {', '.join(n[0] for n in d['notes'])})"
+                      for d in marked]
+            checks += notes
+            for line in notes:
+                log(line)
         if keep:
             write_srt(whisper_only, keep / f"{stem}.whisper.srt")
             (keep / f"{stem}.so_sanh.txt").write_text(
+                "\n".join(checks + [""]) +
                 compare(whisper_only, hybrid, o["region"], w["seconds"], o["seconds"], [tuple(x) for x in w["words"]]),
                 encoding="utf-8")
         n_ocr = sum(1 for h in hybrid if h[3] == "ocr")
@@ -219,7 +295,8 @@ def run_hybrid(cfg, log, prog, stop):
                     f"(mất {fmt_duration(time.time() - t0)}).")
         return (f"Xong: {len(hybrid)} câu -> {out.name} ({n_ocr} câu đọc từ hình khớp sub gốc, "
                 f"{len(hybrid) - n_ocr} câu dùng chữ Whisper). Mất {fmt_duration(time.time() - t0)}. "
-                f"Nên mở ra soát lại, nhất là các dòng chú thích của tác giả.")
+                + (f"Có {len(marked)} câu đọc chưa chắc, đã đánh dấu để soát. " if marked else "")
+                + "Nên mở ra soát lại, nhất là các dòng chú thích của tác giả.")
     finally:
         if not keep:
             for f in (wjson, ojson):

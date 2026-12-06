@@ -470,3 +470,13 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
 .chan .muted{margin-top:4px}
 .chan a{display:block;margin-top:4px;color:#7ab7ff;font-size:13px}
 .chan .btns{margin-top:8px}
+
+/* tab 8: lịch đăng TikTok */
+.tk-wrap{overflow-x:auto;margin-top:12px}
+#tk_table td,#tk_table th{padding:6px 8px;border-bottom:1px solid #2a3550;vertical-align:top;text-align:left}
+#tk_table td.cap{max-width:360px;overflow-wrap:anywhere}
+#tk_table td.vid{max-width:260px;overflow-wrap:anywhere;color:var(--muted)}
+#tk_table .st-ok{color:#5fd38a}
+#tk_table .st-bad{color:#ff7b7b}
+#tk_table .st-wait{color:#ffd166}
+#tk_table .note{display:block;color:var(--muted);font-size:12px;margin-top:2px}

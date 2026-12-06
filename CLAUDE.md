@@ -17,11 +17,11 @@ Tên cũ của dự án là *Nimo Kids Tool* (đổi ở v3.0.0; "Nimo Kids" gi�
 - Thích công cụ bấm-1-click, giao diện/nhật ký/thông báo lỗi bằng tiếng Việt, dễ hiểu với người không gõ lệnh.
 
 ## Quy tắc QUAN TRỌNG NHẤT: lõi dùng chung
-- **Mọi nghiệp vụ nằm trong gói `douyin_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `translate.py`, `pipeline.py`, `hardsub.py`, `hybridsub.py`, `livesub.py`, `voiceover.py`, `introcard.py`, `workspace.py`, `review.py`, `batch.py`, `openfiles.py`, `common.py`).
+- **Mọi nghiệp vụ nằm trong gói `douyin_core/`** (`douyin.py`, `compile.py`, `subtitles.py`, `titles.py`, `translate.py`, `pipeline.py`, `hardsub.py`, `hybridsub.py`, `hanzi.py`, `livesub.py`, `voiceover.py`, `introcard.py`, `workspace.py`, `review.py`, `batch.py`, `openfiles.py`, `hashtags.py`, `report.py`, `cover.py`, `upload.py`, `sshupload.py`, `ytdl.py`, `tiktokpost.py`, `tiktokplan.py`, `common.py`).
   Hai giao diện (Tkinter và web) chỉ **import** và gọi, **KHÔNG chép / viết lại nghiệp vụ** trong `desktop/` hay `web/`.
 - `douyin_core/` ở đây là **nguồn sự thật duy nhất** (không còn bản copy nào khác): sửa thẳng ở đây,
   cả bản máy tính lẫn bản web tự nhận theo. Dockerfile COPY thư mục này vào image.
-- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 6.4.0).
+- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 6.6.0).
   Bản web đọc version này động (hiện trên tiêu đề trang + API /health).
 - Hợp đồng gọi hàm (mọi tác vụ dài): `fn(cfg, log, prog, stop[, wait_user])`
   - `cfg`: dict cấu hình · `log(msg)`: ghi nhật ký · `prog(value, max)`: tiến độ · `stop`: threading.Event (bật → ném `Stopped`).
@@ -51,7 +51,7 @@ Server ZBook **không có CUDA** → Whisper chạy CPU (chậm); mỗi lúc ch�
 douyin_core/            # LÕI DÙNG CHUNG — nghiệp vụ Douyin/ghép/phụ đề/dò chữ (nguồn duy nhất)
 tools/sub_hybrid.py     # dòng lệnh: sub Trung khớp sub gốc (Whisper + PaddleOCR), gọi douyin_core/hybridsub.py
 tests/                  # kiểm thử (unittest); chạy: Chay kiem thu.bat
-desktop/                # BẢN MÁY TÍNH: douyin_tool.py (Tkinter), soat_sub.py (soát sub), hang_loat.py (tab 4), Mo Douyin Tool.bat, ico/logo, DOC_TRUOC.txt
+desktop/                # BẢN MÁY TÍNH: douyin_tool.py (Tkinter), soat_sub.py (soát sub), hang_loat.py (tab 4), bao_cao.py (hashtag, báo cáo ở tab 1), len_server.py (tab 5 gửi video lên server), Mo Douyin Tool.bat, ico/logo, DOC_TRUOC.txt
 docs/                   # ARCHITECTURE.md + CHANGELOG.md (mục [Lõi]/[Máy tính]/[Web])
 web/                    # BẢN WEB
   Dockerfile            # python:3.12-slim + ffmpeg + Chromium + Xvfb/x11vnc + noVNC, chạy non-root
@@ -63,6 +63,7 @@ web/                    # BẢN WEB
     jobs.py             # JobManager: 1 job nặng/lúc, log + % + Dừng + wait_user(needs_login)
     store.py            # settings.json + liệt kê thư mục media (JSON, chưa cần SQLite)
     live.py             # sub Việt đọc trước cho extension (gọi douyin_core/livesub.py)
+    tiktok.py           # tab 8: lịch đăng TikTok từ Excel (gọi douyin_core/tiktokplan.py + tiktokpost.py)
     webui/templates/index.html, webui/static/{app.js,styles.css}
 extension/              # extension Chrome/Edge (douyin.com); web đóng gói .zip ở tab 7, Dockerfile COPY vào /app/extension
 docker-compose.yml  .env.example  .dockerignore  .gitignore  .gitattributes
@@ -92,7 +93,7 @@ Cloudflare Tunnel: ingress → `http://douyin-tool-web:8600` (nếu cloudflared 
 - **wm-chim**: chữ đứng yên giữa phía dưới (91% chiều cao), mờ, chuyển màu xanh → vàng (`compile.make_text_mark`).
 
 ## Quy tắc khi sửa
-- Web mặc định chặn (`web/src/auth.py`): thêm route mới thì chỉ quản trị vào được; muốn khách vào phải thêm vào `PUBLIC_GET/PUBLIC_POST`. Extension không dùng cookie mà dùng mã truy cập, chỉ vào được `EXT_ROUTES`.
+- Web mặc định chặn (`web/src/auth.py`): thêm route mới thì chỉ quản trị vào được; muốn khách vào phải thêm vào `PUBLIC_GET/PUBLIC_POST`. Extension không dùng cookie mà dùng mã truy cập, chỉ vào được `EXT_ROUTES`; tool máy tính gửi video bằng mã tải lên, chỉ vào được `UP_ROUTES`.
 - Web nằm sau Cloudflare (đệm file tĩnh 4 giờ): đổi `app.js`/`styles.css` thì **phải tăng `__version__`** (trang nạp `?v=<version>`).
 - Sửa nghiệp vụ → sửa trực tiếp ở `douyin_core/` (một nơi). Tăng `__version__` theo SemVer, ghi `docs/CHANGELOG.md` (mục `[Web]` / `[Lõi]` / `[Máy tính]`).
 - Giao diện/nhật ký/lỗi bằng tiếng Việt. Chạy thử trước khi gửi, nói rõ phần nào đã thử/chưa thử.

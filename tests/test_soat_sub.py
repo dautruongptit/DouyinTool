@@ -15,7 +15,16 @@ class SoatSub(CoThuMucTam):
         self.assertEqual([r["zh"] for r in rows], ["一", "二", "三", "四", "五"])
         self.assertEqual([review.problem(r) for r in rows],
                          ["", "Không phải chữ", "Bỏ trống", "Còn chữ Trung", "Chưa có bản dịch"])
-        self.assertEqual(review.problem(dict(start=0, end=0.5, vi="x" * 40)), "Dài, đọc không kịp")
+        self.assertEqual(review.problem(dict(start=0, end=0.5, vi="x" * 40)), "Giọng đọc không kịp")
+
+    def test_kip_hay_khong_tinh_ca_khoang_lang(self):
+        cau = dict(start=0.0, end=1.0, vi="x" * 40)
+        self.assertEqual(review.problem(dict(cau, room=2.5)), "Chữ hiện nhanh")      # giọng đọc lấn được khoảng lặng
+        self.assertEqual(review.problem(dict(cau, room=1.0)), "Giọng đọc không kịp")
+        self.assertEqual(review.problem(dict(cau, vi="x" * 20, room=1.0)), "")
+        self.assertIn("rút còn khoảng", review.explain(dict(cau, room=1.0)))
+        rows = review.load_rows(None, self.srt("a.vi.srt", ["một", "hai"]))
+        self.assertAlmostEqual(rows[0]["room"], 0.95)
 
     def test_chua_co_sub_viet(self):
         rows = review.load_rows(self.srt("a.srt", ["一", "二"]), self.tam / "a.vi.srt")

@@ -1,4 +1,4 @@
-"""Ảnh thu nhỏ + thời lượng của video, tạo bằng ffmpeg khi được hỏi tới và nhớ lại trong /data/app/thumbs
+"""Ảnh thu nhỏ (ảnh bìa gốc nếu có) + thời lượng của video, tạo bằng ffmpeg khi được hỏi tới và nhớ lại trong /data/app/thumbs
 (không ghi gì vào thư mục video)."""
 import hashlib
 import json
@@ -7,6 +7,7 @@ import threading
 from pathlib import Path
 
 from douyin_core.common import NO_WINDOW, probe
+from douyin_core.cover import extract_cover, sidecar
 
 _slots = threading.Semaphore(2)          # server yếu: tối đa 2 ffmpeg cùng lúc
 
@@ -28,9 +29,13 @@ def info(video: Path, cache: Path) -> dict:
                 dur = found[0] if found else 0
                 if dur:
                     part = cache / f"{key}.part.jpg"
-                    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{min(1.0, dur / 3):.2f}", "-i",
-                                    str(video), "-frames:v", "1", "-vf", "scale='min(480,iw)':-2", "-q:v", "4",
-                                    str(part)], capture_output=True, timeout=60, creationflags=NO_WINDOW)
+                    own = cache / f"{key}.bia.png"                # ảnh bìa gốc; không có mới lấy khung hình
+                    cover = extract_cover(video, own) or sidecar(video)
+                    source = ["-i", str(cover)] if cover else ["-ss", f"{min(1.0, dur / 3):.2f}", "-i", str(video)]
+                    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *source, "-frames:v", "1", "-vf",
+                                    "scale='min(480,iw)':-2", "-q:v", "4", str(part)],
+                                   capture_output=True, timeout=60, creationflags=NO_WINDOW)
+                    own.unlink(missing_ok=True)
                     if part.exists():
                         part.replace(image)
                 meta.write_text(json.dumps({"dur": round(dur)}), encoding="utf-8")

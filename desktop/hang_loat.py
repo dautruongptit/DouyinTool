@@ -129,7 +129,7 @@ class BatchTab:
         for i, video in enumerate(self.videos):
             s = batch.state(video)
             note = self.notes.get(video, "" if s["exists"] else "không thấy file")
-            vi = ("có" + (f", {s['bad']} câu lỗi" if s["bad"] else "")) if s["vi"] else "chưa"
+            vi = ("có" + (f", {s['bad']} câu cần soát" if s["bad"] else "")) if s["vi"] else "chưa"
             card = "đã dịch" if s["card_vi"] else ("chưa dịch" if s["card"] else "-")
             name = workspace.story_title(video.stem) or video.stem
             if video.parent.name != name and workspace.in_project(video):
@@ -168,7 +168,8 @@ class BatchTab:
 
     def prepare(self):
         self._start("Chuẩn bị", batch.prepare_one,
-                    dict(model="large-v3" if has_nvidia() else "medium", translate=self.translate.get()))
+                    dict(model="large-v3" if has_nvidia() else "medium", translate=self.translate.get(),
+                         only_screen=True))
 
     def export(self):
         burn, dub = KINDS[self.kind.get()]

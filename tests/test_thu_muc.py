@@ -96,7 +96,8 @@ class ThuMucVideo(CoThuMucTam):
     def test_gom_du_file_khong_thu_muc_con(self):
         moi, _ = workspace.organize(self.chuan_bi(), self.log)
         duoi = sorted(f.name[len(moi.stem):] for f in moi.parent.iterdir())
-        self.assertEqual(duoi, [".mp4", ".srt", ".vi.srt", "_the_goc.png", "_thumbnail.png", "_vi.mp4"])
+        self.assertEqual(moi.stem, "20260728_7667417324178112155_种梨")                  # tên file kiểu cũ được rút ngắn
+        self.assertEqual(duoi, [".mp4", ".srt", ".txt", ".vi.srt", "_the_goc.png", "_thumbnail.png", "_vi.mp4"])
         self.assertTrue((self.tam / "subtitles" / "khac.vi.srt").is_file())
         self.assertFalse((self.tam / "the_chu").exists())
         self.assertEqual(workspace.organize(moi, self.log), (moi, {}))
