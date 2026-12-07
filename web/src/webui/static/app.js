@@ -1058,9 +1058,8 @@ function tkShow(d) {
     (c["Chờ đăng"] || 0) + " chờ đăng, " + (c["Đã đăng"] || 0) + " đã đăng, " +
     ((c["Lỗi trong file"] || 0) + (c["Lỗi khi đăng"] || 0) + (c["Lỡ giờ"] || 0)) + " lỗi / lỡ giờ" +
     (c["Không đăng"] ? ", " + c["Không đăng"] + " không đăng (bỏ tích Tự động đăng)." : "."));
-  else lines.push(d.sheet === "on" ? "Chưa có lịch: bấm “Lấy lịch từ Google Sheet”." : "Chưa có lịch. Tải file mẫu, điền rồi tải lên.");
-  $("tk_upload_box").style.display = d.sheet === "on" ? "none" : "";
-  $("tk_sync").style.display = $("tk_sync_info").style.display = d.sheet === "on" ? "" : "none";
+  else lines.push(d.sheet === "on" ? "Chưa có lịch: bấm “Lấy lịch từ Google Sheet”." :
+    "Chưa nối Google Sheet: ghi TIKTOK_SHEET_URL và TIKTOK_SHEET_SECRET vào .env trên server (xem hướng dẫn).");
   lines.push(d.running ? "<b>Lịch đang chạy.</b> " + (d.next ? "Video kế tiếp lúc " + escapeHtml(d.next) + "." : "Không còn video chờ.") +
     " Giờ server: " + escapeHtml(d.now) + "." : "Lịch chưa chạy (bấm “Bắt đầu chạy lịch”).");
   if (d.message) lines.push("<b>" + escapeHtml(d.message) + "</b>");
@@ -1074,7 +1073,16 @@ function tkShow(d) {
   $("tk_start").disabled = d.running || !d.rows.length;
   $("tk_pause").disabled = !d.running;
   const body = $("tk_table").querySelector("tbody");
-  body.innerHTML = d.rows.map((r) => {
+  const pages = Math.max(1, Math.ceil(d.rows.length / TK_PER_PAGE));
+  if (tkPage === null) {                                   // lần đầu: mở trang có video sắp đăng
+    const next = d.rows.findIndex((r) => r.status === "Chờ đăng");
+    tkPage = next < 0 ? 0 : Math.floor(next / TK_PER_PAGE);
+  }
+  tkPage = Math.min(Math.max(0, tkPage), pages - 1);
+  tkRows = d.rows;
+  const shown = d.rows.slice(tkPage * TK_PER_PAGE, (tkPage + 1) * TK_PER_PAGE);
+  tkPager(pages);
+  body.innerHTML = shown.map((r) => {
     const can = ["Chờ đăng", "Lỗi khi đăng", "Lỡ giờ", "Không đăng"].includes(r.status);
     return "<tr><td>" + r.line + "</td><td>" + escapeHtml(r.when) + "</td><td class='cap'>" + escapeHtml(r.caption) +
       "</td><td class='vid'>" + escapeHtml(r.video) + "</td><td>" + escapeHtml(r.privacy) + "</td><td><span class='" +
@@ -1090,6 +1098,32 @@ function tkShow(d) {
   });
 }
 
+const TK_PER_PAGE = 10;
+let tkPage = null;                                         // trang đang xem (giữ nguyên khi bảng tự làm mới)
+let tkRows = [];
+
+function tkPager(pages) {
+  const box = $("tk_pager");
+  if (pages <= 1) { box.innerHTML = ""; return; }
+  box.innerHTML = "<button data-go='first'>« Đầu</button><button data-go='prev'>‹ Trước</button>" +
+    "<span>Trang <input id='tk_page_no' type='number' min='1' max='" + pages + "' value='" + (tkPage + 1) + "'> / " +
+    pages + " (" + tkRows.length + " dòng)</span>" +
+    "<button data-go='next'>Sau ›</button><button data-go='last'>Cuối »</button>" +
+    "<button data-go='due'>Tới video sắp đăng</button>";
+  box.querySelectorAll("button").forEach((btn) => {
+    btn.onclick = () => {
+      const go = btn.dataset.go;
+      if (go === "first") tkPage = 0;
+      else if (go === "prev") tkPage -= 1;
+      else if (go === "next") tkPage += 1;
+      else if (go === "last") tkPage = pages - 1;
+      else { tkPage = null; }
+      tkLoad();
+    };
+  });
+  $("tk_page_no").onchange = (e) => { tkPage = (Number(e.target.value) || 1) - 1; tkLoad(); };
+}
+
 function tkLoad() { return get("/api/tiktok/plan").then(tkShow).catch(tkFail); }
 
 document.querySelector('.tab[data-tab="t8"]').addEventListener("click", () => {
@@ -1097,7 +1131,6 @@ document.querySelector('.tab[data-tab="t8"]').addEventListener("click", () => {
   clearInterval(tkTimer);
   tkTimer = setInterval(() => { if ($("t8").classList.contains("active")) tkLoad(); }, 10000);
 });
-$("tk_template").onclick = () => clickDownload("/api/tiktok/template");
 $("tk_export").onclick = () => clickDownload("/api/tiktok/export");
 $("tk_novnc").onclick = () => $("b_novnc").onclick();
 $("tk_tg").onclick = () => post("/api/tiktok/telegram").then((d) => tkSay(escapeHtml(d.message))).catch(tkFail);
@@ -1111,26 +1144,9 @@ $("tk_login").onclick = () => {
     tkSay("Đang mở Chrome tới TikTok Studio. Bấm “Mở màn hình Chrome” để đăng nhập (tool chờ tối đa 10 phút).");
   }).catch(tkFail);
 };
-$("tk_upload").onclick = async () => {
-  const file = $("tk_file").files[0];
-  if (!file) { tkSay("Chọn file Excel (.xlsx) trước."); return; }
-  try {
-    const data = toBase64(await file.arrayBuffer());
-    tkShow(await post("/api/tiktok/plan", { name: file.name, data }));
-  } catch (e) { tkFail(e); }
-};
 $("tk_sync").onclick = () => {
   tkSay("Đang lấy lịch từ Google Sheet...");
   post("/api/tiktok/sync").then(tkShow).catch(tkFail);
-};
-$("tk_made").onclick = () => clickDownload("/api/tiktok/made");
-$("tk_make").onclick = () => {
-  const folder = $("tk_m_folder").value.trim();
-  if (!folder) { tkSay("Ghi thư mục video trước (ví dụ Healer_4297359195636756_Healer5260)."); return; }
-  post("/api/tiktok/make", {
-    folder, start: $("tk_m_start").value, times: $("tk_m_times").value, tags: $("tk_m_tags").value,
-    privacy: $("tk_m_privacy").value, translate: $("tk_m_translate").checked, limit: Number($("tk_m_limit").value) || 0,
-  }).then(() => tkSay("Đang tạo lịch (đọc tiêu đề, dịch). Xem tiến độ ở nhật ký; xong thì bảng tự hiện lịch.")).catch(tkFail);
 };
 $("tk_start").onclick = () => {
   if (!confirm("Bắt đầu chạy lịch? Tới giờ, server sẽ tự đăng các video đang chờ lên TikTok.")) return;

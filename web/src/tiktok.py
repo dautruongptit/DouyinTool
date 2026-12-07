@@ -287,31 +287,6 @@ class Scheduler:
         self.notify(f"✅ Đã đăng TikTok (dòng {line}) lúc {tp.show_time(self.clock())}\n{self._about(item)}{used}\n{tail}")
         return dict(message=f"Đã đăng dòng {line} lên TikTok.")
 
-    def make(self, folder, start, times, tags="", privacy="", translate=True, limit=0, load=True):
-        """Job 'Tạo lịch từ thư mục': đọc tiêu đề gốc của từng video, dịch sang tiếng Việt, xếp giờ đăng, ghi file
-        Excel (tải về được) và nạp luôn vào bảng (chưa chạy) nếu lịch đang không chạy."""
-        path = resolve(folder)
-        out = FOLDER / "lich_tu_thu_muc.xlsx"
-        with self.lock:
-            if self.data["running"] or self.sheet.configured:     # lịch lấy từ Google Sheet: chỉ tạo file để dán vào
-                load = False
-
-        def fn(job):
-            cfg = dict(folder=path, out=out, rel=relative, start=start, times=times, tags=tags, privacy=privacy,
-                       translate=translate, limit=limit, known_file=config.APP_DIR / "hashtags.json",
-                       api_key=os.environ.get("ANTHROPIC_API_KEY", ""), clock=self.clock(),
-                       skip=set(self.store.history()))
-            res = tp.make_plan(cfg, job.log, job.prog, job.stop)
-            msg = f"Đã tạo lịch {res['count']} video ({res['first']} → {res['last']})."
-            if load:
-                self.load_excel(out, f"Tạo từ thư mục {relative(path)}")
-                job.log("Đã nạp lịch vào bảng ở tab 8 (chưa chạy). Xem lại, sửa nếu cần rồi bấm 'Bắt đầu chạy lịch'.")
-            else:
-                job.log("Chưa nạp vào bảng (lịch đang chạy, hoặc lịch lấy từ Google Sheet): bấm 'Tải lịch vừa tạo' "
-                        "lấy file Excel, chép các dòng vào Google Sheet.")
-            return dict(message=msg)
-        return self.jobs.start("Tạo lịch TikTok từ thư mục", fn)
-
     def telegram_test(self):
         """Nút 'Gửi thử Telegram': gửi một tin thử; thiếu chat id thì liệt kê các chat vừa nhắn cho bot."""
         state = self.bot.state()

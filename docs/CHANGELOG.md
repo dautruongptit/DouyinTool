@@ -19,6 +19,14 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 7.0.0
+
+**Bỏ**
+- [Web] Tab 8 bỏ mục *Tạo lịch tự động từ thư mục video* và phần *Tải file mẫu Excel / Tải lên và kiểm tra* (cùng các API `/api/tiktok/template`, `POST /api/tiktok/plan`, `/api/tiktok/make`, `/api/tiktok/made`). Lịch đăng **chỉ lấy từ Google Sheet**. Lõi `tiktokplan.make_plan` vẫn giữ (dùng khi chuẩn bị lịch ngoài web).
+
+**Thêm**
+- [Web] Bảng trạng thái tab 8 **chia trang, 10 dòng một trang** (Đầu / Trước / số trang / Sau / Cuối / *Tới video sắp đăng*); lần đầu mở sẵn trang có video sắp đăng, tự làm mới vẫn giữ trang đang xem.
+
 ## 6.8.1
 
 **Thay đổi**

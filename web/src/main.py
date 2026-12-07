@@ -26,7 +26,7 @@ from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
 from douyin_core import compile as ncompile
-from douyin_core import introcard, livesub, pipeline, subtitles, tiktokplan, translate, upload as nupload, voiceover
+from douyin_core import introcard, livesub, pipeline, subtitles, translate, upload as nupload, voiceover
 
 from . import auth, config, push, store, thumbs, tiktok, wm
 from .jobs import manager
@@ -958,50 +958,12 @@ XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 tiktok_lich = tiktok.Scheduler().start_thread()
 
 
-class PlanUpload(BaseModel):
-    name: str = "lich.xlsx"
-    data: str                     # file .xlsx mã hoá base64
-
-
 class PlanLine(BaseModel):
     line: int                     # số dòng trong file Excel
 
 
 class PlanRun(BaseModel):
     on: bool
-
-
-class PlanMake(BaseModel):
-    folder: str                   # thư mục kênh trong media (hoặc đường dẫn đầy đủ trên máy chủ)
-    start: str = ""               # ngày bắt đầu YYYY-MM-DD, trống = hôm nay
-    times: str = "06:00-06:30, 10:30-11:00, 18:45-19:15"   # giờ đăng mỗi ngày (khoảng giờ: bốc ngẫu nhiên)
-    tags: str = ""                # hashtag chung thêm vào mọi video
-    privacy: str = ""
-    translate: bool = True
-    limit: int = 0
-
-
-@app.get("/api/tiktok/template")
-def tiktok_template():
-    f = tiktokplan.make_template(tiktok.FOLDER / "mau_lich_dang_tiktok.xlsx")
-    return FileResponse(f, media_type=XLSX, filename="mau_lich_dang_tiktok.xlsx", headers={"Cache-Control": "no-store"})
-
-
-@app.post("/api/tiktok/plan")
-def tiktok_plan_upload(req: PlanUpload):
-    try:
-        raw = base64.b64decode(req.data)
-    except ValueError:
-        raise HTTPException(400, "File tải lên bị hỏng.")
-    if not raw or len(raw) > 5 * 1024 * 1024:
-        raise HTTPException(400, "File Excel rỗng hoặc lớn quá 5 MB.")
-    f = tiktok.FOLDER / "lich_tai_len.xlsx"
-    f.parent.mkdir(parents=True, exist_ok=True)
-    f.write_bytes(raw)
-    try:
-        return tiktok_lich.load_excel(f, Path(req.name).name)
-    except RuntimeError as e:
-        raise HTTPException(400, str(e))
 
 
 @app.get("/api/tiktok/plan")
@@ -1067,32 +1029,6 @@ def tiktok_sync():
 def tiktok_clear():
     tiktok_lich.clear()
     return tiktok_lich.snapshot()
-
-
-@app.post("/api/tiktok/make")
-def tiktok_make(req: PlanMake):
-    _busy_guard()
-    try:
-        start = datetime.strptime(req.start.strip(), "%Y-%m-%d").replace(tzinfo=tiktokplan.TZ) if req.start.strip()             else tiktokplan.now()
-    except ValueError:
-        raise HTTPException(400, "Ngày bắt đầu không đọc được.")
-    try:
-        job = tiktok_lich.make(req.folder, start, [t for t in req.times.replace(";", ",").split(",") if t.strip()],
-                               req.tags, req.privacy, req.translate, max(0, req.limit))
-    except ValueError as e:
-        raise HTTPException(400, str(e) or "Đường dẫn không hợp lệ.")
-    if not job:
-        _busy_guard()
-    return {"ok": True}
-
-
-@app.get("/api/tiktok/made")
-def tiktok_made():
-    f = tiktok.FOLDER / "lich_tu_thu_muc.xlsx"
-    if not f.is_file():
-        raise HTTPException(404, "Chưa tạo lịch từ thư mục.")
-    return FileResponse(f, media_type=XLSX, filename=f"lich_tiktok_tu_thu_muc_{datetime.now():%Y%m%d_%H%M}.xlsx",
-                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/tiktok/export")

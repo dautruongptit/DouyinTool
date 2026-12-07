@@ -482,8 +482,5 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
 #tk_table .st-skip{color:var(--muted)}
 #tk_table .note{display:block;color:var(--muted);font-size:12px;margin-top:2px}
 
-.tk-make { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--line, #ccc); border-radius: 8px; }
-.tk-make summary { cursor: pointer; font-weight: 600; }
-.tk-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 14px; margin: 8px 0; }
-.tk-form label { display: flex; flex-direction: column; gap: 3px; }
-.tk-form label.chk { flex-direction: row; align-items: center; }
+.tk-pager{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
+.tk-pager input{width:64px}

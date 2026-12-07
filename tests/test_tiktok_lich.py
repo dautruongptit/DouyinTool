@@ -636,22 +636,10 @@ class ChayLich(CoThuMucTam):
         self.assertEqual(self.lich.load_excel(f, "x.xlsx")["rows"][0]["status"], tp.ERROR)
 
 
-    def test_tao_lich_tu_thu_muc_va_duong_dan_may_chu(self):
-        self.ghi("media/Healer_1/20230309_7208456708883107072_小猫.mp4", b"55555")
-        self.sheet.configured = False                                        # chưa nối Sheet: nạp thẳng vào bảng
-        with mock.patch.dict(os.environ, {"HOST_MEDIA_PATH": "/media/mos/PhotoStorage"}),                 mock.patch("douyin_core.translate.google_translate", dich_gia):
+    def test_duong_dan_day_du_tren_may_chu(self):
+        with mock.patch.dict(os.environ, {"HOST_MEDIA_PATH": "/media/mos/PhotoStorage"}):
             self.assertEqual(tiktok.resolve("/media/mos/PhotoStorage/Healer_1"), (self.tam / "media" / "Healer_1").resolve())
-            job = self.lich.make("/media/mos/PhotoStorage/Healer_1", BAY_GIO, ["20:00"], "nimokids", "Công khai")
-        self.assertEqual(job.status, "done", job.error)
-        d = self.lich.snapshot()
-        self.assertEqual([r["status"] for r in d["rows"]], [tp.WAIT])
-        self.assertEqual(d["rows"][0]["caption"], "VI 小猫 #nimokids")
-        self.assertTrue((self.tam / "tiktok" / "lich_tu_thu_muc.xlsx").is_file())
-        self.sheet.configured = True                                         # đã nối Sheet: chỉ tạo file, giữ lịch Sheet
-        with mock.patch("douyin_core.translate.google_translate", dich_gia):
-            self.assertEqual(self.lich.make("Healer_1", BAY_GIO, ["21:00"]).status, "done")
-        self.assertEqual(self.lich.snapshot()["rows"][0]["caption"], "VI 小猫 #nimokids")
-
+            self.assertEqual(tiktok.resolve("Healer_1"), (self.tam / "media" / "Healer_1").resolve())
 
 if __name__ == "__main__":
     unittest.main()
