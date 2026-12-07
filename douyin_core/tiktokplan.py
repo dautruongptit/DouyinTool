@@ -176,7 +176,12 @@ def _cell(row, i):
 def read_plan(path, resolve, history=None, clock=None):
     """Đọc file Excel lịch đăng -> danh sách dòng (dict), đã kiểm tra. resolve(chữ trong ô) -> Path (web: đường dẫn
     trong media, chặn thoát ra ngoài; báo lỗi bằng ValueError). history: {video_key: dict} các video đã đăng."""
-    rows = read_xlsx(path)
+    return plan_from_rows(read_xlsx(path), resolve, history, clock)
+
+
+def plan_from_rows(rows, resolve, history=None, clock=None):
+    """Bảng lịch (dòng đầu là tên cột; từ file Excel hoặc từ Google Sheet) -> danh sách dòng đã kiểm tra.
+    Cột "Trạng thái" đang là Đã đăng / Lỗi khi đăng / Lỡ giờ thì giữ nguyên (xoá ô đó trên Sheet để đăng lại)."""
     head = [str(c or "").strip().lower() for c in (rows[0] if rows else [])]
     want = [c.lower() for c in COLUMNS[1:6]]
     if not all(w in head for w in want):
@@ -188,10 +193,11 @@ def read_plan(path, resolve, history=None, clock=None):
         if not any(str(get(c)).strip() for c in COLUMNS[1:6]):
             continue                                             # dòng trống
         old = str(get("Trạng thái")).strip()
+        kept = next((st for st in (DONE, FAIL, MISSED) if old.startswith(st)), None)
         item = dict(line=n, stt=str(get("STT")), when_raw=str(get("Thời gian đăng")), title=str(get("Tiêu đề")).strip(),
                     tags=str(get("Hashtag")).strip(), folder=str(get("Thư mục video")).strip(),
-                    privacy_raw=str(get("Ai được xem")).strip(), status=DONE if old.startswith(DONE) else WAIT,
-                    note=str(get("Ghi chú")) if old.startswith(DONE) else "", problems=[], video="", when=None,
+                    privacy_raw=str(get("Ai được xem")).strip(), status=kept or WAIT,
+                    note=str(get("Ghi chú")) if kept else "", problems=[], video="", when=None,
                     source=str(get("Tiêu đề gốc")).strip(),
                     auto=auto_on(_cell(row, at["tự động đăng"])) if "tự động đăng" in at else True)
         when = parse_time(get("Thời gian đăng"))

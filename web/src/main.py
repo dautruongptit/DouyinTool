@@ -1044,6 +1044,17 @@ def tiktok_telegram_test():
         raise HTTPException(400, str(e))
 
 
+@app.post("/api/tiktok/sync")
+def tiktok_sync():
+    try:
+        snap = tiktok_lich.sync_sheet()
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    if snap is None:
+        raise HTTPException(409, "Chưa nối Google Sheet (TIKTOK_SHEET_URL), hoặc đang đăng dở một video: thử lại sau.")
+    return snap
+
+
 @app.post("/api/tiktok/sheet")
 def tiktok_sheet_test():
     try:

@@ -70,6 +70,14 @@ class SheetReport:
         body = self._call(dict(action="ping"))
         return body.get("sheet", ""), body.get("rows", 0)
 
+    def rows(self):
+        """Toàn bộ trang lịch (chữ như hiện trên Sheet), dòng đầu là tên cột."""
+        rows = self._call(dict(action="list")).get("rows")
+        if not isinstance(rows, list) or not rows:
+            raise RuntimeError("Google Sheet không trả về lịch. Cập nhật Apps Script bản mới (có phần 'list') rồi "
+                               "triển khai lại: Quản lý các bản triển khai -> Sửa -> Phiên bản mới.")
+        return rows
+
     def check(self, item):
         """Ô "Tự động đăng" của dòng này trên Sheet: True / False, None nếu Sheet không có cột đó."""
         auto = self._call(dict(action="check", folder=item.get("folder", ""), line=item.get("line", 0))).get("auto")

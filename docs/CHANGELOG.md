@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.8.0
+
+**Thay đổi**
+- [Lõi][Web] Tab 8 **lấy lịch thẳng từ Google Sheet**, không cần tải file Excel lên: server tự lấy lại 5 phút một lần (và khi bấm *Bắt đầu chạy lịch* / *Lấy lịch từ Google Sheet*); sửa tiêu đề, hashtag, giờ đăng, ô *Tự động đăng* trên Sheet là đủ. Đang đăng dở thì để lần sau; Sheet lỗi thì chạy tiếp theo lịch đang có. Ô *Trạng thái* đang là *Lỗi khi đăng* / *Lỡ giờ* được giữ nguyên (xoá ô đó để đăng lại). Chưa nối Sheet thì vẫn tải file lên như cũ. Apps Script thêm phần `list` (phải dán lại và triển khai phiên bản mới). (`tiktokplan.plan_from_rows`, `sheetreport.rows`)
+
 ## 6.7.1
 
 **Sửa lỗi**

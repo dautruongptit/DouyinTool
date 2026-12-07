@@ -18,6 +18,7 @@ function doPost(e) {
   const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (h) { return String(h).trim(); });
   const col = function (name) { return head.indexOf(name) + 1; };
   if (d.action === 'ping') return out_({ ok: true, sheet: sh.getName(), rows: Math.max(0, last - 1) });
+  if (d.action === 'list') return out_({ ok: true, sheet: sh.getName(), rows: sh.getDataRange().getDisplayValues() });
   const row = findRow_(sh, col, last, d);
   if (!row) return out_({ ok: false, error: 'Không tìm thấy dòng của video ' + d.folder });
   if (d.action === 'check') {                       // ngay trước giờ đăng: còn tích "Tự động đăng" không

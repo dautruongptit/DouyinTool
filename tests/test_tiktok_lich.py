@@ -455,6 +455,9 @@ class ChayLich(CoThuMucTam):
         self.sheet.configured, self.sheet.state = True, lambda: "on"
         self.sheet.report = lambda item, status, note: self.sheet.goi.append(
             dict(folder=item["folder"], status=status, note=note)) or 2
+        self.bang = [tp.COLUMNS, ["1", "2026-12-07 18:30", "Bé vui", "hoathinh", "kenh/v1", "Chỉ mình tôi", "TRUE", "", ""],
+                     ["2", "2026-12-07 19:00", "Mèo", "", "kenh/v2.mp4", "", "TRUE", "", ""]]
+        self.sheet.rows = lambda: [list(r) for r in self.bang]                # chữ như hiện trên Google Sheet
         self.lich = tiktok.Scheduler(folder=self.tam / "tiktok", profile=self.tam / "profile", jobs=self.viec,
                                      clock=lambda: self.gio[0], studio=StudioGia, bot=self.bot, sheet=self.sheet)
         f = ghi_lich(self.tam / "lich.xlsx", [[1, "2026-12-07 18:30", "Bé vui", "hoathinh", "kenh/v1", "Chỉ mình tôi"],
@@ -511,6 +514,32 @@ class ChayLich(CoThuMucTam):
         self.lich.recheck()
         self.lich.post(3, now_=True)
         self.assertTrue(StudioGia.bia.replace("\\", "/").endswith("kenh/thumbnails/v2.png"), StudioGia.bia)
+
+
+    def test_lay_lich_thang_tu_google_sheet(self):
+        self.bang[2][2] = "Mèo con"                                          # sửa tiêu đề trên Sheet
+        self.bang[1][7] = "Lỗi khi đăng"                                     # dòng lỗi giữ nguyên, không tự đăng lại
+        d = self.lich.sync_sheet()
+        self.assertTrue(d["from_sheet"])
+        self.assertEqual([r["status"] for r in d["rows"]], [tp.FAIL, tp.WAIT])
+        self.assertEqual(d["rows"][1]["caption"], "Mèo con")
+        self.bang[1][7] = ""                                                 # xoá ô Trạng thái -> chờ đăng lại
+        self.bang[2][6] = "FALSE"                                            # bỏ tích Tự động đăng
+        self.lich.synced = 0
+        self.lich._auto_sync()                                               # vòng lịch tự lấy lại sau 5 phút
+        self.assertEqual(self.trang_thai(), [tp.WAIT, tp.SKIP])
+        self.lich.synced = __import__("time").time()
+        self.bang[2][2] = "Đổi nữa"
+        self.lich._auto_sync()                                               # chưa tới 5 phút: chưa lấy lại
+        self.assertEqual(self.lich.snapshot()["rows"][1]["caption"], "Mèo con")
+        self.sheet.rows = lambda: (_ for _ in ()).throw(RuntimeError("mất mạng"))
+        self.lich.synced = 0
+        self.lich._auto_sync()                                               # Sheet lỗi: giữ lịch đang có
+        self.assertEqual(self.trang_thai(), [tp.WAIT, tp.SKIP])
+        self.assertIn("Không lấy được lịch", self.lich.snapshot()["message"])
+        with self.lich.lock:
+            self.lich.data["rows"][0]["status"] = tp.POSTING
+        self.assertIsNone(self.lich.sync_sheet())                            # đang đăng dở: không thay lịch
 
 
     def test_chua_chay_lich_thi_khong_dang(self):
@@ -580,6 +609,7 @@ class ChayLich(CoThuMucTam):
 
     def test_tao_lich_tu_thu_muc_va_duong_dan_may_chu(self):
         self.ghi("media/Healer_1/20230309_7208456708883107072_小猫.mp4", b"55555")
+        self.sheet.configured = False                                        # chưa nối Sheet: nạp thẳng vào bảng
         with mock.patch.dict(os.environ, {"HOST_MEDIA_PATH": "/media/mos/PhotoStorage"}),                 mock.patch("douyin_core.translate.google_translate", dich_gia):
             self.assertEqual(tiktok.resolve("/media/mos/PhotoStorage/Healer_1"), (self.tam / "media" / "Healer_1").resolve())
             job = self.lich.make("/media/mos/PhotoStorage/Healer_1", BAY_GIO, ["20:00"], "nimokids", "Công khai")
@@ -588,6 +618,10 @@ class ChayLich(CoThuMucTam):
         self.assertEqual([r["status"] for r in d["rows"]], [tp.WAIT])
         self.assertEqual(d["rows"][0]["caption"], "VI 小猫 #nimokids")
         self.assertTrue((self.tam / "tiktok" / "lich_tu_thu_muc.xlsx").is_file())
+        self.sheet.configured = True                                         # đã nối Sheet: chỉ tạo file, giữ lịch Sheet
+        with mock.patch("douyin_core.translate.google_translate", dich_gia):
+            self.assertEqual(self.lich.make("Healer_1", BAY_GIO, ["21:00"]).status, "done")
+        self.assertEqual(self.lich.snapshot()["rows"][0]["caption"], "VI 小猫 #nimokids")
 
 
 if __name__ == "__main__":

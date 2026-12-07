@@ -1053,11 +1053,14 @@ function tkStatusClass(s) {
 function tkShow(d) {
   const c = d.count || {};
   const lines = [];
-  if (d.file) lines.push("File: <b>" + escapeHtml(d.file) + "</b> (tải lên " + escapeHtml(d.loaded) + ") — " +
+  if (d.file) lines.push((d.from_sheet ? "Lịch từ <b>Google Sheet</b> (lấy lúc " + escapeHtml(d.loaded) + ", tự cập nhật 5 phút/lần) — "
+    : "File: <b>" + escapeHtml(d.file) + "</b> (tải lên " + escapeHtml(d.loaded) + ") — ") +
     (c["Chờ đăng"] || 0) + " chờ đăng, " + (c["Đã đăng"] || 0) + " đã đăng, " +
     ((c["Lỗi trong file"] || 0) + (c["Lỗi khi đăng"] || 0) + (c["Lỡ giờ"] || 0)) + " lỗi / lỡ giờ" +
     (c["Không đăng"] ? ", " + c["Không đăng"] + " không đăng (bỏ tích Tự động đăng)." : "."));
-  else lines.push("Chưa có lịch. Tải file mẫu, điền rồi tải lên.");
+  else lines.push(d.sheet === "on" ? "Chưa có lịch: bấm “Lấy lịch từ Google Sheet”." : "Chưa có lịch. Tải file mẫu, điền rồi tải lên.");
+  $("tk_upload_box").style.display = d.sheet === "on" ? "none" : "";
+  $("tk_sync").style.display = $("tk_sync_info").style.display = d.sheet === "on" ? "" : "none";
   lines.push(d.running ? "<b>Lịch đang chạy.</b> " + (d.next ? "Video kế tiếp lúc " + escapeHtml(d.next) + "." : "Không còn video chờ.") +
     " Giờ server: " + escapeHtml(d.now) + "." : "Lịch chưa chạy (bấm “Bắt đầu chạy lịch”).");
   if (d.message) lines.push("<b>" + escapeHtml(d.message) + "</b>");
@@ -1108,6 +1111,10 @@ $("tk_upload").onclick = async () => {
     const data = toBase64(await file.arrayBuffer());
     tkShow(await post("/api/tiktok/plan", { name: file.name, data }));
   } catch (e) { tkFail(e); }
+};
+$("tk_sync").onclick = () => {
+  tkSay("Đang lấy lịch từ Google Sheet...");
+  post("/api/tiktok/sync").then(tkShow).catch(tkFail);
 };
 $("tk_made").onclick = () => clickDownload("/api/tiktok/made");
 $("tk_make").onclick = () => {

@@ -16,6 +16,7 @@ from .jobs import manager
 FOLDER = config.APP_DIR / "tiktok"
 PROFILE = config.DATA_DIR / "tiktok_profile"          # hồ sơ Chrome riêng cho TikTok (khác hồ sơ Douyin)
 TICK = 20                                             # giây giữa hai lần xem lịch
+SYNC = 300                                            # giây giữa hai lần lấy lại lịch từ Google Sheet
 
 
 def resolve(text):
@@ -50,6 +51,7 @@ class Scheduler:
         self.notify = telegram.notifier(self.bot, lambda m: setattr(self, "message", m))
         self.sheet = sheet if sheet is not None else sheetreport.SheetReport.from_env()   # ghi kết quả vào Google Sheet
         self.write_sheet = sheetreport.reporter(self.sheet, lambda m: setattr(self, "message", m))
+        self.synced = 0.0                                                         # lần lấy lịch từ Sheet gần nhất
 
     def _about(self, item):
         """Mấy dòng mô tả một video cho tin nhắn Telegram."""
@@ -63,6 +65,38 @@ class Scheduler:
             self.data = dict(rows=rows, running=False, file=name, loaded=time.strftime("%H:%M %d/%m/%Y"))
             self.store.save(self.data)
         return self.snapshot()
+
+    def sync_sheet(self):
+        """Lấy lịch thẳng từ Google Sheet (không cần tải file lên). Đang đăng dở thì để lần sau.
+        -> snapshot, hoặc None nếu chưa nối Sheet / đang đăng."""
+        if not self.sheet.configured:
+            return None
+        with self.lock:
+            if any(i["status"] == tp.POSTING for i in self.data["rows"]):
+                return None
+        self.synced = time.time()
+        rows = self.sheet.rows()                              # gọi mạng: ngoài khoá
+        plan = tp.plan_from_rows(rows, resolve, self.store.history(), self.clock())
+        with self.lock:
+            if any(i["status"] == tp.POSTING for i in self.data["rows"]):
+                return None
+            asked = {i["folder"] for i in self.data["rows"] if i.get("asked")}
+            for item in plan:
+                if item["folder"] in asked:
+                    item["asked"] = True
+            self.data = dict(rows=plan, running=self.data.get("running", False), file="Google Sheet", sheet=True,
+                             loaded=time.strftime("%H:%M %d/%m/%Y"))
+            self.store.save(self.data)
+            if self.message.startswith("Không lấy được lịch"):
+                self.message = ""
+        return self.snapshot()
+
+    def _auto_sync(self):
+        if self.sheet.configured and time.time() - self.synced >= SYNC:
+            try:
+                self.sync_sheet()
+            except Exception as e:                            # Sheet lỗi: chạy tiếp theo lịch đang có
+                self.message = f"Không lấy được lịch từ Google Sheet (chạy theo lịch đang có): {e}"
 
     def recheck(self):
         with self.lock:
@@ -81,7 +115,7 @@ class Scheduler:
             nxt = tp.upcoming(self.data["rows"])
             count = {s: sum(1 for i in self.data["rows"] if i["status"] == s) for s in
                      (tp.WAIT, tp.DONE, tp.ERROR, tp.FAIL, tp.MISSED, tp.SKIP)}
-            return dict(rows=rows, running=self.data["running"], file=self.data.get("file", ""), telegram=self.bot.state(), sheet=self.sheet.state(),
+            return dict(rows=rows, running=self.data["running"], file=self.data.get("file", ""), telegram=self.bot.state(), sheet=self.sheet.state(), from_sheet=bool(self.data.get("sheet")),
                         loaded=self.data.get("loaded", ""), message=self.message, count=count,
                         next=tp.show_time(datetime.fromisoformat(nxt["when"])) if nxt else "",
                         now=tp.show_time(self.clock()), logged_in=self.profile.is_dir())
@@ -92,6 +126,8 @@ class Scheduler:
 
     # ------------------------------------------------------------ chạy lịch
     def set_running(self, on):
+        if on and self.sheet.configured:
+            self.sync_sheet()
         if on:
             self.recheck()
         with self.lock:
@@ -253,7 +289,7 @@ class Scheduler:
         path = resolve(folder)
         out = FOLDER / "lich_tu_thu_muc.xlsx"
         with self.lock:
-            if self.data["running"]:
+            if self.data["running"] or self.sheet.configured:     # lịch lấy từ Google Sheet: chỉ tạo file để dán vào
                 load = False
 
         def fn(job):
@@ -267,7 +303,8 @@ class Scheduler:
                 self.load_excel(out, f"Tạo từ thư mục {relative(path)}")
                 job.log("Đã nạp lịch vào bảng ở tab 8 (chưa chạy). Xem lại, sửa nếu cần rồi bấm 'Bắt đầu chạy lịch'.")
             else:
-                job.log("Lịch đang chạy nên chưa nạp lịch mới: bấm 'Tải lịch vừa tạo' để lấy file Excel.")
+                job.log("Chưa nạp vào bảng (lịch đang chạy, hoặc lịch lấy từ Google Sheet): bấm 'Tải lịch vừa tạo' "
+                        "lấy file Excel, chép các dòng vào Google Sheet.")
             return dict(message=msg)
         return self.jobs.start("Tạo lịch TikTok từ thư mục", fn)
 
@@ -314,6 +351,7 @@ class Scheduler:
     def loop(self):
         while True:
             try:
+                self._auto_sync()
                 self.tick()
             except Exception as e:                            # không để vòng lịch chết vì một lỗi lẻ
                 self.message = f"Lỗi lịch: {e}"
