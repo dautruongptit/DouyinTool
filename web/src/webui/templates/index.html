@@ -72,7 +72,6 @@
         <tbody></tbody>
       </table>
     </div>
-    <div class="tk-pager" id="tk_pager"></div>
     <div class="btns small">
       <button id="d_check_all">Chọn tất cả</button>
       <button id="d_uncheck_all">Bỏ chọn tất cả</button>
@@ -315,7 +314,6 @@
 
   <!-- ================= TAB 8: đăng TikTok theo lịch Excel ================= -->
   <section id="t8" class="panel">
-    <div class="muted">Đăng video lên trang TikTok của bạn theo lịch trong file Excel: mỗi dòng một video (thời gian đăng, tiêu đề, hashtag, thư mục video trong media, ai được xem). Server tự thao tác trên TikTok Studio bằng Chrome trên màn hình ảo; trang web này đóng cũng vẫn đăng. Chỉ đăng video của bạn hoặc đã được tác giả đồng ý.</div>
     <div class="btns">
       <button id="tk_login">Đăng nhập TikTok</button>
       <button id="tk_check">Kiểm tra đăng nhập TikTok</button>
@@ -323,16 +321,11 @@
       <button id="tk_tg">Gửi thử Telegram</button>
       <span id="tk_login_info" class="muted"></span>
     </div>
-    <div class="btns">
-      <button id="tk_sync" class="primary">Lấy lịch từ Google Sheet</button>
-      <span id="tk_sync_info" class="muted">Lịch lấy thẳng từ Google Sheet, tự cập nhật 5 phút một lần: sửa tiêu đề, giờ, bỏ tích “Tự động đăng” trên Sheet là xong.</span>
-    </div>
     <div id="tk_summary" class="s-result" aria-live="polite"></div>
     <div class="btns">
+      <button id="tk_sync">Lấy lịch từ Google Sheet</button>
       <button id="tk_start" class="primary">Bắt đầu chạy lịch</button>
       <button id="tk_pause">Tạm dừng lịch</button>
-      <button id="tk_export">Tải Excel kèm trạng thái</button>
-      <button id="tk_clear" class="danger">Xoá lịch</button>
     </div>
     <div class="tk-wrap">
       <table id="tk_table">
@@ -340,6 +333,7 @@
         <tbody></tbody>
       </table>
     </div>
+    <div class="tk-pager" id="tk_pager"></div>
     <ol class="muted v7-steps">
       <li>Lần đầu: bấm “Đăng nhập TikTok”, rồi “Mở màn hình Chrome”, đăng nhập TikTok trong đó (nhanh nhất: chọn “Use QR code” rồi quét bằng app TikTok). Thấy trang tải video lên là xong.</li>
       <li>Lịch nằm trên Google Sheet (nối bằng TIKTOK_SHEET_URL, xem hướng dẫn): mỗi dòng một video; server tự lấy lịch 5 phút một lần, sửa tiêu đề / giờ / bỏ tích “Tự động đăng” trên Sheet là đủ. Cột “Thư mục video” là đường dẫn trong media như ở tab Video Douyin (ví dụ video_le/Ten_kenh/thu_muc_video); thư mục có bản _vi_thuyetminh thì tool lấy bản đó.</li>
@@ -370,6 +364,19 @@
     <div class="btns">
       <button id="del_cancel">Hủy</button>
       <button id="del_ok" class="danger">Xóa</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= Hộp xác nhận của tab Đăng TikTok ================= -->
+<div id="tk_modal" class="modal hidden">
+  <div class="confirm-box" role="dialog" aria-modal="true" aria-labelledby="tk_m_title">
+    <h3 id="tk_m_title"></h3>
+    <div id="tk_m_body"></div>
+    <p id="tk_m_note" class="muted"></p>
+    <div class="btns">
+      <button id="tk_m_cancel">Hủy</button>
+      <button id="tk_m_ok" class="primary"></button>
     </div>
   </div>
 </div>

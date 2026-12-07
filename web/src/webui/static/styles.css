@@ -484,3 +484,5 @@ body.dtp-full .m-nav,body.dtp-full .viewer-head{visibility:hidden}
 
 .tk-pager{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:8px 0}
 .tk-pager input{width:64px}
+#tk_modal .confirm-box{max-width:620px}
+.tk-m-row{display:grid;grid-template-columns:140px 1fr;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);word-break:break-word}

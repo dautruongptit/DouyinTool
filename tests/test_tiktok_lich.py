@@ -56,6 +56,9 @@ class DocO(unittest.TestCase):
                  (2, "#meme", "#meme 9B views"), (3, "#hoathinh2024", "#hoathinh2024")]
         self.assertEqual(tiktokpost.best_tag("#HoatHinh", goi_y), (1, "#hoathinhvui"))     # không đổi sang #meme
         self.assertIsNone(tiktokpost.best_tag("#DangYeu", goi_y))
+        ngan = [(0, "#hair", "#hair 90B views"), (1, "#hai", "#hai 2B views"), (2, "#haiphong", "#haiphong 5B views")]
+        self.assertEqual(tiktokpost.best_tag("#hai", ngan), (1, "#hai"))       # hashtag ngắn: chỉ nhận đúng nó
+        self.assertIsNone(tiktokpost.best_tag("#embe", [(0, "#embedangyeu", "#embedangyeu 3M views")]))
         self.assertEqual(tp.caption("Bé  học #love", "love, hoathinh"), "Bé học #love #hoathinh")
 
     def test_chon_video_trong_thu_muc(self):

@@ -19,6 +19,17 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 8.0.1
+
+**Sửa lỗi**
+- [Web] Phân trang bảng *Đăng TikTok* bị gắn nhầm vào bảng của tab 1 nên không hiện: đã chuyển về dưới bảng lịch đăng.
+- [Lõi] Chọn hashtag khi đăng: hashtag ngắn (dưới 7 chữ, ví dụ `#hai`) chỉ nhận đúng nó, không đổi sang gợi ý dài hơn khác nghĩa (`#hair`). Hashtag dài vẫn chọn gợi ý cùng gốc nhiều lượt xem nhất.
+- [Web][Lõi] Giờ "lấy lịch lúc" và giờ trong lịch sử đã đăng ghi theo giờ Việt Nam (trước lệch 7 tiếng vì container chạy giờ UTC).
+
+**Thay đổi**
+- [Web] Tab *Đăng TikTok* gọn lại: bỏ đoạn giới thiệu, bỏ dòng giải thích cạnh nút lấy lịch, bỏ *Tải Excel kèm trạng thái* (trạng thái đã có trên Google Sheet); nút *Lấy lịch từ Google Sheet* nằm cùng hàng với *Bắt đầu chạy lịch*.
+- [Web] *Đăng ngay*, *Bắt đầu chạy lịch*, *Tạm dừng lịch* hỏi lại bằng hộp xác nhận trong trang (Đăng ngay hiện rõ dòng, giờ hẹn, tiêu đề + hashtag, video, ai được xem; Enter / Esc = Hủy). Bỏ nút *Xoá lịch* (và API `/api/tiktok/clear`).
+
 ## 8.0.0
 
 **Bỏ**

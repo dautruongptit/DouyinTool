@@ -63,7 +63,7 @@ class Scheduler:
     def load_excel(self, path, name):
         rows = tp.read_plan(path, resolve, self.store.history(), self.clock())
         with self.lock:
-            self.data = dict(rows=rows, running=False, file=name, loaded=time.strftime("%H:%M %d/%m/%Y"),
+            self.data = dict(rows=rows, running=False, file=name, loaded=tp.show_time(self.clock()),
                              login=self.data.get("login"))
             self.store.save(self.data)
         return self.snapshot()
@@ -87,7 +87,7 @@ class Scheduler:
                 if item["folder"] in asked:
                     item["asked"] = True
             self.data = dict(rows=plan, running=self.data.get("running", False), file="Google Sheet", sheet=True,
-                             loaded=time.strftime("%H:%M %d/%m/%Y"), login=self.data.get("login"))
+                             loaded=tp.show_time(self.clock()), login=self.data.get("login"))
             self.store.save(self.data)
             if self.message.startswith("Không lấy được lịch"):
                 self.message = ""

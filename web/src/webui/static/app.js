@@ -985,7 +985,9 @@ function tkStatusClass(s) {
   return "st-bad";
 }
 
+let tkLast = {};                                           // trạng thái lần tải gần nhất (cho hộp xác nhận)
 function tkShow(d) {
+  tkLast = d;
   const c = d.count || {};
   const lines = [];
   if (d.file) lines.push((d.from_sheet ? "Lịch từ <b>Google Sheet</b> (lấy lúc " + escapeHtml(d.loaded) + ", tự cập nhật 5 phút/lần) — "
@@ -1027,8 +1029,18 @@ function tkShow(d) {
   }).join("");
   body.querySelectorAll(".tk-now").forEach((btn) => {
     btn.onclick = () => {
-      if (!confirm("Đăng ngay dòng " + btn.dataset.line + " lên TikTok (không chờ giờ)?")) return;
-      post("/api/tiktok/post", { line: Number(btn.dataset.line) }).then(tkLoad).catch(tkFail);
+      const r = tkRows.find((x) => String(x.line) === btn.dataset.line) || {};
+      tkAsk({
+        title: "Đăng ngay lên TikTok?",
+        rows: [["Dòng", r.line], ["Giờ hẹn", r.when], ["Tiêu đề + hashtag", r.caption], ["Video", r.video],
+               ["Ai được xem", r.privacy]],
+        note: "Server đăng ngay bây giờ, không chờ giờ hẹn. Đăng rồi thì không huỷ được từ đây.",
+        ok: "Đăng ngay",
+        run: () => post("/api/tiktok/post", { line: Number(btn.dataset.line) }).then(() => {
+          tkSay("Đang đăng dòng " + r.line + ". Bấm “Mở màn hình Chrome” để xem.");
+          tkLoad();
+        }),
+      });
     };
   });
 }
@@ -1066,7 +1078,6 @@ document.querySelector('.tab[data-tab="t8"]').addEventListener("click", () => {
   clearInterval(tkTimer);
   tkTimer = setInterval(() => { if ($("t8").classList.contains("active")) tkLoad(); }, 10000);
 });
-$("tk_export").onclick = () => clickDownload("/api/tiktok/export");
 $("tk_novnc").onclick = () => $("b_novnc").onclick();
 $("tk_tg").onclick = () => post("/api/tiktok/telegram").then((d) => tkSay(escapeHtml(d.message))).catch(tkFail);
 $("tk_check").onclick = () => {
@@ -1083,15 +1094,42 @@ $("tk_sync").onclick = () => {
   tkSay("Đang lấy lịch từ Google Sheet...");
   post("/api/tiktok/sync").then(tkShow).catch(tkFail);
 };
-$("tk_start").onclick = () => {
-  if (!confirm("Bắt đầu chạy lịch? Tới giờ, server sẽ tự đăng các video đang chờ lên TikTok.")) return;
-  post("/api/tiktok/run", { on: true }).then(tkShow).catch(tkFail);
+// hộp xác nhận trong trang: {title, rows: [[nhãn, giá trị]], note, ok (chữ nút), run: () => Promise}
+let tkPending = null;
+function tkAsk(o) {
+  tkPending = o;
+  $("tk_m_title").textContent = o.title;
+  $("tk_m_body").innerHTML = (o.rows || []).map(([k, v]) =>
+    "<div class='tk-m-row'><span class='muted'>" + escapeHtml(k) + "</span><span>" + escapeHtml(String(v ?? "")) + "</span></div>").join("");
+  $("tk_m_note").textContent = o.note || "";
+  $("tk_m_ok").textContent = o.ok || "Đồng ý";
+  $("tk_modal").classList.remove("hidden");
+  $("tk_m_cancel").focus();                              // Enter mặc định là Hủy
+}
+function tkCloseAsk() { tkPending = null; $("tk_modal").classList.add("hidden"); }
+$("tk_m_cancel").onclick = tkCloseAsk;
+$("tk_modal").onclick = (e) => { if (e.target === $("tk_modal")) tkCloseAsk(); };
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tkPending) tkCloseAsk(); });
+$("tk_m_ok").onclick = () => {
+  const o = tkPending;
+  tkCloseAsk();
+  if (o) Promise.resolve(o.run()).catch(tkFail);
 };
-$("tk_pause").onclick = () => post("/api/tiktok/run", { on: false }).then(tkShow).catch(tkFail);
-$("tk_clear").onclick = () => {
-  if (!confirm("Xoá lịch đang có trên server? (Video đã đăng vẫn được nhớ để không đăng lại.)")) return;
-  post("/api/tiktok/clear").then(tkShow).catch(tkFail);
-};
+$("tk_start").onclick = () => tkAsk({
+  title: "Bắt đầu chạy lịch?",
+  rows: [["Video kế tiếp", tkLast.next || "—"], ["Đang chờ đăng", (tkLast.count || {})["Chờ đăng"] || 0]],
+  note: "Tới giờ, server tự đăng các video đang chờ lên TikTok (đóng trang web vẫn đăng).",
+  ok: "Bắt đầu chạy",
+  run: () => post("/api/tiktok/run", { on: true }).then(tkShow),
+});
+$("tk_pause").onclick = () => tkAsk({
+  title: "Tạm dừng lịch?",
+  rows: [["Video kế tiếp", tkLast.next || "—"]],
+  note: "Trong lúc tạm dừng, tới giờ cũng không đăng. Bật lại sau quá 60 phút giờ hẹn thì video đó thành “Lỡ giờ”. " +
+        "Video đang đăng dở (nếu có) vẫn đăng nốt.",
+  ok: "Tạm dừng",
+  run: () => post("/api/tiktok/run", { on: false }).then(tkShow),
+});
 
 // ---------- helpers ----------
 function escapeHtml(s) {

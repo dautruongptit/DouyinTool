@@ -954,7 +954,6 @@ def ext_download(request: Request):
 # ----------------------------------------------------------------------------
 # Tab "6. Đăng TikTok" (t8): đăng TikTok theo lịch trên Google Sheet (Chrome trên màn ảo, đăng nhập qua noVNC)
 # ----------------------------------------------------------------------------
-XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 tiktok_lich = tiktok.Scheduler().start_thread()
 
 
@@ -1023,19 +1022,6 @@ def tiktok_sync():
     if snap is None:
         raise HTTPException(409, "Chưa nối Google Sheet (TIKTOK_SHEET_URL), hoặc đang đăng dở một video: thử lại sau.")
     return snap
-
-
-@app.post("/api/tiktok/clear")
-def tiktok_clear():
-    tiktok_lich.clear()
-    return tiktok_lich.snapshot()
-
-
-@app.get("/api/tiktok/export")
-def tiktok_export():
-    f = tiktok_lich.export(tiktok.FOLDER / "lich_dang_tiktok_ket_qua.xlsx")
-    return FileResponse(f, media_type=XLSX, filename=f"lich_dang_tiktok_{datetime.now():%Y%m%d_%H%M}.xlsx",
-                        headers={"Cache-Control": "no-store"})
 
 
 # ----------------------------------------------------------------------------

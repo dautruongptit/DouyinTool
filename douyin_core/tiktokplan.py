@@ -329,7 +329,7 @@ class Store:
 
     def remember(self, video, item):
         history = self.history()
-        history[video_key(video)] = dict(time=time.strftime("%Y-%m-%d %H:%M"), title=item.get("title", ""))
+        history[video_key(video)] = dict(time=now().strftime("%Y-%m-%d %H:%M"), title=item.get("title", ""))
         self._write(self.history_file, history)
 
 

@@ -105,6 +105,9 @@ SUGGEST_JS = r"""(typed) => {
 }"""
 
 
+MIN_EXTEND = 7                                               # hashtag ít hơn chừng này chữ thì chỉ nhận đúng nó
+
+
 def parse_count(text):
     """"#hoathinh 12.5M views" -> 12500000 (số lớn nhất trong dòng, sau tên hashtag). Không có số -> 0."""
     rest = re.sub(r"^#[^\s#]+", "", text or "")
@@ -119,7 +122,9 @@ def best_tag(typed, items):
     """Chọn gợi ý nhiều lượt xem / bài đăng nhất. items: [(chỉ số, "#tên", chữ cả dòng)]. -> (chỉ số, "#tên") hoặc None.
     Chỉ nhận gợi ý cùng gốc với chữ đã gõ (bắt đầu bằng chữ đã gõ) để không đổi sang hashtag khác nghĩa."""
     key = typed.lstrip("#").lower()
-    good = [(parse_count(t), i, name) for i, name, t in items if name.lstrip("#").lower().startswith(key)]
+    longer_ok = len(key) >= MIN_EXTEND                       # hashtag ngắn (#hai) không đổi sang #hair, #haiphong...
+    good = [(parse_count(t), i, name) for i, name, t in items
+            if name.lstrip("#").lower() == key or (longer_ok and name.lstrip("#").lower().startswith(key))]
     good = [g for g in good if g[0] > 0]
     if not good:
         return None
