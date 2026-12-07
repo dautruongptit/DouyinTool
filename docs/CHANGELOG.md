@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.7.1
+
+**Sửa lỗi**
+- [Web] *Mở màn hình Chrome* báo "Failed to connect to server": noVNC bản mới nối tới `/novnc/websockify` (thư mục tĩnh `/novnc` nhận trước và trả 403). Server nhận cả `/websockify` lẫn `/novnc/websockify`; x11vnc bị tắt thì tự bật lại.
+
 ## 6.7.0
 
 **Thêm**

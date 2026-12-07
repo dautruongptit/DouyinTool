@@ -21,6 +21,7 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.routing import WebSocketRoute
 from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
@@ -1236,14 +1237,40 @@ def download(request: Request, rel: str, text: str = "", style: str = "chay"):
 # ----------------------------------------------------------------------------
 # noVNC: bắc cầu WebSocket sang x11vnc (xem màn hình Chromium để đăng nhập/captcha)
 # ----------------------------------------------------------------------------
+async def _start_vnc():
+    """x11vnc chỉ được bật một lần lúc container khởi động (entrypoint.sh); nó tắt thì noVNC báo "Failed to connect".
+    Bật lại (cùng tham số với entrypoint), có Xvfb thì mới bật được."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "x11vnc", "-display", os.environ.get("DISPLAY", ":99"), "-rfbport", str(config.VNC_PORT), "-localhost",
+            "-forever", "-shared", "-nopw", "-quiet", "-noxdamage", "-bg",
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await asyncio.wait_for(proc.wait(), 15)
+    except Exception as e:
+        print(f"[novnc] không bật lại được x11vnc: {e}", flush=True)
+
+
+async def _open_vnc():
+    for attempt in range(3):
+        try:
+            return await asyncio.open_connection(config.VNC_HOST, config.VNC_PORT)
+        except OSError:
+            if attempt == 0:
+                print("[novnc] x11vnc không chạy -> bật lại", flush=True)
+                await _start_vnc()
+            await asyncio.sleep(1.5)
+    return None
+
+
 @app.websocket("/websockify")
 async def websockify(ws: WebSocket):
     await ws.accept()
-    try:
-        reader, writer = await asyncio.open_connection(config.VNC_HOST, config.VNC_PORT)
-    except Exception:
+    opened = await _open_vnc()
+    if not opened:
+        print("[novnc] vẫn không nối được x11vnc (Xvfb có chạy không?)", flush=True)
         await ws.close(code=1011)
         return
+    reader, writer = opened
 
     async def browser_to_vnc():
         try:
@@ -1275,6 +1302,11 @@ async def websockify(ws: WebSocket):
             await ws.close()
         except Exception:
             pass
+
+
+# noVNC bản mới hiểu "path=websockify" theo thư mục của trang -> nối tới /novnc/websockify. Đường này phải đứng TRƯỚC
+# thư mục tĩnh /novnc (mount ở đầu file), nếu không StaticFiles nhận websocket và trả 403.
+app.router.routes.insert(0, WebSocketRoute("/novnc/websockify", websockify))
 
 
 # Thông báo lỗi dạng JSON gọn cho giao diện
