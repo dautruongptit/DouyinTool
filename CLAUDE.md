@@ -21,7 +21,7 @@ Tên cũ của dự án là *Nimo Kids Tool* (đổi ở v3.0.0; "Nimo Kids" gi�
   Hai giao diện (Tkinter và web) chỉ **import** và gọi, **KHÔNG chép / viết lại nghiệp vụ** trong `desktop/` hay `web/`.
 - `douyin_core/` ở đây là **nguồn sự thật duy nhất** (không còn bản copy nào khác): sửa thẳng ở đây,
   cả bản máy tính lẫn bản web tự nhận theo. Dockerfile COPY thư mục này vào image.
-- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 7.0.0).
+- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 8.0.0).
   Bản web đọc version này động (hiện trên tiêu đề trang + API /health).
 - Hợp đồng gọi hàm (mọi tác vụ dài): `fn(cfg, log, prog, stop[, wait_user])`
   - `cfg`: dict cấu hình · `log(msg)`: ghi nhật ký · `prog(value, max)`: tiến độ · `stop`: threading.Event (bật → ném `Stopped`).
@@ -65,7 +65,7 @@ web/                    # BẢN WEB
     live.py             # sub Việt đọc trước cho extension (gọi douyin_core/livesub.py)
     tiktok.py           # tab 8: lịch đăng TikTok lấy từ Google Sheet (gọi douyin_core/tiktokplan.py + tiktokpost.py + sheetreport.py)
     webui/templates/index.html, webui/static/{app.js,styles.css}
-extension/              # extension Chrome/Edge (douyin.com); web đóng gói .zip ở tab 7, Dockerfile COPY vào /app/extension
+extension/              # extension Chrome/Edge (douyin.com); API /api/ext/download đóng gói .zip (tab web đã bỏ ở 8.0.0), Dockerfile COPY vào /app/extension
 docker-compose.yml  .env.example  .dockerignore  .gitignore  .gitattributes
 ```
 

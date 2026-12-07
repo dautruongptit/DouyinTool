@@ -952,7 +952,7 @@ def ext_download(request: Request):
 
 
 # ----------------------------------------------------------------------------
-# Tab 8: đăng TikTok theo lịch trong file Excel (Chrome trên màn ảo, đăng nhập qua noVNC)
+# Tab "6. Đăng TikTok" (t8): đăng TikTok theo lịch trên Google Sheet (Chrome trên màn ảo, đăng nhập qua noVNC)
 # ----------------------------------------------------------------------------
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 tiktok_lich = tiktok.Scheduler().start_thread()

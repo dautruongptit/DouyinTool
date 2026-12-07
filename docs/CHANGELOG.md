@@ -19,6 +19,11 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 8.0.0
+
+**Bỏ**
+- [Web] Bỏ tab **3. Phụ đề SRT** và tab **7. Extension xem sub Việt** khỏi trang web. Các tab còn lại đánh số lại: 1. Tải kênh Douyin · 1b. Tải video từ link · 2. Ghép video + watermark · 3. Watermark + nền · 4. Video Douyin · 5. Sub Việt + thuyết minh · 6. Đăng TikTok. Phía máy chủ vẫn giữ API tạo phụ đề và API của extension (extension đã cài vẫn dùng được).
+
 ## 7.0.0
 
 **Bỏ**

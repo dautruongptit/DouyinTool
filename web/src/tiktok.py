@@ -157,7 +157,7 @@ class Scheduler:
         for i in late:
             self.write_sheet(i, tp.MISSED, i.get("note", ""))
             self.notify(f"⚠️ Lỡ giờ đăng TikTok (dòng {i['line']}, hẹn {tp.show_time(datetime.fromisoformat(i['when']))}): "
-                        f"không tự đăng nữa, vào tab 8 bấm 'Đăng ngay' nếu vẫn muốn.\n{self._about(i)}")
+                        f"không tự đăng nữa, vào tab Đăng TikTok bấm 'Đăng ngay' nếu vẫn muốn.\n{self._about(i)}")
         if self.jobs.busy():
             return None
         if not item:
@@ -267,7 +267,7 @@ class Scheduler:
                 self.data["running"] = False
                 self.store.save(self.data)
             self.message = f"Lịch đã tạm dừng: {e}"
-            self.notify(f"⏸ Lịch đăng TikTok đã TẠM DỪNG (dòng {line}): {e}\nVào tab 8 xử lý rồi bấm 'Bắt đầu chạy lịch'.",
+            self.notify(f"⏸ Lịch đăng TikTok đã TẠM DỪNG (dòng {line}): {e}\nVào tab Đăng TikTok xử lý rồi bấm 'Bắt đầu chạy lịch'.",
                         shot["path"])
             raise
         except Exception as e:

@@ -107,7 +107,7 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(fa
 $("cur_tab").textContent = document.querySelector(".tab.active").textContent;
 
 // ---------- poll job ----------
-const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "b_sub", "w_genlogo", "b_single", "b_links", "b_chan", "b_vsub", "v6_detect", "v6_zh", "v6_card_find"];
+const ACTION_BTNS = ["b_list", "b_login", "b_download", "b_dry", "b_render", "w_genlogo", "b_single", "b_links", "b_chan", "b_vsub", "v6_detect", "v6_zh", "v6_card_find"];
 let state = { cursor: 0, kind: null, lastBusy: false };
 
 function setBusy(b) {
@@ -198,7 +198,6 @@ function onFinish(status, result) {
     if (status === "done" && result) v6ShowZh(result, result.message);
     else v6ZhSay(status === "stopped" ? "Đã dừng, chưa tạo file phụ đề mới." : "Chưa tạo xong, bấm “Hiện nhật ký” để xem lý do.");
   }
-  if (state.kind === "sub") showSubFiles(status, result);
   if (state.kind === "list" && status === "done") loadVideos();
   if (state.kind === "download" && status === "done") loadVideos();
   if (state.kind === "compose" && status === "done" && result && result.download) {
@@ -604,7 +603,7 @@ function fillSaveFolders(folders) {
 async function loadFolders() {
   const d = await get("/api/folders");
   fillSaveFolders(d.folders || []);
-  ["c_folder", "s_folder"].forEach((id) => {
+  ["c_folder"].forEach((id) => {
     const sel = $(id);
     const cur = sel.value;
     sel.innerHTML = "";
@@ -615,7 +614,6 @@ async function loadFolders() {
   });
 }
 $("c_reload").onclick = loadFolders;
-$("s_reload").onclick = loadFolders;
 
 $("w_genlogo").onclick = async () => {
   try {
@@ -650,41 +648,6 @@ $("b_dry").onclick = async () => {
 $("b_render").onclick = async () => {
   try { state.kind = "compose"; $("c_result").textContent = ""; await post("/api/compose", composeBody(false)); }
   catch (e) { state.kind = null; toast(e.message); }
-};
-
-// ================= TAB 3: phụ đề =================
-// tên các file sub vừa tạo, ngay dưới nút, bấm để tải về máy
-function showSubFiles(status, result) {
-  const box = $("s_result");
-  if (status !== "done" || !result) { box.textContent = "Chưa tạo xong, bấm “Hiện nhật ký” để xem lý do."; return; }
-  const list = (title, files) => files && files.length
-    ? "<div><b>" + title + " (" + files.length + "):</b>" + files.map((f) =>
-        '<br><a href="/api/download?rel=' + encodeURIComponent(f) + '">' + escapeHtml(f.split("/").pop()) + "</a>" +
-        '<span class="muted"> — ' + escapeHtml(f.split("/").slice(0, -1).join("/")) + "</span>").join("") + "</div>"
-    : "";
-  const html = list("✔ File sub vừa tạo", result.files) + list("Đã có từ trước, bỏ qua", result.old);
-  box.innerHTML = html || escapeHtml(result.message || "Không có file phụ đề nào.");
-}
-$("b_sub").onclick = async () => {
-  try {
-    state.kind = "sub";
-    $("s_result").textContent = "Đang tạo phụ đề... xem tiến độ ở dưới.";
-    const src = $("s_src").value.trim();
-    const body = {
-      model: $("s_model").value, lang: $("s_lang").value, task: $("s_task").value,
-      skip: $("s_skip").checked, txt: $("s_txt").checked,
-      src_folder: "", src_file: "",
-    };
-    if (!src) {
-      body.src_folder = $("s_folder").value;                 // dùng thư mục chọn ở dropdown
-    } else if (/\.(mp4|mov|mkv|webm|m4a|mp3|wav)$/i.test(src)) {
-      body.src_file = src;                                   // là 1 file video
-    } else {
-      body.src_folder = src;                                 // là 1 thư mục
-    }
-    await post("/api/subtitle", body);
-    state.lastBusy = true;                                     // video ngắn có thể xong trước lần hỏi kế tiếp
-  } catch (e) { state.kind = null; $("s_result").textContent = "Lỗi: " + e.message; toast(e.message); }
 };
 
 // ================= TAB 4: 1 video tải lên =================
@@ -984,34 +947,6 @@ $("b_vsub").onclick = () => v6Do(async () => {
   v6Say("Đang xử lý... xem tiến độ ở dưới.");
 });
 
-// ---------- tab 7: extension trình duyệt ----------
-const v7Say = (text) => { $("v7_result").textContent = text || ""; };
-const v7Fail = (e) => v7Say("Lỗi: " + e.message);
-document.querySelector('.tab[data-tab="t7"]').addEventListener("click", () => {
-  v7Say("");
-  get("/api/ext/key").then((d) => { $("v7_token").value = d.token; }).catch(v7Fail);
-});
-$("v7_download").onclick = () => { location.href = "/api/ext/download"; };
-$("v7_show").onclick = () => {
-  const box = $("v7_token"), show = box.type === "password";
-  box.type = show ? "text" : "password";
-  $("v7_show").textContent = show ? "Ẩn mã" : "Hiện mã";
-};
-$("v7_copy").onclick = async () => {
-  try {
-    await navigator.clipboard.writeText($("v7_token").value);
-    v7Say("Đã chép mã.");
-  } catch (e) {
-    $("v7_token").type = "text";
-    $("v7_token").select();
-    v7Say("Không chép tự động được: mã đã bôi đen, bấm Ctrl+C.");
-  }
-};
-$("v7_reset").onclick = () => {
-  if (!confirm("Tạo mã mới? Extension đang dùng mã cũ sẽ phải dán lại mã.")) return;
-  post("/api/ext/key/reset").then((d) => { $("v7_token").value = d.token; v7Say("Đã tạo mã mới."); }).catch(v7Fail);
-};
-
 // ---------- mã tải lên cho tool máy tính (tab 1b) ----------
 const upSay = (m) => { $("up_result").textContent = m; };
 const upFail = (e) => upSay("Lỗi: " + e.message);
@@ -1038,7 +973,7 @@ $("up_reset").onclick = () => {
   post("/api/up/key/reset").then((d) => { $("up_token").value = d.token; upSay("Đã tạo mã mới."); }).catch(upFail);
 };
 
-// ================= TAB 8: đăng TikTok theo lịch Excel =================
+// ================= TAB 6 (t8): đăng TikTok theo lịch trên Google Sheet =================
 const tkSay = (html) => { $("tk_summary").innerHTML = html; };
 const tkFail = (e) => tkSay("Lỗi: " + escapeHtml(e.message));
 let tkTimer = null;

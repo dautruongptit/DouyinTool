@@ -27,12 +27,10 @@
   <button class="tab active" data-tab="t1">1. Tải kênh Douyin</button>
   <button class="tab" data-tab="t1b">1b. Tải video từ link</button>
   <button class="tab" data-tab="t2">2. Ghép video + watermark</button>
-  <button class="tab" data-tab="t3">3. Phụ đề SRT</button>
-  <button class="tab" data-tab="t4">4. Watermark + nền</button>
-  <button class="tab" data-tab="t5">5. Video Douyin</button>
-  <button class="tab" data-tab="t6">6. Sub Việt + thuyết minh</button>
-  <button class="tab" data-tab="t7">7. Extension xem sub Việt</button>
-  <button class="tab" data-tab="t8">8. Đăng TikTok</button>
+  <button class="tab" data-tab="t4">3. Watermark + nền</button>
+  <button class="tab" data-tab="t5">4. Video Douyin</button>
+  <button class="tab" data-tab="t6">5. Sub Việt + thuyết minh</button>
+  <button class="tab" data-tab="t8">6. Đăng TikTok</button>
 </nav>
 
 <main>
@@ -201,37 +199,6 @@
     <div id="c_result" class="muted"></div>
   </section>
 
-  <!-- ================= TAB 3 ================= -->
-  <section id="t3" class="panel">
-    <div class="row">
-      <label>Thư mục video
-        <select id="s_folder"></select>
-      </label>
-      <button id="s_reload" class="small">↻ Nạp lại</button>
-      <label class="grow">hoặc đường dẫn file/thư mục (trong /data/media)
-        <input id="s_src" type="text" placeholder="để trống = dùng thư mục chọn bên trái">
-      </label>
-    </div>
-    <div class="row">
-      <label class="narrow">Model
-        <select id="s_model">
-          {% for m in whisper_models %}<option value="{{ m }}" {% if m == default_model %}selected{% endif %}>{{ m }}</option>{% endfor %}
-        </select>
-      </label>
-      <label class="narrow">Lời nói trong video
-        <select id="s_lang">{% for l in spoken_langs %}<option>{{ l }}</option>{% endfor %}</select>
-      </label>
-      <label class="narrow">Phụ đề
-        <select id="s_task"><option>Giữ nguyên lời nói</option><option>Dịch sang tiếng Anh</option></select>
-      </label>
-    </div>
-    <label class="chk"><input id="s_skip" type="checkbox" checked> Bỏ qua video đã có phụ đề</label>
-    <label class="chk"><input id="s_txt" type="checkbox"> Xuất thêm file .txt (chỉ chữ)</label>
-    <div class="btns"><button id="b_sub" class="primary">Tạo phụ đề SRT</button></div>
-    <div id="s_result" class="s-result" aria-live="polite"></div>
-    <div class="muted">ZBook không có CUDA nên Whisper chạy CPU (chậm). Khuyên dùng model <b>medium</b> hoặc <b>small</b>.
-      File .srt lưu trong thư mục “subtitles” cạnh video. Lần đầu sẽ tự tải model (~1.5GB với medium).</div>
-  </section>
 
   <!-- ================= TAB 4: 1 video tải lên ================= -->
   <section id="t4" class="panel">
@@ -345,28 +312,6 @@
     <div id="v6_result" class="muted">Chọn cả hai ô thì ra một video có sub và thuyết minh; muốn tách riêng thì chỉ chọn một ô. Chỉ dùng video và giọng đọc bạn có quyền sử dụng. Video xuất nằm trong thư mục “upload/sub_viet”.</div>
   </section>
 
-  <!-- ================= TAB 7: extension trình duyệt ================= -->
-  <section id="t7" class="panel">
-    <div class="muted">Extension cho Chrome / Edge (bản thử): mở một video trên douyin.com, bấm “Sub Việt”, máy chủ này tải video, đọc chữ Trung in sẵn trên hình, dịch rồi hiện sub tiếng Việt đè lên video. Lời thoại được gửi tới dịch vụ dịch. Video không có sub chữ Trung trên hình thì chưa dùng được.</div>
-    <div class="btns"><button id="v7_download" class="primary">Tải extension (.zip)</button></div>
-    <label>Mã truy cập (dán vào phần Cài đặt của extension; không đưa cho người khác)
-      <input id="v7_token" type="password" readonly>
-    </label>
-    <div class="btns">
-      <button id="v7_show">Hiện mã</button>
-      <button id="v7_copy">Chép mã</button>
-      <button id="v7_reset">Tạo mã mới</button>
-    </div>
-    <div id="v7_result" class="s-result" aria-live="polite"></div>
-    <ol class="muted v7-steps">
-      <li>Bấm “Tải extension (.zip)”, giải nén ra một thư mục và giữ thư mục đó lại.</li>
-      <li>Mở <b>chrome://extensions</b> (Edge: <b>edge://extensions</b>), bật “Chế độ dành cho nhà phát triển”.</li>
-      <li>Bấm “Tải tiện ích đã giải nén” (Load unpacked), chọn thư mục vừa giải nén.</li>
-      <li>Bấm biểu tượng extension, dán mã truy cập (địa chỉ máy chủ đã điền sẵn), bấm “Lưu và kiểm tra kết nối”.</li>
-      <li>Mở riêng một video trên douyin.com rồi bấm nút “Sub Việt” ở góc trên bên phải.</li>
-    </ol>
-    <div class="muted">Mỗi lúc máy chủ chỉ làm một việc nặng. Video đã dịch được lưu lại, mở lần sau có sub ngay. Tiến độ và tốc độ xem ở nhật ký bên dưới.</div>
-  </section>
 
   <!-- ================= TAB 8: đăng TikTok theo lịch Excel ================= -->
   <section id="t8" class="panel">

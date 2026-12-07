@@ -153,7 +153,7 @@ Xuất lại khi video cũ đang mở trong VLC (hoặc trình xem video khác):
 
 Một video lỗi thì tool ghi ở cột *Kết quả* và làm tiếp video sau.
 
-### Thay thẻ chữ Trung mở đầu bằng ảnh (máy tính tab 3, web tab 6)
+### Thay thẻ chữ Trung mở đầu bằng ảnh (máy tính tab 3, web tab 5)
 Dùng cho đoạn giới thiệu nền đen chữ Trung (tên truyện, tác giả...). Bạn làm sẵn một ảnh tiếng Việt, nên cùng tỉ lệ với video (thường là 16:9; khác tỉ lệ thì tool chèn viền đen).
 
 Cách nhanh nhất để có ảnh thay thế (bản máy tính): dò ra thẻ chữ thì tool **cắt sẵn ảnh thẻ gốc** `<tên>_the_goc.png` vào thư mục của video (giữ nguyên độ phân giải). Bấm vào đường dẫn *Ảnh thẻ gốc đã lưu* (ở Bước 1) để mở thư mục. Mở ảnh, dịch chữ Trung trên ảnh sang tiếng Việt (Photoshop, Canva, Paint...), lưu đè hoặc lưu thành file mới (tool không ghi đè ảnh đã có), rồi chọn làm *Ảnh thay thế* — kích thước đã khớp sẵn với video.
@@ -175,7 +175,7 @@ Trên thiết bị cần nhận, mở trang (không cần đăng nhập) → b�
 ### Tiêu đề tiếng Việt
 Video tải ở tab "1b" được dịch tiêu đề tự động. Muốn dùng Claude thay vì Google miễn phí: thêm `ANTHROPIC_API_KEY=...` vào `.env` rồi `docker compose up -d`.
 
-### Bản web: tab "6. Sub Việt + thuyết minh"
+### Bản web: tab "5. Sub Việt + thuyết minh"
 Chọn video trên server hoặc tải từ máy lên → (nếu chưa có phụ đề) bấm **Tạo sub khớp sub gốc (Whisper + OCR)**, tải file `.srt` tiếng Trung về, dịch sang tiếng Việt → chọn file **.vi.srt** → (chèn sub) *Tự dò vị trí chữ Trung* → *Xem thử* → (thuyết minh) chọn giọng → **Xử lý** → bấm **Tải về máy**. Chọn cả hai ô ra một file `_vi_thuyetminh.mp4`; chỉ chọn một ô thì ra riêng `_vi.mp4` hoặc `_thuyetminh.mp4`. Video xuất nằm trong `media/upload/sub_viet/`.
 Để lồng thuyết minh, server cần giọng đọc: chép cặp file `<tên>.onnx` và `<tên>.onnx.json` vào `<DATA_PATH>/models/tts/`. Server chạy CPU nên chèn sub video dài sẽ lâu.
 
@@ -192,22 +192,16 @@ sudo cp /duong/dan/tahoma*.ttf "$DATA/fonts/"
 sudo chmod 644 "$DATA"/fonts/*.ttf
 ```
 
-3. Mở lại tab 6: ô *Font chữ sub* chọn sẵn **Tahoma** (nét thanh). Không cần khởi động lại.
+3. Mở lại tab 5: ô *Font chữ sub* chọn sẵn **Tahoma** (nét thanh). Không cần khởi động lại.
 
-## Bản web: tab "7. Extension xem sub Việt" (bản thử)
-Xem video Douyin với sub tiếng Việt ngay trên douyin.com. Toàn bộ việc tải video, đọc chữ và dịch chạy trên máy chủ.
+## Bản web: Extension xem sub Việt (đã bỏ tab)
+Tab *Extension xem sub Việt* đã bỏ khỏi trang web ở 8.0.0. Máy chủ vẫn giữ phần phục vụ extension (`/api/ext/...`), nên extension đã cài và mã truy cập đang dùng vẫn chạy; muốn tải lại extension hoặc đổi mã thì cần bật lại tab.
 
-Cài một lần: đăng nhập quản trị → tab 7 → **Tải extension (.zip)** → giải nén → mở `chrome://extensions` (Edge: `edge://extensions`) → bật *Chế độ dành cho nhà phát triển* → **Tải tiện ích đã giải nén** → chọn thư mục vừa giải nén → bấm biểu tượng extension, dán **mã truy cập** lấy ở tab 7 → **Lưu và kiểm tra kết nối**.
-
-Dùng: mở riêng một video (địa chỉ có `/video/...` hoặc `modal_id=...`) → bấm **Sub Việt** ở góc trên bên phải. Video tạm dừng đến khi có đoạn sub đầu tiên; bạn tự bấm chạy thì extension không giữ nữa. Cập nhật tool thì tải lại `.zip`, giải nén đè vào thư mục cũ rồi bấm nút nạp lại ở `chrome://extensions`.
-
-Giới hạn: chỉ video có sub chữ Trung in sẵn trên hình; chữ dọc hoặc chữ giữa màn hình không được dịch; mỗi lúc máy chủ làm một việc, đang tải / ghép video thì extension báo bận; đổi sang video khác trong lúc đang dịch thì việc cũ bị dừng. Lời thoại được gửi lên Google Translate (hoặc Claude nếu chọn, tính phí theo API key). Chỉ dùng để xem, video tải về bị xoá ngay sau khi đọc xong.
-
-## Bản web: tab "8. Đăng TikTok" (đăng theo lịch trong file Excel)
+## Bản web: tab "6. Đăng TikTok" (đăng theo lịch trên Google Sheet)
 Server tự đăng video lên trang TikTok của bạn đúng giờ ghi trong file Excel, bằng Google Chrome trên màn hình ảo (như khi đăng nhập Douyin); đóng trang web vẫn đăng. Chỉ đăng video của bạn hoặc đã được tác giả đồng ý.
 1. **Đăng nhập một lần:** bấm *Đăng nhập TikTok*, rồi *Mở màn hình Chrome*, đăng nhập TikTok trong đó (nhanh nhất: *Use QR code* rồi quét bằng app TikTok). Thấy trang tải video lên là xong; hồ sơ Chrome TikTok nằm ở `/data/tiktok_profile` (riêng với hồ sơ Douyin).
    Kiểm tra: bấm **Kiểm tra đăng nhập TikTok** (khoảng 30 giây, không đăng gì); dòng trạng thái hiện *TikTok: ĐÃ đăng nhập* là được. Muốn nhìn tận mắt thì bấm *Mở màn hình Chrome* trong lúc kiểm tra (Chrome mở thêm 15 giây). Màn hình đen lúc khác là bình thường (không có việc nào mở Chrome).
-2. **Lịch nằm trên Google Sheet** (nối Sheet ở mục *Ghi kết quả vào Google Sheet* bên dưới; tab 8 không còn tải file lên). Mỗi dòng một video:
+2. **Lịch nằm trên Google Sheet** (nối Sheet ở mục *Ghi kết quả vào Google Sheet* bên dưới; tab không còn tải file lên). Mỗi dòng một video:
    - *Thời gian đăng*: giờ Việt Nam, viết `2026-12-07 20:00` hoặc `07/12/2026 20:00` (ô ngày giờ của Excel cũng được). Server ở múi giờ khác thì đặt biến `TIKTOK_TZ_OFFSET` (mặc định 7).
    - *Tiêu đề*, *Hashtag* (cách nhau bằng dấu cách / dấu phẩy, thiếu `#` thì tool thêm): ghép thành chú thích, tối đa 2200 ký tự.
    - *Thư mục video*: đường dẫn trong media như ở tab *Video Douyin* (ví dụ `video_le/Ten_kenh/<thư mục của video>`). Là thư mục thì tool lấy bản đã xuất `_vi_thuyetminh`, rồi `_vi`, rồi `_thuyetminh`, không có thì video duy nhất trong đó; hoặc ghi thẳng file `.mp4`.
@@ -224,7 +218,7 @@ Server tự đăng video lên trang TikTok của bạn đúng giờ ghi trong fi
 1. Trong Telegram nhắn **@BotFather** → `/newbot` → đặt tên → chép **token**.
 2. Trên server, mở file `.env` của Douyin Tool, ghi `TELEGRAM_BOT_TOKEN=<token>`, chạy `docker compose up -d`.
 3. Mở chat với bot vừa tạo, bấm **Start** (muốn báo vào nhóm thì thêm bot vào nhóm rồi nhắn một câu).
-4. Tab 8 bấm **Gửi thử Telegram**: trang hiện số chat (ví dụ `123456789 (Truong Dau)`). Ghi vào `TELEGRAM_CHAT_ID=` trong `.env`, chạy `docker compose up -d` lần nữa, bấm **Gửi thử Telegram** để nhận tin thử.
+4. Tab 6 bấm **Gửi thử Telegram**: trang hiện số chat (ví dụ `123456789 (Truong Dau)`). Ghi vào `TELEGRAM_CHAT_ID=` trong `.env`, chạy `docker compose up -d` lần nữa, bấm **Gửi thử Telegram** để nhận tin thử.
 - Token là bí mật: chỉ để trong `.env` trên server, tool không ghi nó ra nhật ký hay thông báo lỗi. Telegram lỗi / mất mạng thì việc đăng vẫn chạy bình thường, chỉ không có tin báo.
 
 **Ghi kết quả vào Google Sheet lịch đăng** (tuỳ chọn): đăng xong / lỗi / lỡ giờ thì tool tự điền cột *Trạng thái* và *Ghi chú* của đúng dòng (tìm theo cột *Thư mục video*) trong Google Sheet, qua Google Apps Script; không cần khoá Google Cloud.
@@ -232,15 +226,15 @@ Server tự đăng video lên trang TikTok của bạn đúng giờ ghi trong fi
 2. Trong Sheet: *Tiện ích mở rộng → Apps Script*, xoá chữ có sẵn, dán toàn bộ file `douyin_core/apps_script_lich_tiktok.gs`, đổi dòng `SECRET` thành một chuỗi dài khó đoán, bấm *Lưu*.
 3. *Triển khai → Tùy chọn triển khai mới →* loại *Ứng dụng web*; *Thực thi với tư cách: Tôi*; *Ai có quyền truy cập: Bất kỳ ai* → *Triển khai* → cho phép quyền (Google cảnh báo "ứng dụng chưa được xác minh" vì là script của chính bạn: *Nâng cao → Đi tới ...*). Chép *URL ứng dụng web* (kết thúc bằng `/exec`).
 - **Lịch lấy thẳng từ Sheet:** đã nối Sheet thì không cần tải file lên nữa. Server tự lấy lịch 5 phút một lần (nút *Lấy lịch từ Google Sheet* để lấy ngay); sửa tiêu đề, hashtag, giờ đăng trên Sheet là tool đăng theo. Ô *Trạng thái* đang ghi *Lỗi khi đăng* / *Lỡ giờ* thì tool không tự đăng lại: xoá ô đó (và sửa giờ nếu đã qua) để đăng lại.
-- **Cột "Tự động đăng"** (ô tích): bỏ tích dòng nào (ví dụ cả ngày 10/12, hay chỉ video 10:30) thì tới giờ tool **không đăng** dòng đó (trạng thái *Không đăng*, có tin Telegram ⏭). Đã nối Google Sheet thì ngay trước giờ đăng tool hỏi lại ô này trên Sheet: bỏ / tích lại lúc nào cũng được, không cần tải file lên lại (tích lại trong vòng 60 phút sau giờ hẹn vẫn đăng). Chưa nối Sheet thì theo file đã tải lên. Muốn đăng dòng *Không đăng* ngay: bấm *Đăng ngay* ở tab 8.
-4. Trên server, `.env`: `TIKTOK_SHEET_URL=<URL đó>`, `TIKTOK_SHEET_SECRET=<giống SECRET trong script>`, chạy `docker compose up -d`. Tab 8 bấm **Lấy lịch từ Google Sheet**: hiện đủ các dòng là đã nối được.
+- **Cột "Tự động đăng"** (ô tích): bỏ tích dòng nào (ví dụ cả ngày 10/12, hay chỉ video 10:30) thì tới giờ tool **không đăng** dòng đó (trạng thái *Không đăng*, có tin Telegram ⏭). Đã nối Google Sheet thì ngay trước giờ đăng tool hỏi lại ô này trên Sheet: bỏ / tích lại lúc nào cũng được, không cần tải file lên lại (tích lại trong vòng 60 phút sau giờ hẹn vẫn đăng). Chưa nối Sheet thì theo file đã tải lên. Muốn đăng dòng *Không đăng* ngay: bấm *Đăng ngay* ở tab 6.
+4. Trên server, `.env`: `TIKTOK_SHEET_URL=<URL đó>`, `TIKTOK_SHEET_SECRET=<giống SECRET trong script>`, chạy `docker compose up -d`. Tab 6 bấm **Lấy lịch từ Google Sheet**: hiện đủ các dòng là đã nối được.
 - Link và mã bí mật chỉ để trong `.env`, tool không ghi ra nhật ký. Sheet lỗi / mất mạng thì việc đăng vẫn chạy, chỉ không điền được. Sửa script thì phải *Triển khai → Quản lý các bản triển khai → Sửa → Phiên bản mới* thì mới có hiệu lực.
 
 ### Lồng thuyết minh tiếng Việt (bản máy tính)
 Mỗi giọng là cặp file `<tên>.onnx` và `<tên>.onnx.json` trong thư mục giọng (mặc định `tts-model` cạnh thư mục dự án). Tool đọc từng câu trong `.vi.srt`, câu dài thì đọc nhanh hơn một chút, và giảm tiếng gốc từ lúc đọc tới hết câu thoại gốc. Ô **"Giữ lại tiếng gốc khi đang đọc (%)"** mặc định **20**; đặt **10** hoặc **5** nếu muốn nhỏ hơn, 0 là tắt hẳn (mất cả nhạc nền trong lúc đó). Video gốc giữ nguyên. Chạy trên máy, không cần mạng; lần đầu tool tự cài `piper-tts`. Chỉ dùng giọng bạn có quyền sử dụng.
 
 ### Sub tiếng Trung khớp sub gốc (máy tính và web)
-Bản máy tính: tab **Sub Douyin**, bước 1. Bản web: tab **6. Sub Việt + thuyết minh**, ngay dưới ô chọn video (chạy bằng CPU nên khá lâu; lần đầu dùng một model thì server phải tải model đó về). Với video có sub Trung in sẵn trên hình, bấm **Tạo sub khớp sub gốc (Whisper + OCR)** thay cho nút nghe giọng nói. File nằm ở `subtitles/<tên video>.srt` cạnh video, bản cũ giữ `.bak`. Câu hiện và tắt đúng lúc sub gốc, đúng mặt chữ. Tự chọn thiết bị: có card NVIDIA (và `paddleocr`) thì chạy GPU; không có thì chạy CPU bằng RapidOCR, chậm hơn khoảng 4 lần. Lần đầu có GPU tải thêm 2 model OCR (~170MB). Nên mở file soát lại, nhất là dòng chú thích của tác giả. Muốn so sánh với bản Whisper: `py -3.13 tools/sub_hybrid.py "video.mp4"`.
+Bản máy tính: tab **Sub Douyin**, bước 1. Bản web: tab **5. Sub Việt + thuyết minh**, ngay dưới ô chọn video (chạy bằng CPU nên khá lâu; lần đầu dùng một model thì server phải tải model đó về). Với video có sub Trung in sẵn trên hình, bấm **Tạo sub khớp sub gốc (Whisper + OCR)** thay cho nút nghe giọng nói. File nằm ở `subtitles/<tên video>.srt` cạnh video, bản cũ giữ `.bak`. Câu hiện và tắt đúng lúc sub gốc, đúng mặt chữ. Tự chọn thiết bị: có card NVIDIA (và `paddleocr`) thì chạy GPU; không có thì chạy CPU bằng RapidOCR, chậm hơn khoảng 4 lần. Lần đầu có GPU tải thêm 2 model OCR (~170MB). Nên mở file soát lại, nhất là dòng chú thích của tác giả. Muốn so sánh với bản Whisper: `py -3.13 tools/sub_hybrid.py "video.mp4"`.
 
 **Video có nhạc nền:** chữ và mốc thời gian lấy từ sub trên hình, nên nhạc không làm sai các câu đó. Giọng đọc chỉ dùng để đối chiếu:
 - Chỗ phông chữ trang trí làm máy đọc nhầm (儿 thành 八, 见 thành 贝, 兄 thành 只...) được sửa khi giọng đọc nghe ra đúng chữ kia **và** bộ đọc chữ cũng thấy chữ đó có khả năng; không cần biết trước cặp chữ nào. Chữ đồng âm (他/她, 的/得) thì giữ theo hình. Cách tổng quát này cần PaddleOCR (máy có card NVIDIA) và bộ phát âm của `piper-tts` (cài sẵn khi dùng thuyết minh); thiếu thì chỉ sửa các cặp chữ đã biết.
@@ -268,7 +262,7 @@ Trang chủ là danh sách video có ảnh; bấm một video để xem, nút **
 
 ### Đăng nhập
 - Quản trị: mở `/login`. Đăng nhập xong dùng được mọi tab; phiên giữ 7 ngày.
-- Khách: mở trang chủ chỉ có tab **5. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem và tải được video trong `em_be`, `HoatHinh`, `Video TH97`, `NimoKids` và `VocabImage Studio`).
+- Khách: mở trang chủ chỉ có tab **4. Video Douyin** để xem video (mặc định mở thư mục `em_be`; khách chỉ xem và tải được video trong `em_be`, `HoatHinh`, `Video TH97`, `NimoKids` và `VocabImage Studio`).
 - Đổi mật khẩu: `docker compose exec web python -m web.auth`, chép 2 dòng in ra vào `.env`, rồi `docker compose up -d`.
 
 ### Cài web như app trên điện thoại
@@ -280,7 +274,7 @@ Vẫn cần mạng và server đang chạy.
 ### Bản web: tab "1b. Tải video từ link"
 Chọn thư mục lưu (*video_le*, *em_be* hoặc thư mục đã có; hoặc **Chỉ tải về máy này** để video chỉ lưu về máy đang dùng, không nằm lại trên server: file tạm tự xoá sau 30 phút) → dán link (mỗi dòng một link; nút **📋 Dán** thay ô link bằng thứ bạn vừa sao chép) → **Tải video** → bấm các dòng **Tải về máy**. Khung bên phải phát video vừa tải; bấm tên video khác để xem; bấm **Xóa** để xóa hẳn khỏi server (có hỏi lại). Tích nhiều video rồi bấm **Tải về** để tải một lượt; dưới trình phát có nút *Trước*, *Sau*, tua 10 giây và *Xem lại*. Video lưu ở `media/video_le/`. Mục **Gửi video từ tool máy tính lên máy chủ này** (cuối tab, chỉ quản trị) chứa mã tải lên cho tab 5 của tool. Nếu Douyin bắt đăng nhập, bấm *Mở màn hình Chrome*, đăng nhập rồi bấm *Tiếp tục*.
 
-### Bản web: tab "4. Watermark + nền"
+### Bản web: tab "3. Watermark + nền"
 Có hai nguồn: *Tải file từ máy lên*, hoặc *Lấy từ link Douyin* (dán link → **Xử lý** → video đã đóng watermark tự lưu về máy bạn, server không giữ lại).
 
 Với file tải lên: chọn video chính → (tuỳ chọn) chọn video nền → chỉnh độ đậm nền và mức thu video chính → **Tải lên và xử lý** → **Tải video về máy**. File tải lên và file xuất nằm trong `media/upload/`, thỉnh thoảng nên xoá bớt. Bản web chưa có đăng nhập: nên đặt Cloudflare Access trước khi mở ra Internet.
@@ -307,7 +301,7 @@ docker compose build && docker compose up -d
 Dữ liệu nằm ở `DATA_PATH` nên không mất khi build lại.
 
 ### Cách dùng trên trình duyệt
-Bản web hiện có 3 tab: Tải kênh Douyin, Ghép video + watermark, Phụ đề SRT. Khi Douyin bắt đăng nhập, bấm *Mở màn hình Chrome* (noVNC), xử lý xong bấm *Tiếp tục*; đăng nhập được lưu ở `browser_profile/`.
+Bản web có các tab: Tải kênh Douyin, Tải video từ link, Ghép video + watermark, Watermark + nền, Video Douyin, Sub Việt + thuyết minh, Đăng TikTok (tab *Phụ đề SRT* và *Extension xem sub Việt* đã bỏ ở 8.0.0). Khi Douyin bắt đăng nhập, bấm *Mở màn hình Chrome* (noVNC), xử lý xong bấm *Tiếp tục*; đăng nhập được lưu ở `browser_profile/`.
 
 Lưu ý:
 - Server không có CUDA nên Whisper chạy CPU, chậm. Dùng model `small` hoặc `medium`.
