@@ -52,6 +52,7 @@ class Scheduler:
         self.sheet = sheet if sheet is not None else sheetreport.SheetReport.from_env()   # ghi kết quả vào Google Sheet
         self.write_sheet = sheetreport.reporter(self.sheet, lambda m: setattr(self, "message", m))
         self.synced = 0.0                                                         # lần lấy lịch từ Sheet gần nhất
+        self.login_state = self.data.get("login") or {}                         # lần kiểm tra đăng nhập gần nhất
 
     def _about(self, item):
         """Mấy dòng mô tả một video cho tin nhắn Telegram."""
@@ -62,7 +63,8 @@ class Scheduler:
     def load_excel(self, path, name):
         rows = tp.read_plan(path, resolve, self.store.history(), self.clock())
         with self.lock:
-            self.data = dict(rows=rows, running=False, file=name, loaded=time.strftime("%H:%M %d/%m/%Y"))
+            self.data = dict(rows=rows, running=False, file=name, loaded=time.strftime("%H:%M %d/%m/%Y"),
+                             login=self.data.get("login"))
             self.store.save(self.data)
         return self.snapshot()
 
@@ -85,7 +87,7 @@ class Scheduler:
                 if item["folder"] in asked:
                     item["asked"] = True
             self.data = dict(rows=plan, running=self.data.get("running", False), file="Google Sheet", sheet=True,
-                             loaded=time.strftime("%H:%M %d/%m/%Y"))
+                             loaded=time.strftime("%H:%M %d/%m/%Y"), login=self.data.get("login"))
             self.store.save(self.data)
             if self.message.startswith("Không lấy được lịch"):
                 self.message = ""
@@ -118,7 +120,7 @@ class Scheduler:
             return dict(rows=rows, running=self.data["running"], file=self.data.get("file", ""), telegram=self.bot.state(), sheet=self.sheet.state(), from_sheet=bool(self.data.get("sheet")),
                         loaded=self.data.get("loaded", ""), message=self.message, count=count,
                         next=tp.show_time(datetime.fromisoformat(nxt["when"])) if nxt else "",
-                        now=tp.show_time(self.clock()), logged_in=self.profile.is_dir())
+                        now=tp.show_time(self.clock()), logged_in=self.profile.is_dir(), login=dict(self.login_state))
 
     def export(self, path):
         with self.lock:
@@ -139,7 +141,7 @@ class Scheduler:
 
     def clear(self):
         with self.lock:
-            self.data = dict(rows=[], running=False)
+            self.data = dict(rows=[], running=False, login=self.data.get("login"))
             self.store.save(self.data)
             self.message = ""
 
@@ -259,6 +261,7 @@ class Scheduler:
             self.notify(f"⏹ Đã dừng giữa lúc đăng TikTok (dòng {line}): mở TikTok kiểm tra.\n{self._about(item)}")
             raise
         except tiktokpost.BrowserFatal as e:
+            self._mark_login(False, str(e)[:120])
             self._set(line, tp.FAIL, str(e))
             with self.lock:
                 self.data["running"] = False
@@ -271,6 +274,7 @@ class Scheduler:
             self._set(line, tp.FAIL, str(e))
             self.notify(f"❌ Lỗi đăng TikTok (dòng {line}): {e}\n{self._about(item)}", shot["path"])
             raise
+        self._mark_login(True, "")
         self.store.remember(item["video"], item)
         self._set(line, tp.DONE, f"Đã đăng lúc {tp.show_time(self.clock())}" +
                   ("" if how == "posted" else " (bạn tự bấm Đăng)") + (f". Hashtag đã chọn: {tags}" if tags else "") + cover_note)
@@ -325,14 +329,33 @@ class Scheduler:
                       f"đăng xong / lỗi / lỡ giờ sẽ báo về đây.")
         return "Đã gửi tin thử. Mở Telegram xem đã nhận chưa."
 
-    def sheet_test(self):
-        """Nút 'Thử Google Sheet': kiểm tra link Apps Script + mã bí mật (không ghi gì vào Sheet)."""
-        state = self.sheet.state()
-        if state == "off":
-            raise RuntimeError("Chưa cài Google Sheet: thêm TIKTOK_SHEET_URL và TIKTOK_SHEET_SECRET vào file .env trên "
-                               "server rồi chạy lại 'docker compose up -d' (xem hướng dẫn tab 8).")
-        name, rows = self.sheet.ping()
-        return f"Đã nối được Google Sheet: trang '{name}', {rows} dòng. Từ nay đăng xong / lỗi / lỡ giờ sẽ tự điền cột Trạng thái."
+    def _mark_login(self, ok, note):
+        state = dict(ok=bool(ok), at=tp.show_time(self.clock()), note=note)
+        with self.lock:
+            self.login_state = state
+            self.data["login"] = state
+            self.store.save(self.data)
+
+    def check_login(self):
+        """Job 'Kiểm tra đăng nhập TikTok': mở TikTok Studio, vào được trang đăng video là đã đăng nhập. Không đăng gì.
+        Mở xong để Chrome thêm 15 giây cho bạn xem qua 'Mở màn hình Chrome'."""
+        def fn(job):
+            job.log("Mở TikTok Studio để kiểm tra đăng nhập (không đăng gì)...")
+            try:
+                with self.Studio(self.profile, job.log, job.stop, channel=config.BROWSER_CHANNEL,
+                                 dump_dir=FOLDER / "loi", login_wait=30) as s:
+                    s.open_upload()
+                    job.log("✅ ĐÃ ĐĂNG NHẬP: vào được trang đăng video. Chrome mở thêm 15 giây (bấm 'Mở màn hình Chrome' "
+                            "để xem) rồi tự đóng.")
+                    s.page.wait_for_timeout(15000)
+            except tiktokpost.BrowserFatal:
+                self._mark_login(False, "Chưa đăng nhập: bấm 'Đăng nhập TikTok'.")
+                job.log("❌ CHƯA ĐĂNG NHẬP: TikTok không cho vào trang đăng video. Bấm 'Đăng nhập TikTok' rồi đăng nhập "
+                        "trong 'Mở màn hình Chrome'.")
+                return dict(message="Chưa đăng nhập TikTok trên server.")
+            self._mark_login(True, "")
+            return dict(message="Đã đăng nhập TikTok trên server.")
+        return self.jobs.start("Kiểm tra đăng nhập TikTok", fn)
 
     def login(self):
         """Job mở Chrome tới TikTok Studio, chờ bạn đăng nhập qua 'Màn hình Chrome' (tối đa 10 phút)."""
@@ -343,6 +366,7 @@ class Scheduler:
                              dump_dir=FOLDER / "loi") as s:
                 s.open_upload()
                 job.log("Đã đăng nhập TikTok. Chrome sẽ đóng sau 3 giây.")
+                self._mark_login(True, "")
                 s.page.wait_for_timeout(3000)
             self.message = ""
             return dict(message="Đã đăng nhập TikTok trên server.")

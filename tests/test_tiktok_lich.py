@@ -306,6 +306,14 @@ class StudioGia:
         StudioGia.da_dang.append((os.path.basename(video), caption, privacy))
         return "posted"
 
+    def open_upload(self):
+        if StudioGia.loi:
+            raise StudioGia.loi
+
+    @property
+    def page(self):
+        return types.SimpleNamespace(wait_for_timeout=lambda ms: None)
+
 
 class ViecGia:
     """Chạy job ngay trong luồng gọi (như JobManager nhưng không có luồng nền)."""
@@ -377,6 +385,13 @@ class GuiTelegram(CoThuMucTam):
                 bot.send("a")
             self.assertNotIn("bi-mat-lam", str(e.exception))
         self.assertIn("Token bot sai", str(e.exception))
+
+    def test_chat_id_sai_kieu_thi_bao_ro(self):
+        for sai in ("111", "<so Id>"):
+            tg = telegram.Telegram("111:ABCsecret", sai, session=MayTelegram([]))
+            with self.assertRaises(RuntimeError) as loi:
+                tg.send("x")
+            self.assertNotIn("ABCsecret", str(loi.exception))
 
     def test_tim_chat_id(self):
         bot = telegram.Telegram("t", "", session=MayTelegram([Tra(200, {"ok": True, "result": [
@@ -540,6 +555,20 @@ class ChayLich(CoThuMucTam):
         with self.lich.lock:
             self.lich.data["rows"][0]["status"] = tp.POSTING
         self.assertIsNone(self.lich.sync_sheet())                            # đang đăng dở: không thay lịch
+
+
+    def test_kiem_tra_dang_nhap(self):
+        self.assertEqual(self.lich.check_login().status, "done")
+        lg = self.lich.snapshot()["login"]
+        self.assertTrue(lg["ok"] and lg["at"])
+        StudioGia.loi = tiktokpost.BrowserFatal("Chưa đăng nhập TikTok")
+        job = self.lich.check_login()
+        self.assertEqual(job.result["message"], "Chưa đăng nhập TikTok trên server.")
+        self.assertFalse(self.lich.snapshot()["login"]["ok"])
+        self.assertEqual(StudioGia.da_dang, [])                              # kiểm tra không đăng gì
+        lai = tiktok.Scheduler(folder=self.tam / "tiktok", profile=self.tam / "profile", jobs=self.viec,
+                               clock=lambda: self.gio[0], studio=StudioGia, bot=BotGia())
+        self.assertFalse(lai.snapshot()["login"]["ok"])                      # khởi động lại vẫn nhớ kết quả
 
 
     def test_chua_chay_lich_thi_khong_dang(self):

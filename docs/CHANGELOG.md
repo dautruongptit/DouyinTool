@@ -19,6 +19,13 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.8.1
+
+**Thay đổi**
+- [Web] Tab 8 thêm nút **Kiểm tra đăng nhập TikTok**: mở TikTok Studio (không đăng gì), vào được trang đăng video là đã đăng nhập; dòng trạng thái ghi *ĐÃ / CHƯA đăng nhập* kèm giờ kiểm tra, tự cập nhật sau mỗi lần đăng nhập / đăng video / lịch tạm dừng vì chưa đăng nhập.
+- [Web] Tab 8 bỏ nút *Thử Google Sheet* (đã có *Lấy lịch từ Google Sheet*). Khung *Màn hình Chrome* ghi rõ: màn hình đen là lúc không có việc nào mở Chrome (bình thường; đăng nhập TikTok xong Chrome tự đóng).
+- [Lõi] Telegram: báo rõ khi `TELEGRAM_CHAT_ID` là số của chính bot (phần đầu token) hoặc không phải dãy số; lỗi "chat not found" chỉ cách lấy Id qua @userinfobot.
+
 ## 6.8.0
 
 **Thay đổi**

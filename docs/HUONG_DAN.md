@@ -206,6 +206,7 @@ Giới hạn: chỉ video có sub chữ Trung in sẵn trên hình; chữ dọc 
 ## Bản web: tab "8. Đăng TikTok" (đăng theo lịch trong file Excel)
 Server tự đăng video lên trang TikTok của bạn đúng giờ ghi trong file Excel, bằng Google Chrome trên màn hình ảo (như khi đăng nhập Douyin); đóng trang web vẫn đăng. Chỉ đăng video của bạn hoặc đã được tác giả đồng ý.
 1. **Đăng nhập một lần:** bấm *Đăng nhập TikTok*, rồi *Mở màn hình Chrome*, đăng nhập TikTok trong đó (nhanh nhất: *Use QR code* rồi quét bằng app TikTok). Thấy trang tải video lên là xong; hồ sơ Chrome TikTok nằm ở `/data/tiktok_profile` (riêng với hồ sơ Douyin).
+   Kiểm tra: bấm **Kiểm tra đăng nhập TikTok** (khoảng 30 giây, không đăng gì); dòng trạng thái hiện *TikTok: ĐÃ đăng nhập* là được. Muốn nhìn tận mắt thì bấm *Mở màn hình Chrome* trong lúc kiểm tra (Chrome mở thêm 15 giây). Màn hình đen lúc khác là bình thường (không có việc nào mở Chrome).
 2. **File lịch:** bấm *Tải file mẫu Excel*. Mỗi dòng một video:
    - *Thời gian đăng*: giờ Việt Nam, viết `2026-12-07 20:00` hoặc `07/12/2026 20:00` (ô ngày giờ của Excel cũng được). Server ở múi giờ khác thì đặt biến `TIKTOK_TZ_OFFSET` (mặc định 7).
    - *Tiêu đề*, *Hashtag* (cách nhau bằng dấu cách / dấu phẩy, thiếu `#` thì tool thêm): ghép thành chú thích, tối đa 2200 ký tự.
@@ -233,7 +234,7 @@ Server tự đăng video lên trang TikTok của bạn đúng giờ ghi trong fi
 3. *Triển khai → Tùy chọn triển khai mới →* loại *Ứng dụng web*; *Thực thi với tư cách: Tôi*; *Ai có quyền truy cập: Bất kỳ ai* → *Triển khai* → cho phép quyền (Google cảnh báo "ứng dụng chưa được xác minh" vì là script của chính bạn: *Nâng cao → Đi tới ...*). Chép *URL ứng dụng web* (kết thúc bằng `/exec`).
 - **Lịch lấy thẳng từ Sheet:** đã nối Sheet thì không cần tải file lên nữa. Server tự lấy lịch 5 phút một lần (nút *Lấy lịch từ Google Sheet* để lấy ngay); sửa tiêu đề, hashtag, giờ đăng trên Sheet là tool đăng theo. Ô *Trạng thái* đang ghi *Lỗi khi đăng* / *Lỡ giờ* thì tool không tự đăng lại: xoá ô đó (và sửa giờ nếu đã qua) để đăng lại.
 - **Cột "Tự động đăng"** (ô tích): bỏ tích dòng nào (ví dụ cả ngày 10/12, hay chỉ video 10:30) thì tới giờ tool **không đăng** dòng đó (trạng thái *Không đăng*, có tin Telegram ⏭). Đã nối Google Sheet thì ngay trước giờ đăng tool hỏi lại ô này trên Sheet: bỏ / tích lại lúc nào cũng được, không cần tải file lên lại (tích lại trong vòng 60 phút sau giờ hẹn vẫn đăng). Chưa nối Sheet thì theo file đã tải lên. Muốn đăng dòng *Không đăng* ngay: bấm *Đăng ngay* ở tab 8.
-4. Trên server, `.env`: `TIKTOK_SHEET_URL=<URL đó>`, `TIKTOK_SHEET_SECRET=<giống SECRET trong script>`, chạy `docker compose up -d`. Tab 8 bấm **Thử Google Sheet**.
+4. Trên server, `.env`: `TIKTOK_SHEET_URL=<URL đó>`, `TIKTOK_SHEET_SECRET=<giống SECRET trong script>`, chạy `docker compose up -d`. Tab 8 bấm **Lấy lịch từ Google Sheet**: hiện đủ các dòng là đã nối được.
 - Link và mã bí mật chỉ để trong `.env`, tool không ghi ra nhật ký. Sheet lỗi / mất mạng thì việc đăng vẫn chạy, chỉ không điền được. Sửa script thì phải *Triển khai → Quản lý các bản triển khai → Sửa → Phiên bản mới* thì mới có hiệu lực.
 
 ### Lồng thuyết minh tiếng Việt (bản máy tính)

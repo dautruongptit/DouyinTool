@@ -1036,6 +1036,14 @@ def tiktok_login():
     return {"ok": True}
 
 
+@app.post("/api/tiktok/login/check")
+def tiktok_login_check():
+    _busy_guard()
+    if not tiktok_lich.check_login():
+        _busy_guard()
+    return {"ok": True}
+
+
 @app.post("/api/tiktok/telegram")
 def tiktok_telegram_test():
     try:
@@ -1053,14 +1061,6 @@ def tiktok_sync():
     if snap is None:
         raise HTTPException(409, "Chưa nối Google Sheet (TIKTOK_SHEET_URL), hoặc đang đăng dở một video: thử lại sau.")
     return snap
-
-
-@app.post("/api/tiktok/sheet")
-def tiktok_sheet_test():
-    try:
-        return {"message": tiktok_lich.sheet_test()}
-    except RuntimeError as e:
-        raise HTTPException(400, str(e))
 
 
 @app.post("/api/tiktok/clear")

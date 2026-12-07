@@ -52,7 +52,8 @@ class Telegram:
             code = body.get("error_code")
             why = {401: "Token bot sai (lấy lại ở @BotFather).",
                    403: "Bot bị chặn hoặc chưa được thêm vào nhóm: mở chat với bot, bấm Start / thêm bot vào nhóm.",
-                   400: "Chat ID sai, hoặc chưa nhắn /start cho bot."}.get(code, "")
+                   400: "Chat ID sai, hoặc chưa nhắn /start cho bot (Id đúng: nhắn @userinfobot để lấy; số của "
+                        "nhóm bắt đầu bằng -100)."}.get(code, "")
             raise RuntimeError(f"Telegram báo lỗi: {why} ({code}: {desc[:150]})".replace(":  (", ": ("))
         return body.get("result")
 
@@ -60,6 +61,11 @@ class Telegram:
         """Gửi tin (kèm ảnh nếu có). Lỗi thì ném RuntimeError (đã che token)."""
         if not self.chat_id:
             raise RuntimeError("Chưa có TELEGRAM_CHAT_ID trong .env.")
+        if self.chat_id == self.token.split(":", 1)[0]:          # lỗi hay gặp: chép số đầu token (số của chính bot)
+            raise RuntimeError("TELEGRAM_CHAT_ID đang là số của chính bot (phần trước dấu ':' trong token). Cần số Id "
+                               "của BẠN: nhắn @userinfobot trên Telegram để lấy.")
+        if not self.chat_id.lstrip("-").isdigit() and not self.chat_id.startswith("@"):
+            raise RuntimeError(f"TELEGRAM_CHAT_ID phải là một dãy số (ví dụ 123456789), đang là '{self.chat_id[:30]}'.")
         text = str(text or "")[:TEXT_MAX]
         if photo and Path(photo).is_file():
             with open(photo, "rb") as f:

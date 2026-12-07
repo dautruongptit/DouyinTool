@@ -372,9 +372,9 @@
     <div class="muted">Đăng video lên trang TikTok của bạn theo lịch trong file Excel: mỗi dòng một video (thời gian đăng, tiêu đề, hashtag, thư mục video trong media, ai được xem). Server tự thao tác trên TikTok Studio bằng Chrome trên màn hình ảo; trang web này đóng cũng vẫn đăng. Chỉ đăng video của bạn hoặc đã được tác giả đồng ý.</div>
     <div class="btns">
       <button id="tk_login">Đăng nhập TikTok</button>
+      <button id="tk_check">Kiểm tra đăng nhập TikTok</button>
       <button id="tk_novnc">Mở màn hình Chrome</button>
       <button id="tk_tg">Gửi thử Telegram</button>
-      <button id="tk_sheet">Thử Google Sheet</button>
       <span id="tk_login_info" class="muted"></span>
     </div>
     <div class="btns">
@@ -455,7 +455,7 @@
 <div id="vnc_modal" class="modal hidden">
   <div class="modal-box">
     <div class="modal-head">
-      <span>Màn hình Chrome (đăng nhập / giải captcha Douyin)</span>
+      <span>Màn hình Chrome (đăng nhập / giải captcha Douyin) <span class="muted">— màn hình đen là lúc không có việc nào mở Chrome (bình thường). Muốn đăng nhập TikTok: bấm “Đăng nhập TikTok” trước rồi mới mở màn hình này.</span></span>
       <button id="vnc_close">Đóng</button>
     </div>
     <iframe id="vnc_frame" src="about:blank"></iframe>
