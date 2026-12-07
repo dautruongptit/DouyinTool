@@ -970,6 +970,16 @@ class PlanRun(BaseModel):
     on: bool
 
 
+class PlanMake(BaseModel):
+    folder: str                   # thư mục kênh trong media (hoặc đường dẫn đầy đủ trên máy chủ)
+    start: str = ""               # ngày bắt đầu YYYY-MM-DD, trống = hôm nay
+    times: str = "06:00-06:30, 10:30-11:00, 18:45-19:15"   # giờ đăng mỗi ngày (khoảng giờ: bốc ngẫu nhiên)
+    tags: str = ""                # hashtag chung thêm vào mọi video
+    privacy: str = ""
+    translate: bool = True
+    limit: int = 0
+
+
 @app.get("/api/tiktok/template")
 def tiktok_template():
     f = tiktokplan.make_template(tiktok.FOLDER / "mau_lich_dang_tiktok.xlsx")
@@ -1033,10 +1043,44 @@ def tiktok_telegram_test():
         raise HTTPException(400, str(e))
 
 
+@app.post("/api/tiktok/sheet")
+def tiktok_sheet_test():
+    try:
+        return {"message": tiktok_lich.sheet_test()}
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+
+
 @app.post("/api/tiktok/clear")
 def tiktok_clear():
     tiktok_lich.clear()
     return tiktok_lich.snapshot()
+
+
+@app.post("/api/tiktok/make")
+def tiktok_make(req: PlanMake):
+    _busy_guard()
+    try:
+        start = datetime.strptime(req.start.strip(), "%Y-%m-%d").replace(tzinfo=tiktokplan.TZ) if req.start.strip()             else tiktokplan.now()
+    except ValueError:
+        raise HTTPException(400, "Ngày bắt đầu không đọc được.")
+    try:
+        job = tiktok_lich.make(req.folder, start, [t for t in req.times.replace(";", ",").split(",") if t.strip()],
+                               req.tags, req.privacy, req.translate, max(0, req.limit))
+    except ValueError as e:
+        raise HTTPException(400, str(e) or "Đường dẫn không hợp lệ.")
+    if not job:
+        _busy_guard()
+    return {"ok": True}
+
+
+@app.get("/api/tiktok/made")
+def tiktok_made():
+    f = tiktok.FOLDER / "lich_tu_thu_muc.xlsx"
+    if not f.is_file():
+        raise HTTPException(404, "Chưa tạo lịch từ thư mục.")
+    return FileResponse(f, media_type=XLSX, filename=f"lich_tiktok_tu_thu_muc_{datetime.now():%Y%m%d_%H%M}.xlsx",
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/tiktok/export")

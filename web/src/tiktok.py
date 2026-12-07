@@ -1,12 +1,13 @@
 """Tab "8. Đăng TikTok" của bản web: lịch đăng từ file Excel, tới giờ thì đăng qua Chrome trên màn ảo (Xvfb).
 Nghiệp vụ ở douyin_core.tiktokplan (đọc / kiểm tra lịch) và douyin_core.tiktokpost (thao tác TikTok Studio).
 Mỗi lần đăng là một job của JobManager (log, tiến độ, Dừng như các việc khác); đang có việc nặng thì chờ tới lượt."""
+import os
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
-from douyin_core import telegram, tiktokplan as tp
+from douyin_core import sheetreport, telegram, tiktokplan as tp
 from douyin_core import tiktokpost
 
 from . import config, store
@@ -18,11 +19,14 @@ TICK = 20                                             # giây giữa hai lần x
 
 
 def resolve(text):
-    """Ô 'Thư mục video' -> đường dẫn trong /data/media (chặn thoát ra ngoài)."""
-    text = str(text).strip().replace("\\", "/")
-    base = str(config.MEDIA_DIR.resolve()).replace("\\", "/")
-    if text.startswith(base):                         # chép cả đường dẫn đầy đủ trên server cũng nhận
-        text = text[len(base):]
+    """Ô 'Thư mục video' -> đường dẫn trong /data/media (chặn thoát ra ngoài). Nhận cả đường dẫn đầy đủ trong
+    container (/data/media/...) lẫn đường dẫn trên máy chủ (HOST_MEDIA_PATH, ví dụ /media/mos/PhotoStorage/...)."""
+    text = str(text).strip().strip('"').replace("\\", "/")
+    for base in (str(config.MEDIA_DIR.resolve()), os.environ.get("HOST_MEDIA_PATH", "")):
+        base = base.replace("\\", "/").rstrip("/")
+        if base and (text == base or text.startswith(base + "/")):
+            text = text[len(base):]
+            break
     return store.safe_media_path(text.lstrip("/"))
 
 
@@ -35,7 +39,8 @@ def relative(path):
 
 
 class Scheduler:
-    def __init__(self, folder=FOLDER, profile=PROFILE, jobs=manager, clock=tp.now, studio=tiktokpost.Studio, bot=None):
+    def __init__(self, folder=FOLDER, profile=PROFILE, jobs=manager, clock=tp.now, studio=tiktokpost.Studio, bot=None,
+                 sheet=None):
         self.store = tp.Store(folder)
         self.profile, self.jobs, self.clock, self.Studio = profile, jobs, clock, studio
         self.lock = threading.Lock()
@@ -43,6 +48,8 @@ class Scheduler:
         self.message = ""
         self.bot = bot if bot is not None else telegram.Telegram.from_env()     # báo kết quả về Telegram (nếu cài)
         self.notify = telegram.notifier(self.bot, lambda m: setattr(self, "message", m))
+        self.sheet = sheet if sheet is not None else sheetreport.SheetReport.from_env()   # ghi kết quả vào Google Sheet
+        self.write_sheet = sheetreport.reporter(self.sheet, lambda m: setattr(self, "message", m))
 
     def _about(self, item):
         """Mấy dòng mô tả một video cho tin nhắn Telegram."""
@@ -73,8 +80,8 @@ class Scheduler:
                                  status=i["status"], note=i.get("note", "")))
             nxt = tp.upcoming(self.data["rows"])
             count = {s: sum(1 for i in self.data["rows"] if i["status"] == s) for s in
-                     (tp.WAIT, tp.DONE, tp.ERROR, tp.FAIL, tp.MISSED)}
-            return dict(rows=rows, running=self.data["running"], file=self.data.get("file", ""), telegram=self.bot.state(),
+                     (tp.WAIT, tp.DONE, tp.ERROR, tp.FAIL, tp.MISSED, tp.SKIP)}
+            return dict(rows=rows, running=self.data["running"], file=self.data.get("file", ""), telegram=self.bot.state(), sheet=self.sheet.state(),
                         loaded=self.data.get("loaded", ""), message=self.message, count=count,
                         next=tp.show_time(datetime.fromisoformat(nxt["when"])) if nxt else "",
                         now=tp.show_time(self.clock()), logged_in=self.profile.is_dir())
@@ -110,21 +117,64 @@ class Scheduler:
             self.store.save(self.data)
             late = [i for i in self.data["rows"] if i["status"] == tp.MISSED and i["line"] not in missed]
         for i in late:
+            self.write_sheet(i, tp.MISSED, i.get("note", ""))
             self.notify(f"⚠️ Lỡ giờ đăng TikTok (dòng {i['line']}, hẹn {tp.show_time(datetime.fromisoformat(i['when']))}): "
                         f"không tự đăng nữa, vào tab 8 bấm 'Đăng ngay' nếu vẫn muốn.\n{self._about(i)}")
-        with self.lock:
-            if not item or self.jobs.busy():
-                return None
+        if self.jobs.busy():
+            return None
+        if not item:
+            item = self._revived()
+        elif self._ask_sheet(item) is False:                  # vừa bỏ tích "Tự động đăng" trên Google Sheet
+            self._skip(item)
+            return None
+        if not item:
+            return None
         try:
             return self.post(item["line"])
         except RuntimeError:                                  # vừa có việc khác chen vào: lần sau đăng
             return None
 
+    def _ask_sheet(self, item):
+        """Hỏi ô 'Tự động đăng' của dòng này trên Google Sheet ngay trước giờ đăng. -> True / False / None (chưa nối
+        Sheet, dòng không có ô đó, hoặc lỗi: theo file đã tải lên)."""
+        if not self.sheet.configured:
+            return None
+        try:
+            return self.sheet.check(item)
+        except Exception as e:
+            self.message = f"Không hỏi được Google Sheet (đăng theo file đã tải lên): {e}"
+            return None
+
+    def _skip(self, item):
+        with self.lock:
+            item["auto"] = False
+        self._set(item["line"], tp.SKIP, tp.SKIP_NOTE)
+        self.notify(f"⏭ Không đăng (dòng {item['line']}, hẹn {tp.show_time(datetime.fromisoformat(item['when']))}): "
+                    f"đã bỏ tích 'Tự động đăng'.\n{self._about(item)}")
+
+    def _revived(self):
+        """Dòng 'Không đăng' tới giờ mà trên Sheet đã tích lại 'Tự động đăng' -> chuyển về chờ đăng (hỏi mỗi dòng 1 lần)."""
+        if not self.sheet.configured:
+            return None
+        at = self.clock()
+        with self.lock:
+            due = [i for i in self.data["rows"] if i["status"] == tp.SKIP and i.get("when") and not i.get("asked")
+                   and i.get("video") and not i.get("problems")
+                   and timedelta(0) <= at - datetime.fromisoformat(i["when"]) <= tp.LATE]
+        for item in due:
+            item["asked"] = True
+            if self._ask_sheet(item):
+                with self.lock:
+                    item["auto"], item["status"], item["note"] = True, tp.WAIT, ""
+                    self.store.save(self.data)
+                return item
+        return None
+
     def post(self, line, now_=False):
         """Bắt đầu job đăng dòng `line`. now_: bấm 'Đăng ngay' (không chờ giờ)."""
         with self.lock:
             item = next((i for i in self.data["rows"] if i["line"] == line), None)
-            if not item or item["status"] not in ((tp.WAIT, tp.FAIL, tp.MISSED) if now_ else (tp.WAIT,)):
+            if not item or item["status"] not in ((tp.WAIT, tp.FAIL, tp.MISSED, tp.SKIP) if now_ else (tp.WAIT,)):
                 raise RuntimeError("Dòng này không ở trạng thái chờ đăng.")
             if not item.get("video"):
                 raise RuntimeError("Dòng này chưa có video hợp lệ.")
@@ -139,10 +189,14 @@ class Scheduler:
 
     def _set(self, line, status, note):
         with self.lock:
+            hit = None
             for i in self.data["rows"]:
                 if i["line"] == line:
                     i["status"], i["note"] = status, note
+                    hit = dict(i)
             self.store.save(self.data)
+        if hit and status in (tp.DONE, tp.FAIL, tp.MISSED, tp.SKIP):
+            self.write_sheet(hit, status, note)
 
     def _run(self, job, line):
         item = next(i for i in self.data["rows"] if i["line"] == line)
@@ -153,7 +207,11 @@ class Scheduler:
             with self.Studio(self.profile, job.log, job.stop, channel=config.BROWSER_CHANNEL,
                              dump_dir=FOLDER / "loi", login_wait=30) as s:
                 try:
-                    how = s.post(item["video"], item["caption"], item["privacy"] or None, auto_post=True)
+                    how = s.post(item["video"], item["caption"], item["privacy"] or None, auto_post=True,
+                                 cover=item.get("cover") or None)
+                    tags = " ".join(getattr(s, "used_tags", None) or [])   # hashtag thật sự đã chọn trên TikTok
+                    cover_note = "" if not item.get("cover") or getattr(s, "cover_ok", True) is not False else \
+                        " Chưa đặt được ảnh bìa (TikTok tự chọn bìa)."
                 except Exception:
                     try:                                      # ảnh màn hình lúc lỗi: gửi kèm tin Telegram
                         shot["path"] = s.dump(f"dong_{line}")
@@ -179,14 +237,39 @@ class Scheduler:
             raise
         self.store.remember(item["video"], item)
         self._set(line, tp.DONE, f"Đã đăng lúc {tp.show_time(self.clock())}" +
-                  ("" if how == "posted" else " (bạn tự bấm Đăng)"))
+                  ("" if how == "posted" else " (bạn tự bấm Đăng)") + (f". Hashtag đã chọn: {tags}" if tags else "") + cover_note)
         with self.lock:
             left = sum(1 for i in self.data["rows"] if i["status"] == tp.WAIT)
             nxt = tp.upcoming(self.data["rows"])
         tail = (f"Còn {left} video chờ, kế tiếp lúc {tp.show_time(datetime.fromisoformat(nxt['when']))}." if nxt
                 else "🏁 Đã đăng hết lịch.")
-        self.notify(f"✅ Đã đăng TikTok (dòng {line}) lúc {tp.show_time(self.clock())}\n{self._about(item)}\n{tail}")
+        used = (f"\n#️⃣ Hashtag đã chọn: {tags}" if tags else "") + (f"\n🖼{cover_note}" if cover_note else "")
+        self.notify(f"✅ Đã đăng TikTok (dòng {line}) lúc {tp.show_time(self.clock())}\n{self._about(item)}{used}\n{tail}")
         return dict(message=f"Đã đăng dòng {line} lên TikTok.")
+
+    def make(self, folder, start, times, tags="", privacy="", translate=True, limit=0, load=True):
+        """Job 'Tạo lịch từ thư mục': đọc tiêu đề gốc của từng video, dịch sang tiếng Việt, xếp giờ đăng, ghi file
+        Excel (tải về được) và nạp luôn vào bảng (chưa chạy) nếu lịch đang không chạy."""
+        path = resolve(folder)
+        out = FOLDER / "lich_tu_thu_muc.xlsx"
+        with self.lock:
+            if self.data["running"]:
+                load = False
+
+        def fn(job):
+            cfg = dict(folder=path, out=out, rel=relative, start=start, times=times, tags=tags, privacy=privacy,
+                       translate=translate, limit=limit, known_file=config.APP_DIR / "hashtags.json",
+                       api_key=os.environ.get("ANTHROPIC_API_KEY", ""), clock=self.clock(),
+                       skip=set(self.store.history()))
+            res = tp.make_plan(cfg, job.log, job.prog, job.stop)
+            msg = f"Đã tạo lịch {res['count']} video ({res['first']} → {res['last']})."
+            if load:
+                self.load_excel(out, f"Tạo từ thư mục {relative(path)}")
+                job.log("Đã nạp lịch vào bảng ở tab 8 (chưa chạy). Xem lại, sửa nếu cần rồi bấm 'Bắt đầu chạy lịch'.")
+            else:
+                job.log("Lịch đang chạy nên chưa nạp lịch mới: bấm 'Tải lịch vừa tạo' để lấy file Excel.")
+            return dict(message=msg)
+        return self.jobs.start("Tạo lịch TikTok từ thư mục", fn)
 
     def telegram_test(self):
         """Nút 'Gửi thử Telegram': gửi một tin thử; thiếu chat id thì liệt kê các chat vừa nhắn cho bot."""
@@ -204,6 +287,15 @@ class Scheduler:
         self.bot.send(f"🔔 Tin thử từ Douyin Tool (tab Đăng TikTok) lúc {tp.show_time(self.clock())}. Từ nay mỗi lần "
                       f"đăng xong / lỗi / lỡ giờ sẽ báo về đây.")
         return "Đã gửi tin thử. Mở Telegram xem đã nhận chưa."
+
+    def sheet_test(self):
+        """Nút 'Thử Google Sheet': kiểm tra link Apps Script + mã bí mật (không ghi gì vào Sheet)."""
+        state = self.sheet.state()
+        if state == "off":
+            raise RuntimeError("Chưa cài Google Sheet: thêm TIKTOK_SHEET_URL và TIKTOK_SHEET_SECRET vào file .env trên "
+                               "server rồi chạy lại 'docker compose up -d' (xem hướng dẫn tab 8).")
+        name, rows = self.sheet.ping()
+        return f"Đã nối được Google Sheet: trang '{name}', {rows} dòng. Từ nay đăng xong / lỗi / lỡ giờ sẽ tự điền cột Trạng thái."
 
     def login(self):
         """Job mở Chrome tới TikTok Studio, chờ bạn đăng nhập qua 'Màn hình Chrome' (tối đa 10 phút)."""

@@ -12,7 +12,10 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}      # để trống = dịch tiêu đề bằng Google miễn phí
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}    # báo kết quả đăng TikTok; để trống = không báo
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - TIKTOK_SHEET_URL=${TIKTOK_SHEET_URL:-}        # link Apps Script: ghi kết quả đăng vào Google Sheet
+      - TIKTOK_SHEET_SECRET=${TIKTOK_SHEET_SECRET:-}
       - TIKTOK_TZ_OFFSET=${TIKTOK_TZ_OFFSET:-7}       # giờ trong file lịch đăng TikTok (Việt Nam = 7)
+      - HOST_MEDIA_PATH=${MEDIA_PATH}                # để tab 8 nhận cả đường dẫn đầy đủ trên máy chủ
       - ADMIN_USER=${ADMIN_USER:-}                    # để trống = tài khoản mặc định
       - ADMIN_PASSWORD_HASH=${ADMIN_PASSWORD_HASH:-}  # chuỗi băm, tạo bằng: python -m web.auth
       - DOUYIN_TOOL_DATA_DIR=/data        # core (app_data_dir) đọc biến này

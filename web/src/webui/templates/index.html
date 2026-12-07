@@ -374,6 +374,7 @@
       <button id="tk_login">Đăng nhập TikTok</button>
       <button id="tk_novnc">Mở màn hình Chrome</button>
       <button id="tk_tg">Gửi thử Telegram</button>
+      <button id="tk_sheet">Thử Google Sheet</button>
       <span id="tk_login_info" class="muted"></span>
     </div>
     <div class="btns">
@@ -381,6 +382,23 @@
       <label class="chk">File lịch đăng (.xlsx) <input id="tk_file" type="file" accept=".xlsx"></label>
       <button id="tk_upload" class="primary">Tải lên và kiểm tra</button>
     </div>
+    <details class="tk-make">
+      <summary>Chưa có tiêu đề / hashtag? Tạo lịch tự động từ thư mục video</summary>
+      <div class="muted">Tool lấy tiêu đề gốc Douyin của từng video (file .txt cạnh video, không có thì tên file), dịch sang tiếng Việt, đổi hashtag gốc sang hashtag tiếng Việt, rồi xếp giờ đăng theo ngày. Lịch tạo xong được nạp vào bảng bên dưới (chưa chạy) để bạn xem lại; muốn sửa tiêu đề thì bấm “Tải lịch vừa tạo”, sửa trong Excel rồi tải lên lại.</div>
+      <div class="tk-form">
+        <label>Thư mục video <input id="tk_m_folder" type="text" placeholder="Healer_4297359195636756_Healer5260 hoặc /media/mos/PhotoStorage/..."></label>
+        <label>Ngày bắt đầu <input id="tk_m_start" type="date"></label>
+        <label>Giờ đăng mỗi ngày (giờ cố định, hoặc khoảng giờ: mỗi ngày tool bốc ngẫu nhiên một phút trong khoảng) <input id="tk_m_times" type="text" value="06:00-06:30, 10:30-11:00, 18:45-19:15"></label>
+        <label>Hashtag chung <input id="tk_m_tags" type="text" placeholder="#hoathinh #nimokids"></label>
+        <label>Ai được xem <select id="tk_m_privacy"><option value="">Theo mặc định</option><option>Công khai</option><option>Bạn bè</option><option>Chỉ mình tôi</option></select></label>
+        <label>Số video tối đa <input id="tk_m_limit" type="number" min="0" value="0" title="0 = tất cả"></label>
+        <label class="chk"><input id="tk_m_translate" type="checkbox" checked> Dịch tiêu đề, hashtag sang tiếng Việt</label>
+      </div>
+      <div class="btns">
+        <button id="tk_make" class="primary">Tạo lịch</button>
+        <button id="tk_made">Tải lịch vừa tạo</button>
+      </div>
+    </details>
     <div id="tk_summary" class="s-result" aria-live="polite"></div>
     <div class="btns">
       <button id="tk_start" class="primary">Bắt đầu chạy lịch</button>

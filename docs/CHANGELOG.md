@@ -19,6 +19,23 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 6.7.0
+
+**Thêm**
+- [Lõi][Web] Tab 8 **Tạo lịch tự động từ thư mục video**: chưa có tiêu đề / hashtag thì tool lấy tiêu đề gốc Douyin của từng video (file `.txt` / `.json` cạnh video, rồi file báo cáo kênh `bao_cao_*.xlsx` trong thư mục, không có thì tên file; bỏ dấu `@`), dịch sang tiếng Việt, đổi hashtag gốc sang hashtag tiếng Việt, cộng hashtag chung, xếp giờ đăng theo các giờ trong ngày bạn chọn (hoặc khoảng giờ, ví dụ `18:45-19:15`: mỗi ngày bốc ngẫu nhiên một phút); nạp luôn vào bảng (chưa chạy) và tải về được file Excel để sửa. Bỏ qua video đã đăng. (`tiktokplan.make_plan`)
+- [Lõi] File lịch có thêm cột không bắt buộc *Tiêu đề gốc* (chỉ để đối chiếu).
+- [Lõi] Tạo lịch: tiêu đề trùng nhau được đánh số *P1, P2, P3...* theo thứ tự đăng.
+- [Lõi][Web] Khi gõ hashtag trên TikTok Studio, tool chọn gợi ý có **nhiều lượt xem / bài đăng nhất** cùng gốc chữ đã gõ (không đọc được số thì giữ như đã gõ); hashtag đã chọn ghi vào *Ghi chú* và tin Telegram. (`tiktokpost.pick_tag`)
+
+- [Lõi][Web] Tab 8 **ghi kết quả vào Google Sheet** lịch đăng (cột *Trạng thái*, *Ghi chú*) qua Google Apps Script dán sẵn (`douyin_core/apps_script_lich_tiktok.gs`); cấu hình `TIKTOK_SHEET_URL`, `TIKTOK_SHEET_SECRET`; nút *Thử Google Sheet*. (`sheetreport.py`)
+- [Lõi][Web] Cột **Tự động đăng** (ô tích) trong lịch: bỏ tích thì không đăng dòng đó (trạng thái *Không đăng*, báo Telegram ⏭); nối Google Sheet thì ngay trước giờ đăng tool hỏi lại ô trên Sheet (bỏ / tích lại lúc nào cũng được). `report.write_xlsx` ghi được ô đúng/sai.
+- [Lõi][Web] **Ảnh bìa khi đăng TikTok:** tự tìm `thumbnails/<tên video>.png` và tải lên làm bìa (`tiktokplan.find_cover`, `tiktokpost.set_cover`); không đặt được thì vẫn đăng và ghi chú lại.
+**Thay đổi**
+- [Lõi] Hashtag trong lịch đăng viết **không dấu** (`#HoatHinh`, `#ChuaLanh`).
+
+**Thay đổi**
+- [Web] Cột *Thư mục video* nhận cả đường dẫn đầy đủ trên máy chủ (`/media/mos/PhotoStorage/...`, biến `HOST_MEDIA_PATH` trong docker-compose tự lấy từ `MEDIA_PATH`).
+
 ## 6.6.0
 
 **Thêm**

@@ -123,6 +123,8 @@ def _letter(i):
 def _cell(ref, value, bold):
     if value is None or value == "":
         return ""
+    if isinstance(value, bool):                                  # ô đúng/sai (Google Trang tính hiện TRUE / FALSE)
+        return f'<c r="{ref}" t="b"><v>{int(value)}</v></c>'
     if isinstance(value, (int, float)):
         return f'<c r="{ref}" s="2"><v>{value}</v></c>'
     text = escape(_BAD_XML.sub("", str(value))[:32000])

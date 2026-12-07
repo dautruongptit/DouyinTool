@@ -9,11 +9,12 @@ import types
 import unittest
 import zipfile
 from datetime import datetime, timedelta
+from pathlib import Path
 from unittest import mock
 
 from chung import GOC, CoThuMucTam
 
-from douyin_core import report, telegram, tiktokplan as tp, tiktokpost
+from douyin_core import report, sheetreport, telegram, tiktokplan as tp, tiktokpost
 
 _du_lieu = tempfile.mkdtemp(prefix="dt_tiktok_")
 atexit.register(shutil.rmtree, _du_lieu, True)
@@ -43,7 +44,18 @@ class DocO(unittest.TestCase):
             self.assertIsNone(tp.parse_time(o), o)
 
     def test_hashtag_va_chu_thich(self):
-        self.assertEqual(tp.hashtags("vui nhộn, #hoathinh love #HoatHinh"), ["#vui", "#nhộn", "#hoathinh", "#love"])
+        self.assertEqual(tp.hashtags("vui nhộn, #hoathinh love #HoatHinh"), ["#vui", "#nhon", "#hoathinh", "#love"])
+        self.assertEqual(tp.hashtags("#HoạtHình #ĐángYêuBùngNổ"), ["#HoatHinh", "#DangYeuBungNo"])
+
+    def test_chon_hashtag_nhieu_luot_xem(self):
+        for chu, so in (("#hoathinh 12.5M views", 12_500_000), ("#hoathinh\n1,2 Tr lượt xem", 1_200_000),
+                        ("#hoathinh · 345 bài đăng", 345), ("#hoathinh 12,345 views", 12_345),
+                        ("#hoathinh 3 tỷ lượt xem", 3_000_000_000), ("#hoathinh2024", 0)):
+            self.assertEqual(tiktokpost.parse_count(chu), so, chu)
+        goi_y = [(0, "#hoathinh", "#hoathinh 2M views"), (1, "#hoathinhvui", "#hoathinhvui 5.1M views"),
+                 (2, "#meme", "#meme 9B views"), (3, "#hoathinh2024", "#hoathinh2024")]
+        self.assertEqual(tiktokpost.best_tag("#HoatHinh", goi_y), (1, "#hoathinhvui"))     # không đổi sang #meme
+        self.assertIsNone(tiktokpost.best_tag("#DangYeu", goi_y))
         self.assertEqual(tp.caption("Bé  học #love", "love, hoathinh"), "Bé học #love #hoathinh")
 
     def test_chon_video_trong_thu_muc(self):
@@ -79,7 +91,9 @@ class KiemTraLich(CoThuMucTam):
     def test_file_mau_doc_lai_duoc(self):
         dong = tp.read_plan(tp.make_template(self.tam / "mau.xlsx"), lambda t: self.tam / t)
         self.assertEqual(len(dong), 2)
-        self.assertTrue(all(d["status"] == tp.ERROR and "Không thấy" in d["note"] for d in dong))
+        self.assertEqual(dong[0]["status"], tp.ERROR)
+        self.assertIn("Không thấy", dong[0]["note"])
+        self.assertEqual((dong[1]["status"], dong[1]["auto"]), (tp.SKIP, False))     # dòng mẫu bỏ tích Tự động đăng
 
     def test_bao_loi_tung_dong(self):
         dong = self.doc([
@@ -101,7 +115,7 @@ class KiemTraLich(CoThuMucTam):
     def test_video_da_dang_thi_bo_qua(self):
         video = self.tam / "media" / "kenh" / "v3.mp4"
         dong = self.doc([[1, "2026-12-07 20:00", "a", "", "kenh/v3.mp4", ""],
-                         [2, "2026-12-07 21:00", "b", "", "kenh/v2", "", "Đã đăng", "hôm qua"]],
+                         [2, "2026-12-07 21:00", "b", "", "kenh/v2", "", True, "Đã đăng", "hôm qua"]],
                         {tp.video_key(video): dict(time="2026-12-06 10:00")})
         self.assertEqual([d["status"] for d in dong], [tp.DONE, tp.DONE])
 
@@ -123,7 +137,18 @@ class KiemTraLich(CoThuMucTam):
         dong = self.doc([[1, "2026-12-07 20:00", "a", "#x", "kenh/v1", ""]])
         dong[0]["status"], dong[0]["note"] = tp.DONE, "Đã đăng lúc 20:00"
         lai = report.read_xlsx(tp.export(dong, self.tam / "kq.xlsx"))
-        self.assertEqual(lai[1][6:8], [tp.DONE, "Đã đăng lúc 20:00"])
+        self.assertEqual(lai[1][6:9], [True, tp.DONE, "Đã đăng lúc 20:00"])
+
+
+    def test_bo_tich_tu_dong_dang(self):
+        dong = self.doc([[1, "2026-12-07 20:00", "a", "", "kenh/v3.mp4", "Mọi người", False],
+                         [2, "2026-12-07 17:00", "b", "", "kenh/v2", "", "Không"],              # quá giờ: không báo lỗi
+                         [3, "2026-12-07 21:00", "c", "", "kenh/v1", "", "có"]])
+        self.assertEqual([d["status"] for d in dong], [tp.SKIP, tp.SKIP, tp.WAIT])
+        self.assertEqual(dong[0]["privacy"], "PUBLIC_TO_EVERYONE")
+        self.assertEqual(tp.next_due(dong, BAY_GIO + timedelta(hours=3))["line"], 4)
+        self.assertEqual([tp.auto_on(v) for v in (None, "", True, "x", "TRUE", False, "FALSE", "bỏ", 0)],
+                         [True, True, True, True, True, False, False, False, False])
 
 
 class DocExcelThat(CoThuMucTam):
@@ -152,6 +177,115 @@ class DocExcelThat(CoThuMucTam):
             report.read_xlsx(self.tam / "hong.xlsx")
 
 
+def dich_gia(texts, log, prog, stop, post=None):
+    return ["VI " + t for t in texts]
+
+
+class TaoLichTuThuMuc(CoThuMucTam):
+    """Thư mục kênh chưa có tiêu đề / hashtag: tool tự lấy tiêu đề gốc, dịch, xếp giờ."""
+
+    def setUp(self):
+        super().setUp()
+        k = "media/Healer_1"
+        self.ghi(f"{k}/20230309_7208456708883107072_把有趣的事.mp4", b"1")
+        self.ghi(f"{k}/20230309_7208456708883107072_把有趣的事.txt",
+                 "把有趣的事分享给想分享的人 #快乐 #动画\n\nhttps://www.douyin.com/video/7208456708883107072\n")
+        self.ghi(f"{k}/20230101_7100000000000000001_小猫.mp4", b"22")
+        self.ghi(f"{k}/20230101_7100000000000000001_小猫_vi_thuyetminh.mp4", b"333")
+        self.ghi(f"{k}/20230505_7300000000000000002_老虎/20230505_7300000000000000002_老虎.mp4", b"4444")
+        self.ghi(f"{k}/20230505_7300000000000000002_老虎/20230505_7300000000000000002_老虎.json",
+                 '{"desc": "老虎来了 #老虎"}'.encode())
+        self.ghi(f"{k}/links.txt", b"x")
+        self.kenh = self.tam / k
+        for vi_tri in (mock.patch("douyin_core.translate.google_translate", dich_gia),
+                       mock.patch("douyin_core.hashtags.google_translate", dich_gia)):
+            vi_tri.start()
+            self.addCleanup(vi_tri.stop)
+
+    def cfg(self, **them):
+        cfg = dict(folder=self.kenh, out=self.tam / "lich.xlsx", rel=lambda p: p.relative_to(self.tam / "media").as_posix(),
+                   start=BAY_GIO, times=["19:30", "11:30"], tags="nimokids", privacy="Chỉ mình tôi", translate=True,
+                   known_file=self.tam / "hashtags.json", clock=BAY_GIO)
+        cfg.update(them)
+        return cfg
+
+    def test_lay_tieu_de_goc_dich_va_xep_gio(self):
+        import threading
+        kq = tp.make_plan(self.cfg(), self.log, self.prog, threading.Event())
+        self.assertEqual(kq["count"], 3)
+        dong = report.read_xlsx(kq["file"])
+        self.assertEqual(dong[0], tp.COLUMNS)
+        gio = [d[1] for d in dong[1:]]
+        self.assertEqual(gio, ["2026-12-07 19:30", "2026-12-08 11:30", "2026-12-08 19:30"])    # 11:30 hôm nay đã qua
+        meo, vui, ho = dong[1:]
+        self.assertEqual(meo[4], "Healer_1/20230101_7100000000000000001_小猫_vi_thuyetminh.mp4")  # lấy bản đã xuất
+        self.assertEqual(meo[2], "VI 小猫")                                                    # không có .txt: tên file
+        self.assertEqual(vui[2], "VI 把有趣的事分享给想分享的人")
+        self.assertEqual(vui[3], "#nimokids #VI快乐 #VI动画")
+        self.assertTrue(vui[6])                                                                 # tự động đăng: có
+        self.assertIn("#快乐", vui[9])                                                          # cột tiêu đề gốc
+        self.assertEqual(ho[4], "Healer_1/20230505_7300000000000000002_老虎")
+        self.assertEqual(ho[2], "VI 老虎来了")
+        self.assertEqual(ho[5], "Chỉ mình tôi")
+        lai = tp.read_plan(kq["file"], lambda t: self.tam / "media" / t, {}, BAY_GIO)           # tải lên lại được
+        self.assertEqual([i["status"] for i in lai], [tp.WAIT] * 3)
+        self.assertTrue(lai[1]["caption"].startswith("VI 把有趣的事分享给想分享的人 #nimokids"))
+
+    def test_khong_dich_bo_qua_video_da_dang_va_gioi_han(self):
+        import threading
+        da_dang = {tp.video_key(self.kenh / "20230101_7100000000000000001_小猫_vi_thuyetminh.mp4")}
+        kq = tp.make_plan(self.cfg(translate=False, skip=da_dang, limit=1), self.log, self.prog, threading.Event())
+        dong = report.read_xlsx(kq["file"])[1:]
+        self.assertEqual(len(dong), 1)
+        self.assertEqual(dong[0][2], "把有趣的事分享给想分享的人")
+        self.assertEqual(dong[0][3], "#nimokids #快乐 #动画")
+
+    def test_bao_loi_de_hieu(self):
+        import threading
+        with self.assertRaises(RuntimeError):
+            tp.make_plan(self.cfg(times=["25:00"]), self.log, self.prog, threading.Event())
+        with self.assertRaises(RuntimeError):
+            tp.make_plan(self.cfg(privacy="ai cũng xem"), self.log, self.prog, threading.Event())
+        with self.assertRaises(RuntimeError):
+            tp.make_plan(self.cfg(folder=self.tam / "khong_co"), self.log, self.prog, threading.Event())
+
+
+    def test_lay_tieu_de_tu_file_bao_cao_kenh_va_bo_dau_a_cong(self):
+        import threading
+        report.write_xlsx(self.kenh / "bao_cao_20261206_210154.xlsx", [("Video", [10] * 3, [
+            ["Tiêu đề", "Hashtag gốc", "ID video"], ["小猫来了@", "#可爱", "7100000000000000001"]])])
+        kq = tp.make_plan(self.cfg(), self.log, self.prog, threading.Event())
+        meo = report.read_xlsx(kq["file"])[1]
+        self.assertEqual(meo[2], "VI 小猫来了")                    # bỏ "@" (gõ vào TikTok sẽ bật khung gắn tên)
+        self.assertEqual(meo[3], "#nimokids #VI可爱")
+
+
+    def test_khoang_gio_ngau_nhien_moi_ngay(self):
+        import random
+        sang = datetime(2026, 12, 7, 0, 0, tzinfo=tp.TZ)
+        g = tp.slots(sang, ["18:45-19:15", "6h-6h30", "10:30 - 11:00"], sang, random.Random(1))
+        gio = [next(g) for _ in range(30)]
+        self.assertEqual(gio, sorted(gio))
+        for n, w in enumerate(gio):
+            phut = w.hour * 60 + w.minute
+            lo, hi = [(360, 390), (630, 660), (1125, 1155)][n % 3]
+            self.assertTrue(lo <= phut <= hi, w)
+            self.assertEqual(w.date(), (sang + timedelta(days=n // 3)).date())
+        self.assertGreater(len({(w.hour, w.minute) for w in gio[::3]}), 1)       # không cố định mỗi ngày
+        for sai in (["19:15-18:45"], ["06:00-07:00", "06:30-08:00"], ["25:00"], []):
+            with self.assertRaises(RuntimeError):
+                next(tp.slots(sang, sai, sang))
+
+
+    def test_tieu_de_trung_thi_them_p1_p2(self):
+        import threading
+        self.ghi("media/Healer_1/20230102_7100000000000000009_小猫.mp4", b"9")
+        kq = tp.make_plan(self.cfg(), self.log, self.prog, threading.Event())
+        tieu_de = [d[2] for d in report.read_xlsx(kq["file"])[1:]]
+        self.assertEqual(tieu_de[:2], ["VI 小猫 P1", "VI 小猫 P2"])
+        self.assertNotIn("P", tieu_de[2])
+
+
 class StudioGia:
     loi = None
     da_dang = []
@@ -165,7 +299,8 @@ class StudioGia:
     def __exit__(self, *a):
         return False
 
-    def post(self, video, caption, privacy, auto_post=True):
+    def post(self, video, caption, privacy, auto_post=True, cover=None):
+        StudioGia.bia = cover
         if StudioGia.loi:
             raise StudioGia.loi
         StudioGia.da_dang.append((os.path.basename(video), caption, privacy))
@@ -258,6 +393,51 @@ class GuiTelegram(CoThuMucTam):
         self.assertIn("Không báo được", ghi[0])
 
 
+class MaySheet:
+    """Giả Apps Script: nhận JSON, trả lời như doPost."""
+
+    def __init__(self, tra):
+        self.tra, self.goi = list(tra), []
+
+    def post(self, url, data=None, headers=None, timeout=None):
+        import json
+        self.goi.append(json.loads(data))
+        tra = self.tra.pop(0)
+        if isinstance(tra, Exception):
+            raise tra
+        return tra
+
+
+URL_SHEET = "https://script.google.com/macros/s/AKfyc_bi_mat_123/exec"
+
+
+class GhiGoogleSheet(CoThuMucTam):
+    def test_ghi_trang_thai_va_khong_lo_ma(self):
+        may = MaySheet([Tra(200, {"ok": True, "sheet": "Lịch đăng", "rows": 1035}), Tra(200, {"ok": True, "row": 5}),
+                        Tra(200, {"ok": False, "error": "Sai mã bí mật (TIKTOK_SHEET_SECRET)"}),
+                        OSError(f"loi mang {URL_SHEET}"), Tra(200, "khong phai json")])
+        sh = sheetreport.SheetReport(URL_SHEET, "ma-rat-bi-mat", session=may)
+        self.assertEqual(sh.state(), "on")
+        self.assertEqual(sh.ping(), ("Lịch đăng", 1035))
+        self.assertEqual(sh.report(dict(folder="kenh/v1", line=5), tp.DONE, "Đã đăng lúc 06:14"), 5)
+        self.assertEqual(may.goi[1], dict(action="report", folder="kenh/v1", line=5, status=tp.DONE,
+                                          note="Đã đăng lúc 06:14", secret="ma-rat-bi-mat"))
+        for _ in range(3):
+            with self.assertRaises(RuntimeError) as loi:
+                sh.report(dict(folder="x", line=2), tp.DONE, "")
+            self.assertNotIn("ma-rat-bi-mat", str(loi.exception))
+            self.assertNotIn("AKfyc", str(loi.exception))
+        with self.assertRaises(RuntimeError):
+            sheetreport.SheetReport("https://vi-du.com/exec", "a", session=may).ping()      # không phải link Apps Script
+        self.assertEqual(sheetreport.SheetReport("", "").state(), "off")
+        nhat_ky = []
+        ghi = sheetreport.reporter(sheetreport.SheetReport(URL_SHEET, "m", session=MaySheet([OSError("x")])),
+                                   nhat_ky.append)
+        self.assertIsNone(ghi(dict(folder="a"), tp.DONE, ""))                              # lỗi không làm hỏng việc chính
+        self.assertEqual(len(nhat_ky), 1)
+        self.assertTrue((Path(sheetreport.__file__).with_name("apps_script_lich_tiktok.gs")).is_file())
+
+
 class ChayLich(CoThuMucTam):
     def setUp(self):
         super().setUp()
@@ -271,8 +451,12 @@ class ChayLich(CoThuMucTam):
         self.gio = [BAY_GIO]
         self.viec = ViecGia()
         self.bot = BotGia()
+        self.sheet = MaySheet([Tra(200, {"ok": True, "row": 2})] * 5)
+        self.sheet.configured, self.sheet.state = True, lambda: "on"
+        self.sheet.report = lambda item, status, note: self.sheet.goi.append(
+            dict(folder=item["folder"], status=status, note=note)) or 2
         self.lich = tiktok.Scheduler(folder=self.tam / "tiktok", profile=self.tam / "profile", jobs=self.viec,
-                                     clock=lambda: self.gio[0], studio=StudioGia, bot=self.bot)
+                                     clock=lambda: self.gio[0], studio=StudioGia, bot=self.bot, sheet=self.sheet)
         f = ghi_lich(self.tam / "lich.xlsx", [[1, "2026-12-07 18:30", "Bé vui", "hoathinh", "kenh/v1", "Chỉ mình tôi"],
                                               [2, "2026-12-07 19:00", "Mèo", "", "kenh/v2.mp4", ""]])
         self.lich.load_excel(f, "lich.xlsx")
@@ -290,12 +474,44 @@ class ChayLich(CoThuMucTam):
         (tin, anh), = self.bot.tin
         self.assertTrue(tin.startswith("✅ Đã đăng TikTok (dòng 2)") and "Bé vui #hoathinh" in tin and "kenh/v1" in tin, tin)
         self.assertIn("Còn 1 video chờ, kế tiếp lúc 19:00 07/12/2026", tin)
+        (ghi,) = self.sheet.goi                                              # điền báo cáo vào Google Sheet
+        self.assertEqual((ghi["folder"], ghi["status"]), ("kenh/v1", tp.DONE))
+        self.assertTrue(ghi["note"].startswith("Đã đăng lúc"))
         self.lich.tick()                                                     # không đăng lại
         self.assertEqual(len(StudioGia.da_dang), 1)
         lai = tiktok.Scheduler(folder=self.tam / "tiktok", profile=self.tam / "profile", jobs=self.viec,
                                clock=lambda: self.gio[0], studio=StudioGia, bot=BotGia())
         self.assertEqual(lai.snapshot()["running"], True)                    # khởi động lại server: lịch còn nguyên
         self.assertEqual(lai.load_excel(self.tam / "lich.xlsx", "lich.xlsx")["rows"][0]["status"], tp.DONE)
+
+    def test_bo_tich_tren_sheet_thi_khong_dang_tich_lai_thi_dang(self):
+        hoi = {"kenh/v1": False, "kenh/v2.mp4": True}
+        self.sheet.check = lambda item: hoi[item["folder"]]
+        self.lich.set_running(True)
+        self.gio[0] = BAY_GIO + timedelta(minutes=31)
+        self.assertIsNone(self.lich.tick())                                  # 18:30: Sheet báo bỏ tích -> không đăng
+        self.assertEqual(self.trang_thai(), [tp.SKIP, tp.WAIT])
+        self.assertEqual(StudioGia.da_dang, [])
+        self.assertTrue(self.bot.tin[-1][0].startswith("⏭ Không đăng (dòng 2"))
+        self.assertEqual(self.sheet.goi[-1]["status"], tp.SKIP)
+        self.lich.recheck()                                                  # kiểm tra lại không đổi về chờ đăng
+        self.assertEqual(self.trang_thai(), [tp.SKIP, tp.WAIT])
+        hoi["kenh/v1"] = True                                                # tích lại trên Sheet (còn trong 60 phút)
+        self.gio[0] = BAY_GIO + timedelta(minutes=35)
+        self.lich.tick()
+        self.assertEqual(self.trang_thai(), [tp.DONE, tp.WAIT])
+        self.assertEqual(len(StudioGia.da_dang), 1)
+
+
+    def test_tim_anh_bia_va_gui_khi_dang(self):
+        self.ghi("media/kenh/thumbnails/v2.png", b"png")
+        self.ghi("media/kenh/v1/thumbnails/v1.png", b"png")                      # bản đã xuất: lấy bìa của bản gốc
+        self.assertEqual(tp.find_cover(self.tam / "media/kenh/v1/v1_vi_thuyetminh.mp4").name, "v1.png")
+        self.assertIsNone(tp.find_cover(self.tam / "media/kenh/khong_co.mp4"))
+        self.lich.recheck()
+        self.lich.post(3, now_=True)
+        self.assertTrue(StudioGia.bia.replace("\\", "/").endswith("kenh/thumbnails/v2.png"), StudioGia.bia)
+
 
     def test_chua_chay_lich_thi_khong_dang(self):
         self.gio[0] = BAY_GIO + timedelta(minutes=40)
@@ -353,13 +569,25 @@ class ChayLich(CoThuMucTam):
         self.lich.post(3, now_=True)
         self.assertEqual(self.trang_thai(), [tp.WAIT, tp.DONE])
         lai = report.read_xlsx(self.lich.export(self.tam / "kq.xlsx"))
-        self.assertEqual([r[6] for r in lai[1:]], [tp.WAIT, tp.DONE])
+        self.assertEqual([r[7] for r in lai[1:]], [tp.WAIT, tp.DONE])
         with self.assertRaises(RuntimeError):
             self.lich.post(3, now_=True)                                     # đã đăng rồi
 
     def test_duong_dan_thoat_ra_ngoai_bi_chan(self):
         f = ghi_lich(self.tam / "x.xlsx", [[1, "2026-12-07 20:00", "a", "", "../../etc", ""]])
         self.assertEqual(self.lich.load_excel(f, "x.xlsx")["rows"][0]["status"], tp.ERROR)
+
+
+    def test_tao_lich_tu_thu_muc_va_duong_dan_may_chu(self):
+        self.ghi("media/Healer_1/20230309_7208456708883107072_小猫.mp4", b"55555")
+        with mock.patch.dict(os.environ, {"HOST_MEDIA_PATH": "/media/mos/PhotoStorage"}),                 mock.patch("douyin_core.translate.google_translate", dich_gia):
+            self.assertEqual(tiktok.resolve("/media/mos/PhotoStorage/Healer_1"), (self.tam / "media" / "Healer_1").resolve())
+            job = self.lich.make("/media/mos/PhotoStorage/Healer_1", BAY_GIO, ["20:00"], "nimokids", "Công khai")
+        self.assertEqual(job.status, "done", job.error)
+        d = self.lich.snapshot()
+        self.assertEqual([r["status"] for r in d["rows"]], [tp.WAIT])
+        self.assertEqual(d["rows"][0]["caption"], "VI 小猫 #nimokids")
+        self.assertTrue((self.tam / "tiktok" / "lich_tu_thu_muc.xlsx").is_file())
 
 
 if __name__ == "__main__":

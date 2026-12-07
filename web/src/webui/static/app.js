@@ -1046,6 +1046,7 @@ let tkTimer = null;
 function tkStatusClass(s) {
   if (s === "Đã đăng") return "st-ok";
   if (s === "Chờ đăng" || s === "Đang đăng") return "st-wait";
+  if (s === "Không đăng") return "st-skip";
   return "st-bad";
 }
 
@@ -1054,19 +1055,21 @@ function tkShow(d) {
   const lines = [];
   if (d.file) lines.push("File: <b>" + escapeHtml(d.file) + "</b> (tải lên " + escapeHtml(d.loaded) + ") — " +
     (c["Chờ đăng"] || 0) + " chờ đăng, " + (c["Đã đăng"] || 0) + " đã đăng, " +
-    ((c["Lỗi trong file"] || 0) + (c["Lỗi khi đăng"] || 0) + (c["Lỡ giờ"] || 0)) + " lỗi / lỡ giờ.");
+    ((c["Lỗi trong file"] || 0) + (c["Lỗi khi đăng"] || 0) + (c["Lỡ giờ"] || 0)) + " lỗi / lỡ giờ" +
+    (c["Không đăng"] ? ", " + c["Không đăng"] + " không đăng (bỏ tích Tự động đăng)." : "."));
   else lines.push("Chưa có lịch. Tải file mẫu, điền rồi tải lên.");
   lines.push(d.running ? "<b>Lịch đang chạy.</b> " + (d.next ? "Video kế tiếp lúc " + escapeHtml(d.next) + "." : "Không còn video chờ.") +
     " Giờ server: " + escapeHtml(d.now) + "." : "Lịch chưa chạy (bấm “Bắt đầu chạy lịch”).");
   if (d.message) lines.push("<b>" + escapeHtml(d.message) + "</b>");
   tkSay(lines.map((l) => "<div>" + l + "</div>").join(""));
   $("tk_login_info").textContent = (d.logged_in ? "Đã có hồ sơ Chrome TikTok trên server." : "Chưa đăng nhập TikTok trên server.") +
-    " Telegram: " + ({ on: "đang báo kết quả.", no_chat: "có bot, chưa có chat nhận tin.", off: "chưa cài." }[d.telegram] || "?");
+    " Telegram: " + ({ on: "đang báo kết quả.", no_chat: "có bot, chưa có chat nhận tin.", off: "chưa cài." }[d.telegram] || "?") +
+    " Google Sheet: " + ({ on: "đang ghi kết quả.", no_secret: "thiếu mã bí mật.", off: "chưa cài." }[d.sheet] || "?");
   $("tk_start").disabled = d.running || !d.rows.length;
   $("tk_pause").disabled = !d.running;
   const body = $("tk_table").querySelector("tbody");
   body.innerHTML = d.rows.map((r) => {
-    const can = ["Chờ đăng", "Lỗi khi đăng", "Lỡ giờ"].includes(r.status);
+    const can = ["Chờ đăng", "Lỗi khi đăng", "Lỡ giờ", "Không đăng"].includes(r.status);
     return "<tr><td>" + r.line + "</td><td>" + escapeHtml(r.when) + "</td><td class='cap'>" + escapeHtml(r.caption) +
       "</td><td class='vid'>" + escapeHtml(r.video) + "</td><td>" + escapeHtml(r.privacy) + "</td><td><span class='" +
       tkStatusClass(r.status) + "'>" + escapeHtml(r.status) + "</span>" +
@@ -1091,6 +1094,7 @@ document.querySelector('.tab[data-tab="t8"]').addEventListener("click", () => {
 $("tk_template").onclick = () => clickDownload("/api/tiktok/template");
 $("tk_export").onclick = () => clickDownload("/api/tiktok/export");
 $("tk_novnc").onclick = () => $("b_novnc").onclick();
+$("tk_sheet").onclick = () => post("/api/tiktok/sheet").then((d) => tkSay(escapeHtml(d.message))).catch(tkFail);
 $("tk_tg").onclick = () => post("/api/tiktok/telegram").then((d) => tkSay(escapeHtml(d.message))).catch(tkFail);
 $("tk_login").onclick = () => {
   post("/api/tiktok/login").then(() => {
@@ -1104,6 +1108,15 @@ $("tk_upload").onclick = async () => {
     const data = toBase64(await file.arrayBuffer());
     tkShow(await post("/api/tiktok/plan", { name: file.name, data }));
   } catch (e) { tkFail(e); }
+};
+$("tk_made").onclick = () => clickDownload("/api/tiktok/made");
+$("tk_make").onclick = () => {
+  const folder = $("tk_m_folder").value.trim();
+  if (!folder) { tkSay("Ghi thư mục video trước (ví dụ Healer_4297359195636756_Healer5260)."); return; }
+  post("/api/tiktok/make", {
+    folder, start: $("tk_m_start").value, times: $("tk_m_times").value, tags: $("tk_m_tags").value,
+    privacy: $("tk_m_privacy").value, translate: $("tk_m_translate").checked, limit: Number($("tk_m_limit").value) || 0,
+  }).then(() => tkSay("Đang tạo lịch (đọc tiêu đề, dịch). Xem tiến độ ở nhật ký; xong thì bảng tự hiện lịch.")).catch(tkFail);
 };
 $("tk_start").onclick = () => {
   if (!confirm("Bắt đầu chạy lịch? Tới giờ, server sẽ tự đăng các video đang chờ lên TikTok.")) return;
