@@ -393,7 +393,9 @@ SIZE_MIN, SIZE_MAX = 3.0, 10.0   # cỡ chữ Việt tự chọn (% chiều cao)
 BLUR_LINE = 1.0                  # dải mờ / hộp che bám câu cao chừng này lần ô 1 dòng chữ Trung (ô máy dò đã lớn hơn nét chữ ~20%)
 FEATHER_LINE = 0.05              # mép mềm của dải mờ (sigma) theo 1 dòng chữ Trung: mỏng, không làm dải cao thêm nhiều
 CAP_TO_LINE = 0.62               # tự chọn cỡ chữ: chữ HOA tiếng Việt cao chừng này lần ô 1 dòng chữ Trung (máy dò)
-FIT_SHRINK = 0.9                 # câu Việt chỉ hơi dài: thu nhỏ nhẹ (tới chừng này lần cỡ chữ) cho vừa 1 dòng;
+BLUR_CONTEXT = 1.5               # làm mờ: lấy thêm cảnh trên/dưới dải chừng này lần chiều cao dải để trộn màu
+BLUR_RADIUS = 0.6                # bán kính làm mờ theo chiều cao dải (lớn: chữ Trung tan hẳn vào màu cảnh)
+FIT_SHRINK = 0.9                # câu Việt chỉ hơi dài: thu nhỏ nhẹ (tới chừng này lần cỡ chữ) cho vừa 1 dòng;
                                  # dài hơn nữa thì tách thành 2 câu nối tiếp nhau trong mốc thời gian của câu gốc
 EDGE = 0.012                     # chữ / nền luôn cách mép trên, dưới khung hình ít nhất chừng này (phần chiều cao)
 
@@ -640,7 +642,8 @@ def make_mask_ass(w, h, lay, family):
     """File ASS vẽ các khung màu trắng (nền đen) - dùng làm mặt nạ để chỉ làm mờ trong khung của từng câu."""
     base = make_ass(w, h, dict(lay, wrapped=[], boxes=[], plates=[], cover_style=None), family)
     # nới khung để sau khi làm mềm mép, chữ cũ bên trong vẫn được che hẳn (đã biết dòng chữ Trung: nới ít, dải không cao thêm)
-    m = lay["feather"] if lay.get("feather") else 2 * feather_sigma(h)
+    # nới 2 lần độ mềm: tại mép ô chữ Trung dải đã phủ ~98% (nới 1 lần chỉ ~84%, đỉnh nét chữ Trung ló thành chấm)
+    m = 2 * (lay["feather"] if lay.get("feather") else feather_sigma(h))
     return base + chr(10).join(ass_rect(a, b, x - m, y - m, bw + 2 * m, bh + 2 * m, "&HFFFFFF&", "&H00&", 0)
                               for a, b, x, y, bw, bh in lay["boxes"]) + chr(10)
 
@@ -716,11 +719,23 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
         # (Không dùng maskedmerge: mặt nạ gray bị trộn sai ở các lớp màu.)
         bx, by, bw, bh = band
         sig = lay.get("feather") or feather_sigma(h)
-        m = 2 * sig
-        # vùng xử lý rộng hơn khung 2*m mỗi phía (m để nới khung, m cho đuôi mép mềm)
-        rx, ry = max(0, bx - 2 * m) // 2 * 2, max(0, by - 2 * m) // 2 * 2
+        m = 2 * sig                                   # = lề mặt nạ (make_mask_ass)
+        # vùng xử lý rộng hơn khung 2*m mỗi phía (m để nới khung, m cho đuôi mép mềm); theo chiều dọc lấy thêm cảnh
+        # trên/dưới (BLUR_CONTEXT lần chiều cao dải) để làm mờ trộn màu chữ Trung với màu cảnh: dải mờ mang màu của
+        # hình như sub TikTok, không thành vệt màu chữ Trung (chữ vàng -> vệt vàng olive)
+        ctx = max(2 * m, int(bh * BLUR_CONTEXT))
+        rx, ry = max(0, bx - 2 * m) // 2 * 2, max(0, by - ctx) // 2 * 2
         rw = (min(w, bx + bw + 2 * m) - rx) // 2 * 2
-        rh = (min(h, by + bh + 2 * m) - ry) // 2 * 2
+        rh = (min(h, by + bh + ctx) - ry) // 2 * 2
+        rad = max(1, min(int(bh * BLUR_RADIUS), rh // 2 - 1, rw // 2 - 1))
+        crad = max(1, min(rad // 2, rh // 4 - 1, rw // 4 - 1))   # lớp màu chỉ nửa kích thước: cùng tầm như lớp sáng
+        # trước khi làm mờ: tô lại dải bằng màu nội suy từ cảnh quanh dải (delogo), chữ Trung mất hẳn, dải mang màu
+        # của hình; delogo cần ô nằm trong vùng, cách mép ít nhất 1 px
+        # nới ô ra ngoài dải (cả phần mép mềm): mép ô lấy màu ở cảnh sạch, nét chữ Trung chạm mép không thành chấm
+        e = m + max(2, int(bh * 0.25))
+        dx, dy = max(1, bx - e - rx), max(1, by - e - ry)
+        dw, dh = min(bx + bw + e - rx, rw - 1) - dx, min(by + bh + e - ry, rh - 1) - dy
+        refill = f"delogo=x={dx}:y={dy}:w={dw}:h={dh}," if dw > 2 and dh > 2 else ""
         dur = sum(d for _, d, _ in chosen) + 3
         if lay.get("boxes"):  # bám theo từng câu phụ đề
             shape = "ass=cover_mask.ass:fontsdir=fonts"
@@ -728,9 +743,8 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
             mx, my = max(0, bx - m), max(0, by - m)
             shape = (f"drawbox=x={mx}:y={my}:w={min(w, bx + bw + m) - mx}:h={min(h, by + bh + m) - my}:"
                      f"color=white:t=fill")
-        parts.append(f"[{cur}]split=2[cf1][cf2];[cf2]crop={rw}:{rh}:{rx}:{ry},"
-                     f"boxblur=luma_radius={max(1, min(bh // 2 - 1, 30))}:luma_power=3:"
-                     f"chroma_radius={max(1, min(bh // 4 - 1, 15))}:chroma_power=3[cvb];"
+        parts.append(f"[{cur}]split=2[cf1][cf2];[cf2]crop={rw}:{rh}:{rx}:{ry},{refill}"
+                     f"boxblur=luma_radius={rad}:luma_power=3:chroma_radius={crad}:chroma_power=3[cvb];"
                      f"color=c=black:s={w}x{h}:r={fps}:d={dur:.3f},{shape},"
                      f"crop={rw}:{rh}:{rx}:{ry},format=gray,"
                      f"lut=c0='clip((val-24)*255/200,0,255)',gblur=sigma={sig}[cmask];"

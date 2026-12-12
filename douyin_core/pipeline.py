@@ -91,8 +91,8 @@ def zh_sub(cfg, log, prog, stop):
 
 # ---------------------------------------------------------------------- video + file .vi.srt -> sub Việt / thuyết minh
 SUB_STYLES = {"den": "Chữ trắng, nền đen", "vang": "Chữ vàng viền đen, làm mờ chữ Trung"}
-YELLOW = "&H0000E6FF"          # màu chữ ASS (&HAABBGGRR): vàng #FFE600 như sub TikTok
-YELLOW_OUTLINE = 0.11          # viền đen dày: chừng này lần cỡ chữ
+YELLOW = "&H002AFAF3"          # màu chữ ASS (&HAABBGGRR): vàng chanh #F3FA2A, đo từ ảnh sub TikTok mẫu
+YELLOW_OUTLINE = 0.04          # viền đen MỎNG: chừng này lần cỡ chữ (~8% chiều cao chữ hoa, như ảnh mẫu)
 STYLE_SCALE = {"den": 1.0, "vang": 1.2}   # tự chọn cỡ chữ: kiểu vàng không có nền, font hẹp -> chữ to hơn chút
 
 

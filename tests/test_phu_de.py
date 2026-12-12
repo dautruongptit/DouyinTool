@@ -131,10 +131,10 @@ class CauHinhTuChonCo(unittest.TestCase):
         self.assertEqual(c["cover"]["min_width"], 65.2)                   # dải mờ rộng bằng dòng chữ Trung
         self.assertEqual(c["vsub"]["color"], pipeline.YELLOW)
         self.assertEqual(c["vsub"]["size"], ncompile.fit_size(8.8, 1.2))  # font hẹp: chữ to hơn chút
-        lay = dict(fs=60, wrapped=[(0, 1, ["Chào"])], cx=540, cy=1300, text_color=pipeline.YELLOW, outline=0.11)
+        lay = dict(fs=60, wrapped=[(0, 1, ["Chào"])], cx=540, cy=1300, text_color=pipeline.YELLOW, outline=pipeline.YELLOW_OUTLINE)
         ass = ncompile.make_ass(1080, 1920, lay, "Oswald")
         self.assertIn(f"Style: Vi,Oswald,60,{pipeline.YELLOW},", ass)
-        self.assertIn(",1,7,1,5,", ass)                                   # viền 60 * 0.11 ≈ 7 px
+        self.assertIn(",1,2,1,5,", ass)                                   # viền mỏng: 60 * 0.04 ≈ 2 px
         trang = ncompile.make_ass(1080, 1920, dict(lay, text_color=None, outline=None), "Arial")
         self.assertIn("Style: Vi,Arial,60,&H00FFFFFF,", trang)            # kiểu cũ giữ nguyên
 

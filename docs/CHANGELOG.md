@@ -19,6 +19,12 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 8.2.1
+
+**Thay đổi**
+- [Lõi] **Kiểu sub chữ vàng giống mẫu TikTok hơn** (đo từ ảnh mẫu): chữ **vàng chanh `#F3FA2A`** (trước `#FFE600` ngả cam), **viền đen mỏng** 0,04 lần cỡ chữ (~8% chiều cao chữ hoa, trước 0,11 — dày gấp 3). (`pipeline.YELLOW`, `YELLOW_OUTLINE`)
+- [Lõi] **Dải mờ mang màu của cảnh, không thành vệt màu chữ Trung:** trước đây chỉ làm mờ trong đúng dải chữ nên chữ Trung (vàng, viền đen) hoà thành vệt vàng olive / xám đậm. Giờ trước khi làm mờ, tool **tô lại dải bằng màu nội suy từ cảnh quanh dải** (ffmpeg `delogo`), rồi làm mờ có lấy thêm cảnh trên/dưới dải để mịn. Chữ Trung mất hẳn, dải gần như hoà vào hình như sub TikTok. Mép mặt nạ nới thêm 1 độ mềm (dải cao thêm vài px) để đỉnh nét chữ Trung sát mép không ló thành chấm. Áp dụng cho mọi kiểu làm mờ chữ Trung (cả kiểu trắng nền đen khi bật *Làm mờ chữ Trung*). Đã xuất thử 3 video (720p ngang, 1080×1920 dọc, 1922×1080; soát từng câu 41 câu): không câu nào lộ chữ Trung. (`compile.BLUR_CONTEXT`, `BLUR_RADIUS`, `make_mask_ass`)
+
 ## 8.2.0
 
 **Thêm**
