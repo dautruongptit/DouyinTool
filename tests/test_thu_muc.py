@@ -16,6 +16,47 @@ def video_gia(so=1, tac_gia=TAC_GIA):
                 video=dict(play_addr=dict(url_list=["http://vi.du/v.mp4"])))
 
 
+class ThuMucTheoGioTai(unittest.TestCase):
+    def test_ten_nam_thang_ngay_gio_phut(self):
+        from datetime import datetime
+        self.assertEqual(douyin.batch_folder("D:/tai", datetime(2026, 12, 12, 18, 42)), Path("D:/tai/20261212_1842"))
+        self.assertEqual(douyin.batch_folder("D:/tai", datetime(2026, 1, 5, 7, 3)).name, "20260105_0703")   # giờ 24h
+
+
+class ChuyenVideoCuSangGioMoi(CoThuMucTam):
+    KENH = "古卷残灯_7599951724154487857_34744914116"
+
+    def test_file_nam_thang_va_thu_muc_rieng(self):
+        a1, a2, a3 = video_gia(1), video_gia(2), video_gia(3)
+        s1, s2 = f"20260728_{a1['aweme_id']}_mot", f"20260729_{a2['aweme_id']}_hai"
+        k = f"tai/20261212_1842/{self.KENH}"
+        self.ghi(f"{k}/{s1}.mp4", b"v1")                                    # tải xong, file nằm thẳng
+        self.ghi(f"{k}/{s1}.txt", b"t")
+        self.ghi(f"{k}/thumbnails/{s1}.png", b"p")
+        self.ghi(f"{k}/20260729_hai_xx/{s2}.mp4", b"v2")                    # đã gom vào thư mục riêng (tab Sub)
+        self.ghi(f"{k}/20260729_hai_xx/{s2}.vi.srt", b"sub")
+        self.ghi(f"tai/20261212_1842/{self.KENH}/20260730_{video_gia(9)['aweme_id']}_khac.mp4", b"x")   # không tải lại
+        moi = self.tam / "tai" / "20261212_1930"
+        log = []
+        self.assertEqual(douyin.adopt_old(self.tam / "tai", moi, [a1, a2, a3], log.append), 2)
+        k2 = moi / self.KENH
+        self.assertEqual((k2 / f"{s1}.mp4").read_bytes(), b"v1")
+        self.assertTrue((k2 / f"{s1}.txt").is_file() and (k2 / "thumbnails" / f"{s1}.png").is_file())
+        self.assertEqual((k2 / "20260729_hai_xx" / f"{s2}.vi.srt").read_bytes(), b"sub")
+        cu = self.tam / "tai" / "20261212_1842" / self.KENH
+        self.assertFalse((cu / f"{s1}.mp4").exists() or (cu / "thumbnails").exists() or (cu / "20260729_hai_xx").exists())
+        self.assertTrue(any(cu.glob("*_khac.mp4")))                          # video khác ở lại thư mục cũ
+        self.assertTrue(douyin.is_downloaded(moi, a1) and douyin.is_downloaded(moi, a2))   # tải sẽ bỏ qua
+        self.assertFalse(douyin.is_downloaded(moi, a3))
+        self.assertTrue(all("không tải lại" in x for x in log))
+
+    def test_thu_muc_gio_cu_trong_thi_xoa(self):
+        a1 = video_gia(1)
+        self.ghi(f"tai/20261212_1842/{self.KENH}/20260728_{a1['aweme_id']}_mot.mp4", b"v1")
+        douyin.adopt_old(self.tam / "tai", self.tam / "tai" / "20261212_1930", [a1], lambda m: None)
+        self.assertFalse((self.tam / "tai" / "20261212_1842").exists())
+
+
 class TenThuMucKenh(unittest.TestCase):
     def test_ten_gom_ten_id_username(self):
         self.assertEqual(douyin.channel_of(video_gia())["folder"], "古卷残灯_7599951724154487857_34744914116")

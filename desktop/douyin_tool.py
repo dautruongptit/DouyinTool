@@ -34,7 +34,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from douyin_core import (__version__)
 from douyin_core.common import (Stopped, app_data_dir, fmt_duration, fmt_time)
-from douyin_core.pipeline import find_region, sub_outputs, sub_video, vsub_cfg, zh_sub
+from douyin_core.pipeline import SUB_STYLES, find_region, known_zh, style_fit_size, sub_outputs, sub_video, vsub_cfg, zh_sub
 from douyin_core.compile import (detect_cn_region, ensure_rapidocr, list_clips, make_logo_png, pick_clips, preview_frame, source_videos, video_size,
                                    run_compile, read_srt, srt_mismatch, textless_cues, textless_report, number_ranges, has_text, sub_fonts, font_has_vietnamese, grab_frame)
 from douyin_core import introcard
@@ -45,7 +45,7 @@ from len_server import AUTO_TEXT, UploadTab
 from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
 from douyin_core import openfiles, report, workspace, ytdl
 from douyin_core.translate import backup, newer_edit, run_translate
-from douyin_core.douyin import (channel_dir, channels_of, collect_list, download_items, downloaded_file, fetch_videos, is_downloaded,
+from douyin_core.douyin import (adopt_old, batch_folder, channel_dir, channels_of, collect_list, download_items, downloaded_file, fetch_videos, is_downloaded,
                                   parse_channel_link,
                                   filter_items, format_count, parse_count, post_year, video_stats,
                                   parse_video_links)
@@ -383,6 +383,7 @@ def run_gui():
     v_upauto = tk.BooleanVar(value=bool(settings.get("up_auto", False)))   # tải xong tự gửi lên server (tab 1, 1b, 5)
     v_hidden = tk.BooleanVar(value=True)
     v_bych = tk.BooleanVar(value=bool(settings.get("by_channel", True)))   # dùng chung tab 1 và 1b
+    v_lk_stamp = tk.BooleanVar(value=bool(settings.get("link_stamp", True)))   # tab 1b: mỗi lần tải một thư mục giờ
     BYCH_TEXT = "Lưu vào thư mục con của từng kênh (Tên kênh_ID kênh_username)"
     listed = {"res": None, "url": None}
 
@@ -937,6 +938,10 @@ def run_gui():
         if not out:
             messagebox.showwarning("Chưa chọn thư mục", "Chọn thư mục lưu video.")
             return
+        stamp_base = out if v_lk_stamp.get() else None
+        if stamp_base:                                        # mỗi lần tải một thư mục riêng: <thư mục>/20261212_1842
+            out = str(batch_folder(out))
+            log(f"Lần tải này lưu vào thư mục: {out}")
         cfg.update(out=out, by_channel=v_bych.get())
         send = up_tab.after_download()
         if not send:
@@ -945,6 +950,8 @@ def run_gui():
 
         def work():
             res, _ = lk_fetch(cfg)
+            if stamp_base:                                    # đã tải ở thư mục giờ cũ: chuyển sang giờ mới, không tải lại
+                adopt_old(stamp_base, out, res["items"], log)
             r = download_items(cfg, res, log, prog, stop)
             if res["failed"]:
                 r += f"\nKhông lấy được {len(res['failed'])} video: " + ", ".join(res["failed"][:10])
@@ -1010,7 +1017,9 @@ def run_gui():
 
     checks = ttk.Frame(t1b)
     checks.grid(row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
-    ttk.Checkbutton(checks, text=BYCH_TEXT, variable=v_bych).pack(anchor="w")
+    ttk.Checkbutton(checks, text="Mỗi lần tải lưu vào thư mục mới đặt theo giờ tải (vd 20261212_1842 = năm tháng ngày_giờ phút)",
+                    variable=v_lk_stamp).pack(anchor="w")
+    ttk.Checkbutton(checks, text=BYCH_TEXT, variable=v_bych).pack(anchor="w", pady=(4, 0))
     ttk.Checkbutton(checks, text=AUTO_TEXT, variable=v_upauto).pack(anchor="w", pady=(4, 0))
     lb_ = ttk.Frame(t1b)
     lb_.grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
@@ -1267,24 +1276,47 @@ def run_gui():
     v_sd_blur = tk.BooleanVar(value=False)            # làm mờ chữ Trung (mặc định tắt vì đã có nền đen)
     v_sd_wm = tk.BooleanVar(value=False)
     v_sd_auto = tk.BooleanVar(value=True)             # luôn tự dò vị trí chữ Trung; chỉ tắt khi người dùng tự sửa hai ô số
-    sd_region = {"filling": False}                    # tool đang tự điền hai ô số (không tính là người dùng sửa)
+    v_sd_autosize = tk.BooleanVar(value=True)         # cỡ chữ sub tự chọn vừa dòng chữ Trung (theo ô "Cao")
+    v_sd_style = tk.StringVar(value=SUB_STYLES["den"])    # kiểu sub: trắng nền đen / vàng viền đen + làm mờ chữ Trung
+    # tool đang tự điền hai ô số; dòng chữ Trung vừa dò (%): bề ngang, chiều cao thật 1 dòng, tâm dọc, tâm ngang
+    sd_region = {"filling": False, "zh_width": None, "line": None, "mid": None, "cx": None}
+    SD_DOT = ("zh_width", "line", "mid", "cx")
+
+    def sd_style():
+        return next((k for k, v in SUB_STYLES.items() if v == v_sd_style.get()), "den")
+
+    def sd_fit_size(*_):
+        """Tự chọn cỡ chữ đang bật: điền cỡ chữ vừa dòng chữ Trung (theo ô Cao) vào ô cỡ chữ cho thấy."""
+        if v_sd_autosize.get():
+            try:
+                v_sd_size.set(style_fit_size(float(v_sd_h.get()), sd_style(), sd_region["line"],
+                                             sd_fonts.get(v_sd_font.get())))
+            except (tk.TclError, ValueError):
+                pass
 
     def sd_fill_region(found):
         sd_region["filling"] = True
         try:
             v_sd_top.set(found["top"])
             v_sd_h.set(found["height"])
+            for k in SD_DOT:
+                sd_region[k] = found.get(k)
         finally:
             sd_region["filling"] = False
+        sd_fit_size()
 
     def sd_region_typed(*_):
         if not sd_region["filling"]:
             v_sd_auto.set(False)
+            for k in SD_DOT:                                 # bạn tự đặt vùng: bỏ số đo của lần dò trước
+                sd_region[k] = None
+            sd_fit_size()
 
     v_sd_top.trace_add("write", sd_region_typed)
     v_sd_h.trace_add("write", sd_region_typed)
     sd_fonts = sub_fonts()                            # {tên: file}; font đầu tiên là mặc định
     v_sd_font = tk.StringVar(value=next((n for n in ("Tahoma", "Arial") if n in sd_fonts), next(iter(sd_fonts), "")))
+    v_sd_font.trace_add("write", sd_fit_size)             # font khác cao khác: tự chọn cỡ chữ tính lại
     v_sd_wmtext = tk.StringVar(value="nimokids")
 
     def sd_short(name, limit=52):
@@ -1760,20 +1792,28 @@ def run_gui():
             return None
         return vsub_cfg(p[0], p[3], p[2].parent, float(v_sd_top.get()), float(v_sd_h.get()), float(v_sd_size.get()),
                         v_sd_wmtext.get().strip() if v_sd_wm.get() else "", sd_fonts.get(v_sd_font.get()),
-                        v_sd_bg.get(), v_sd_blur.get())
+                        v_sd_bg.get(), v_sd_blur.get(), v_sd_autosize.get(), sd_style(), sd_region["zh_width"],
+                        sd_region["line"], sd_region["mid"], sd_region["cx"])
 
     def sd_preview():
         cfg = sd_cfg()
         if not cfg:
             return
         dest = Path(tempfile.gettempdir()) / "douyin_tool_preview.png"
-        auto = v_sd_auto.get()
+        auto, autosize, style, font = v_sd_auto.get(), v_sd_autosize.get(), sd_style(), sd_fonts.get(v_sd_font.get())
 
         def work():
             if auto:
                 found = find_region(cfg["folder"], log, stop)
                 if found:
-                    cfg["cover"].update(found)
+                    cfg["cover"].update(top=found["top"], height=found["height"])
+                    if found.get("line") and found.get("mid"):     # dòng chữ Trung thật: nền / dải mờ che đúng dòng đó
+                        cfg["cover"].update(line=found["line"], mid=found["mid"], cx=found.get("cx") or 50)
+                        cfg["vsub"]["zh"] = known_zh(cfg["folder"])
+                    if cfg["cover"]["style"] == "blur" and found.get("zh_width"):
+                        cfg["cover"]["min_width"] = found["zh_width"]
+                    if autosize:
+                        cfg["vsub"]["size"] = style_fit_size(found["height"], style, found.get("line"), font)
                     q.put(("call", lambda: sd_fill_region(found)))
             png = preview_frame(cfg, log, dest)
             q.put(("call", lambda: show_preview(png)))
@@ -1785,7 +1825,16 @@ def run_gui():
     s3b = ttk.Frame(box_sub)
     s3b.pack(fill="x")
     ttk.Label(s3b, text="Cỡ chữ sub (% chiều cao):").pack(side="left")
-    ttk.Spinbox(s3b, from_=2, to=15, increment=0.5, width=5, textvariable=v_sd_size).pack(side="left", padx=6)
+    sp_size = ttk.Spinbox(s3b, from_=2, to=15, increment=0.5, width=5, textvariable=v_sd_size)
+    sp_size.pack(side="left", padx=6)
+
+    def sd_autosize_changed(*_):
+        sp_size.config(state="disabled" if v_sd_autosize.get() else "normal")
+        sd_fit_size()
+
+    ttk.Checkbutton(s3b, text="Tự chọn vừa chữ Trung", variable=v_sd_autosize).pack(side="left")
+    v_sd_autosize.trace_add("write", sd_autosize_changed)
+    sd_autosize_changed()
     ttk.Label(s3b, text="Font chữ sub:").pack(side="left", padx=(12, 0))
     cb_font = ttk.Combobox(s3b, textvariable=v_sd_font, values=list(sd_fonts), width=24, state="readonly")
     cb_font.pack(side="left", padx=6)
@@ -1804,11 +1853,30 @@ def run_gui():
         v_sd_font.set(name)
 
     ttk.Button(s3b, text="Chọn file font...", command=sd_pick_font).pack(side="left")
+    s3s = ttk.Frame(box_sub)
+    s3s.pack(fill="x", pady=(8, 0))
+    ttk.Label(s3s, text="Kiểu sub:").pack(side="left")
+    ttk.Combobox(s3s, textvariable=v_sd_style, values=list(SUB_STYLES.values()), width=36,
+                 state="readonly").pack(side="left", padx=6)
     s3c = ttk.Frame(box_sub)
     s3c.pack(fill="x", pady=(8, 0))
     ttk.Label(s3c, text="Nền đen sau chữ (%):").pack(side="left")
-    ttk.Spinbox(s3c, from_=0, to=100, increment=5, width=5, textvariable=v_sd_bg).pack(side="left", padx=6)
-    ttk.Checkbutton(s3c, text="Làm mờ chữ Trung", variable=v_sd_blur).pack(side="left", padx=(12, 0))
+    sp_bg = ttk.Spinbox(s3c, from_=0, to=100, increment=5, width=5, textvariable=v_sd_bg)
+    sp_bg.pack(side="left", padx=6)
+    cb_blur = ttk.Checkbutton(s3c, text="Làm mờ chữ Trung", variable=v_sd_blur)
+    cb_blur.pack(side="left", padx=(12, 0))
+
+    def sd_style_changed(*_):
+        yellow = sd_style() == "vang"
+        for w in (sp_bg, cb_blur):                            # kiểu vàng: không nền, luôn làm mờ chữ Trung
+            w.config(state="disabled" if yellow else "normal")
+        if yellow and v_sd_font.get() in ("Tahoma", "Arial", "Tahoma đậm", "Arial đậm"):
+            narrow = next((n for n in ("Oswald đậm", "Barlow Condensed đậm") if n in sd_fonts), None)
+            if narrow:                                        # font đậm, hẹp như sub TikTok
+                v_sd_font.set(narrow)
+        sd_fit_size()
+
+    v_sd_style.trace_add("write", sd_style_changed)
     ttk.Checkbutton(s3c, text="Watermark chữ:", variable=v_sd_wm).pack(side="left", padx=(16, 0))
     ttk.Entry(s3c, textvariable=v_sd_wmtext, width=14).pack(side="left", padx=6)
     s3a = ttk.Frame(box_sub)
@@ -2005,6 +2073,8 @@ def run_gui():
             return
         sd_card["video"] = v_sd_video.get()
         v_sd_auto.set(True)                              # video khác: lại tự dò vị trí chữ Trung
+        for k in SD_DOT:
+            sd_region[k] = None
         if v_sd_card.get() or v_sd_card_from.get() or v_sd_card_to.get():
             log("Đã đổi video nên bỏ ảnh thay thẻ chữ của video trước.")
         sd_card_clear()
@@ -2151,6 +2221,8 @@ def run_gui():
         try:
             cfg = dict(video=str(video), srt=str(vi), out_dir=str(out.parent), burn=burn, dub=dub, auto_region=v_sd_auto.get(),
                        top=float(v_sd_top.get()), height=float(v_sd_h.get()), size=float(v_sd_size.get()),
+                       auto_size=v_sd_autosize.get(), sub_style=sd_style(),
+                       **{k: sd_region[k] for k in SD_DOT},
                        wm_text=v_sd_wmtext.get().strip() if v_sd_wm.get() else "", voice=v_sd_voice.get(),
                        font=sd_fonts.get(v_sd_font.get()), bg=int(v_sd_bg.get()), blur=v_sd_blur.get(),
                        models=v_sd_ttsdir.get().strip() or None, duck=min(100, max(0, int(v_sd_duck.get()))) / 100, intro=card)
@@ -2219,8 +2291,8 @@ def run_gui():
         """Tùy chọn xuất lấy theo tab 3; ô số nhập sai thì báo và trả None."""
         try:
             return dict(auto_region=True, top=float(v_sd_top.get()), height=float(v_sd_h.get()),
-                        size=float(v_sd_size.get()), wm_text=v_sd_wmtext.get().strip() if v_sd_wm.get() else "",
-                        voice=v_sd_voice.get(), font=sd_fonts.get(v_sd_font.get()), bg=int(v_sd_bg.get()),
+                        size=float(v_sd_size.get()), auto_size=v_sd_autosize.get(), sub_style=sd_style(),
+                        wm_text=v_sd_wmtext.get().strip() if v_sd_wm.get() else "", voice=v_sd_voice.get(), font=sd_fonts.get(v_sd_font.get()), bg=int(v_sd_bg.get()),
                         blur=v_sd_blur.get(), models=v_sd_ttsdir.get().strip() or None,
                         duck=min(100, max(0, int(v_sd_duck.get()))) / 100)
         except (tk.TclError, ValueError):
@@ -2448,7 +2520,7 @@ def run_gui():
                            tab=nb.index(nb.select()), zoomed=zoomed,
                            win=settings.get("win", "") if zoomed else root.geometry(),
                            link_out=v_lk_out.get(), link_text=lk_txt.get("1.0", "end").strip(),
-                           by_channel=v_bych.get(), batch=[str(v) for v in hang_loat.videos],
+                           by_channel=v_bych.get(), link_stamp=v_lk_stamp.get(), batch=[str(v) for v in hang_loat.videos],
                            cmp_out=v_cmp_out.get(), up_url=up_tab.url.get().strip(), up_token=up_tab.saved_token(),
                            up_folder=up_tab.folder.get(), up_auto=v_upauto.get(), up_method=up_tab.method.get(),
                            up_user=up_tab.user.get().strip(), up_root=up_tab.root.get().strip(),

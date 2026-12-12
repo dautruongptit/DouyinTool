@@ -172,6 +172,7 @@ function onFinish(status, result) {
   if (state.kind === "vdetect" && status === "done" && result && result.region) {
     $("v6_top").value = result.region.top;
     $("v6_height").value = result.region.height;
+    v6FitSize();
     $("v6_result").textContent = "Đã điền vị trí chữ Trung. Bấm “Xem thử” để kiểm tra.";
   }
   if (state.kind === "vsub" && status === "done" && result && result.files) {
@@ -887,7 +888,7 @@ async function v6Body() {
   return {
     video: await v6Video(), srt: v6Srt, burn: $("v6_burn").checked, dub: $("v6_dub").checked, auto: $("v6_auto").checked,
     top: parseFloat($("v6_top").value || "88"), height: parseFloat($("v6_height").value || "9"),
-    size: parseFloat($("v6_size").value || "7"), font: $("v6_font").value, wm: $("v6_wm").value.trim(),
+    size: parseFloat($("v6_size").value || "7"), auto_size: $("v6_autosize").checked, sub_style: $("v6_style").value, font: $("v6_font").value, wm: $("v6_wm").value.trim(),
     bg: parseInt($("v6_bg").value || "100", 10), blur: $("v6_blur").checked,
     voice: $("v6_voice").value, duck: parseInt($("v6_duck").value || "20", 10),
     ...v6CardBody(),
@@ -918,6 +919,30 @@ $("v6_detect").onclick = () => v6Do(async () => {
   state.kind = "vdetect"; state.lastBusy = true;
   v6Say("Đang dò vị trí chữ Trung...");
 });
+// "Tự chọn vừa chữ Trung": cỡ chữ = như douyin_core/compile.fit_size (nền đen 1 dòng cao vừa đúng dòng chữ Trung)
+function v6FitSize() {
+  const auto = $("v6_autosize").checked;
+  $("v6_size").disabled = auto;
+  const h = parseFloat($("v6_height").value);
+  if (!auto || !(h > 0)) return;
+  const scale = $("v6_style").value === "vang" ? 1.2 : 1;   // như pipeline.STYLE_SCALE
+  const size = Math.min(10, Math.max(3, (h - 2.4) / 1.15 * scale));
+  $("v6_size").value = Math.round(size * 10) / 10;
+}
+$("v6_autosize").onchange = v6FitSize;
+// kiểu vàng: không nền, luôn làm mờ chữ Trung; chọn sẵn font hẹp nếu server có
+$("v6_style").onchange = () => {
+  const yellow = $("v6_style").value === "vang";
+  $("v6_bg").disabled = yellow;
+  $("v6_blur").disabled = yellow;
+  if (yellow) {
+    const opt = [...$("v6_font").options].find((o) => /oswald|barlow/i.test(o.value));
+    if (opt) $("v6_font").value = opt.value;
+  }
+  v6FitSize();
+};
+$("v6_height").addEventListener("input", v6FitSize);
+v6FitSize();
 $("v6_preview").onclick = () => v6Do(async () => {
   const body = await v6Body();
   delete body.card;                                      // xem thử chỉ dựng phụ đề: khỏi gửi ảnh
@@ -926,6 +951,7 @@ $("v6_preview").onclick = () => v6Do(async () => {
   if (!r.ok) { let m = "Lỗi " + r.status; try { m = (await r.json()).error || m; } catch (e) {} throw new Error(m); }
   const region = (r.headers.get("X-Region") || "").split(",");
   if (region.length === 2) { $("v6_top").value = region[0]; $("v6_height").value = region[1]; }
+  if (r.headers.get("X-Size")) $("v6_size").value = r.headers.get("X-Size");
   const img = $("v6_img");
   if (img.src) URL.revokeObjectURL(img.src);
   img.src = URL.createObjectURL(await r.blob());

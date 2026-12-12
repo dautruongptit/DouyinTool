@@ -5,6 +5,7 @@ import os
 import random
 import re
 import shutil
+import statistics
 import struct
 import subprocess
 import tempfile
@@ -104,6 +105,10 @@ def sub_fonts(extra=None):
                  ("Tahoma đậm", folder / "tahomabd.ttf"),
                  ("Verdana đậm", folder / "verdanab.ttf"), ("Segoe UI đậm", folder / "segoeuib.ttf"),
                  ("Calibri đậm", folder / "calibrib.ttf")]
+        user = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows" / "Fonts"   # font cài riêng cho 1 người
+        for name, file in (("Oswald đậm", "Oswald-Bold.ttf"), ("Barlow Condensed đậm", "BarlowCondensed-Bold.ttf"),
+                           ("Barlow Condensed rất đậm", "BarlowCondensed-ExtraBold.ttf")):   # nét đậm, hẹp: kiểu sub TikTok
+            found.append((name, folder / file if (folder / file).is_file() else user / file))
     else:
         folder = Path("/usr/share/fonts/truetype/dejavu")
         found = [("DejaVu Sans", folder / "DejaVuSans.ttf"), ("DejaVu Sans đậm", folder / "DejaVuSans-Bold.ttf"),
@@ -323,6 +328,51 @@ def wrap_text(text, measure, max_w):
         lines.append(cur)
     return [l for l in lines if l] or [""]
 
+def join_lines(text):
+    """Gộp các dòng đã xuống dòng sẵn trong 1 câu phụ đề thành 1 dòng (chữ Trung chỉ 1 dòng thì chữ Việt cũng vậy).
+    Dòng trước kết thúc bằng chữ mà dòng sau viết hoa (2 câu) thì chêm dấu chấm cho dễ đọc."""
+    out = ""
+    for part in (p.strip() for p in str(text or "").replace("\r", "").split("\n")):
+        if not part:
+            continue
+        if out and out[-1].isalnum() and part[:1].isupper():
+            out += "."
+        out = (out + " " + part).strip()
+    return out
+
+SPLIT_MARKS = ",.;:!?…"
+
+def split_long(text, measure, max_w):
+    """Câu dài quá 1 dòng -> tách thành các câu ngắn, mỗi câu vừa 1 dòng. Tách đôi chỗ hai nửa dài gần bằng nhau,
+    ưu tiên ngay sau dấu câu (, . ? ! ...); nửa nào vẫn dài thì tách tiếp. Một từ dài hơn cả dòng thì để nguyên."""
+    words = text.split()
+    total = measure(text)
+    if len(words) < 2 or total <= max_w:
+        return [text]
+    best = None
+    for j in range(1, len(words)):
+        left, right = " ".join(words[:j]), " ".join(words[j:])
+        lw, rw = measure(left), measure(right)
+        # hai nửa đều vừa 1 dòng và không nửa nào quá cụt: ưu tiên hết câu (. ? !), rồi dấu phẩy, rồi chỗ cân nhất
+        ok = lw <= max_w and rw <= max_w and min(lw, rw) >= total * 0.25
+        mark = words[j - 1][-1]
+        tier = (0 if mark in ".!?…" else 1 if mark in SPLIT_MARKS else 2) if ok else 3
+        key = (tier, max(lw, rw))
+        if best is None or key < best[0]:
+            best = (key, left, right)
+    return split_long(best[1], measure, max_w) + split_long(best[2], measure, max_w)
+
+def split_times(a, b, parts):
+    """Chia mốc a..b của 1 câu cho các câu đã tách, theo số chữ của từng câu: câu cuối kết thúc đúng b (không quá
+    thời gian sub gốc)."""
+    weights = [max(1, len(p.replace(" ", ""))) for p in parts]
+    total, out, t = sum(weights), [], a
+    for i, wgt in enumerate(weights):
+        end = b if i == len(parts) - 1 else t + (b - a) * wgt / total
+        out.append((t, end))
+        t = end
+    return out
+
 def padded_times(spans, pad):
     """Kéo dài mỗi mốc (a, b) sớm/trễ `pad` giây. Hai câu liền nhau chia đôi khoảng hở giữa chúng
     (khung nối liền, chữ không chồng lên nhau)."""
@@ -336,6 +386,40 @@ def padded_times(spans, pad):
             tb = min(tb, max(b, (b + spans[i + 1][0]) / 2))
         out.append((ta, tb))
     return out
+
+REGION_PAD = 0.012     # dò chữ Trung: nới vùng thêm chừng này (phần chiều cao khung hình) mỗi đầu cho chắc
+PLATE_PAD = 0.15       # nền đen sau chữ Việt: cao hơn các dòng chữ chừng này lần cỡ chữ (trước 0.35: dư nhiều)
+SIZE_MIN, SIZE_MAX = 3.0, 10.0   # cỡ chữ Việt tự chọn (% chiều cao) nằm trong khoảng này
+BLUR_LINE = 1.0                  # dải mờ / hộp che bám câu cao chừng này lần ô 1 dòng chữ Trung (ô máy dò đã lớn hơn nét chữ ~20%)
+FEATHER_LINE = 0.05              # mép mềm của dải mờ (sigma) theo 1 dòng chữ Trung: mỏng, không làm dải cao thêm nhiều
+CAP_TO_LINE = 0.62               # tự chọn cỡ chữ: chữ HOA tiếng Việt cao chừng này lần ô 1 dòng chữ Trung (máy dò)
+FIT_SHRINK = 0.9                 # câu Việt chỉ hơi dài: thu nhỏ nhẹ (tới chừng này lần cỡ chữ) cho vừa 1 dòng;
+                                 # dài hơn nữa thì tách thành 2 câu nối tiếp nhau trong mốc thời gian của câu gốc
+EDGE = 0.012                     # chữ / nền luôn cách mép trên, dưới khung hình ít nhất chừng này (phần chiều cao)
+
+
+def cap_ratio(font_path):
+    """Chiều cao chữ hoa libass vẽ ra / cỡ chữ ASS của font (Tahoma ~0,60, Oswald ~0,48). Không đọc được thì 0,62."""
+    try:
+        from PIL import ImageFont
+        box = ImageFont.truetype(str(font_path), 1000).getbbox("H")
+        return (box[3] - box[1]) / 1000 * ass_scale(font_path)
+    except Exception:
+        return 0.62
+
+
+def line_fit_size(line, font_path):
+    """Cỡ chữ Việt (% chiều cao) theo chiều cao THẬT của 1 dòng chữ Trung (`line`, %): chữ hoa Việt cao CAP_TO_LINE
+    lần dòng chữ Trung, tính theo đúng font đang dùng (font hẹp như Oswald cần cỡ lớn hơn mới cao bằng)."""
+    return round(min(SIZE_MAX, max(SIZE_MIN, CAP_TO_LINE * float(line) / cap_ratio(font_path))), 1)
+
+
+def fit_size(height, scale=1.0):
+    """Cỡ chữ Việt (% chiều cao khung hình) để nền đen 1 dòng cao VỪA ĐÚNG dòng chữ Trung.
+    height: chiều cao vùng chữ Trung (%, như tool dò ra: đã nới REGION_PAD mỗi đầu); scale: phóng thêm (font hẹp)."""
+    core = float(height) - 2 * REGION_PAD * 100
+    return round(min(SIZE_MAX, max(SIZE_MIN, core / (1 + PLATE_PAD) * scale)), 1)
+
 
 def ass_scale(font_path):
     """libass coi cỡ chữ ASS là chiều cao cả dòng (winAscent + winDescent trong bảng OS/2), còn Pillow coi là cỡ em.
@@ -353,21 +437,61 @@ def ass_scale(font_path):
     except Exception:
         return 1.0
 
+def zh_line_width(text, line_px):
+    """Ước bề ngang dòng chữ Trung trên hình (px) từ lời của nó: chữ Hán vuông, rộng ~0,86 lần chiều cao ô 1 dòng
+    (máy dò); số / chữ Latin ~0,46; dấu cách ~0,4. Đo trên 2 video thật: lệch dưới 6%."""
+    t = str(text or "").strip()
+    cjk = len(CJK_RE.findall(t))
+    spaces = sum(1 for ch in t if ch.isspace())
+    return line_px * (0.86 * cjk + 0.46 * (len(t) - cjk - spaces) + 0.4 * spaces)
+
+
 def plan_layout(w, h, cover, vsub, cues, font_path):
     """Tính khung che (band) và chỗ đặt phụ đề Việt.
     Khung che luôn phủ hết vùng chữ Trung đã dò/đặt VÀ dài, cao hơn cả dòng phụ đề Việt dài nhất.
     vsub["bg"] (0..1): độ đậm nền đen bo góc ôm sát chữ Việt (plates), 0/không có = không vẽ nền."""
     fs = max(10, int(h * vsub["size"] / 100)) if vsub else 0
     measure = text_measurer(font_path, fs) if vsub else None
-    wrapped, vw, vl = [], 0, 1
+    wrapped, sizes, src, vw, vl = [], [], [], 0, 1    # src[i]: câu gốc (chỉ số trong cues) của dòng phụ đề i
     if vsub:
         max_w = w * 0.92
         k = ass_scale(font_path)                         # libass vẽ chữ hẹp hơn số Pillow đo: không quy đổi thì
-        for a, b, t in cues:                             # xuống hàng sớm dù trên hình còn thừa chỗ
-            lines = wrap_text(t, lambda s: measure(s) * k, max_w)
-            wrapped.append((a, b, lines))
-            vw = max(vw, max(measure(l) for l in lines))
-            vl = max(vl, len(lines))
+        mk = lambda s: measure(s) * k                    # xuống hàng sớm dù trên hình còn thừa chỗ
+        for n, (a, b, t) in enumerate(cues):
+            if cover:
+                # sub thay dòng chữ Trung (1 dòng): bỏ xuống dòng có sẵn trong file; câu chỉ hơi dài thì thu nhỏ nhẹ
+                # cho vừa 1 dòng, dài hơn thì tách thành nhiều câu 1 dòng hiện nối tiếp nhau trong đúng mốc a..b
+                t = join_lines(t)
+                parts = split_long(t, mk, max_w / FIT_SHRINK)      # mỗi phần thu nhỏ nhẹ là vừa 1 dòng
+                items = [(ta, tb, [p], max(10, min(fs, int(fs * max_w / mk(p)))))
+                         for (ta, tb), p in zip(split_times(a, b, parts), parts)]
+            else:
+                items = [(a, b, wrap_text(t, mk, max_w), fs)]
+            for ta, tb, lines, fi in items:
+                wrapped.append((ta, tb, lines))
+                sizes.append(fi)
+                src.append(n)
+                vw = max(vw, max(measure(l) for l in lines) * fi / fs)
+                vl = max(vl, len(lines))
+    # lời chữ Trung (sub Trung đã có) + cỡ thật 1 dòng: nền / dải mờ rộng ít nhất bằng câu chữ Trung đang hiện,
+    # để câu Việt ngắn hơn câu Trung không làm ló chữ Trung hai bên
+    zh = (vsub or {}).get("zh") or []
+    line_px = h * cover["line"] / 100 if cover and cover.get("line") else 0
+    off = abs(float(cover.get("cx") or 50) - 50) / 100 * w if cover else 0    # chữ Trung lệch khỏi giữa (px)
+
+    zb = (vsub or {}).get("zh_boxes") or []                       # ô chữ Trung đo được của từng câu (cùng thứ tự cues)
+
+    def zh_rect(i):
+        """Ô chữ Trung thật của dòng phụ đề i (px: x0, x1, y0, y1) hoặc None. Câu đã tách dùng ô của câu gốc."""
+        n = src[i] if i < len(src) else i
+        r = zb[n] if n < len(zb) else None
+        return (r[0] * w, r[1] * w, r[2] * h, r[3] * h) if r else None
+
+    def zh_width(a, b):
+        """Bề ngang nền tối thiểu (đặt giữa khung) để phủ câu chữ Trung đang hiện, kể cả khi dòng chữ Trung lệch."""
+        found = [zh_line_width(t, line_px) for za, zb, t in zh if za < b and zb > a] if line_px else []
+        return min(w, max(found) + 2 * off + fs * 0.6) if found else 0
+
     band = None
     cy = h * 0.92
     if cover:
@@ -387,8 +511,8 @@ def plan_layout(w, h, cover, vsub, cues, font_path):
     if cover and vsub and cover.get("fit") and wrapped:
         # Khung che bám theo từng câu phụ đề: rộng/cao vừa chữ Việt của câu đó, chỉ hiện đúng lúc câu hiện.
         # Chiều cao tối thiểu = chiều cao dòng chữ Trung (để che hết chữ Trung theo chiều dọc).
-        cy_c = h * cover["top"] / 100 + h * cover["height"] / 100 / 2
-        min_h = h * cover["height"] / 100
+        cy_c = h * cover["mid"] / 100 if cover.get("mid") else h * cover["top"] / 100 + h * cover["height"] / 100 / 2
+        min_h = h * cover["line"] / 100 if cover.get("line") else h * cover["height"] / 100
         min_w = w * cover.get("min_width", 0) / 100
         # Khung che hiện SỚM và tắt TRỄ hơn câu phụ đề `pad` giây mỗi đầu, để không lộ chữ Trung cũ
         # khi mốc phụ đề Việt lệch/ngắn hơn mốc chữ Trung (hai khung liền nhau tự nối vào nhau)
@@ -396,10 +520,24 @@ def plan_layout(w, h, cover, vsub, cues, font_path):
         # Chữ Việt dùng CHÍNH mốc đã kéo dài này, nên khung che và chữ xuất hiện / biến mất cùng một lúc
         times = padded_times([(a, b) for a, b, _ in wrapped], pad)
         wrapped = [(ta, tb, lines) for (ta, tb), (_, _, lines) in zip(times, wrapped)]
-        for a, b, lines in wrapped:
-            tw = max(measure(l) for l in lines)
-            fw = min(w, max(tw + fs * 1.2, min_w))
-            fh = min(h, max(len(lines) * fs * 1.25 + fs * 0.5, min_h))
+        for i, (a, b, lines) in enumerate(wrapped):
+            tw = max(measure(l) for l in lines) * sizes[i] / fs
+            r = zh_rect(i)
+            if r:                     # đo được ô chữ Trung thật: dải che vừa khít ô đó (không theo câu Việt)
+                x0, x1, y0, y1 = r
+                fw = min(w, (x1 - x0) + (y1 - y0) * 0.3)
+                fh = min(h, (y1 - y0) * BLUR_LINE)
+                fx = min(max(0, (x0 + x1) / 2 - fw / 2), w - fw)
+                fy = min(max(0, (y0 + y1) / 2 - fh / 2), h - fh)
+                boxes.append((a, b) + tuple(int(round(v / 2)) * 2 for v in (fx, fy, fw, fh)))
+                continue
+            # chưa đo được: theo câu chữ Trung ước (sub Trung) hoặc dòng chữ Trung dài nhất; chỉ khi không biết gì về
+            # chữ Trung mới theo câu Việt
+            known = zh_width(a, b) or (min_w if line_px else 0)
+            fw = min(w, known if known else max(tw + fs * 1.2, min_w))
+            # biết cỡ thật 1 dòng chữ Trung: khung chỉ cần che dòng đó (vừa hoặc nhỉnh hơn chút), KHÔNG theo cỡ chữ
+            # Việt (chữ Việt có viền đen, đọc rõ dù nằm ngoài dải mờ)
+            fh = min(h, line_px * BLUR_LINE if line_px else max(len(lines) * fs * 1.25 + fs * 0.5, min_h))
             fx = (w - fw) / 2
             fy = min(max(0, cy_c - fh / 2), h - fh)
             boxes.append((a, b) + tuple(int(round(v / 2)) * 2 for v in (fx, fy, fw, fh)))
@@ -408,18 +546,41 @@ def plan_layout(w, h, cover, vsub, cues, font_path):
         y1 = max(by + bh for _, _, _, by, _, bh in boxes)
         band = tuple(int(round(v / 2)) * 2 for v in (x0, y0, x1 - x0, y1 - y0))  # vùng làm mờ (hợp của mọi khung)
         cy = cy_c
+    # tâm chữ Việt từng câu: giữa dòng chữ Trung, nhưng khối chữ (kể cả nền) KHÔNG được lọt ra ngoài khung hình -
+    # chữ Trung sát đáy mà câu Việt 2 dòng thì đẩy khối chữ lên
+    edge = h * EDGE
+    ys = []
+    for (a, b, lines), fi in zip(wrapped, sizes):
+        half = min(h / 2 - edge, (len(lines) * fi + fi * PLATE_PAD) / 2)
+        ys.append(min(max(cy, half + edge), h - half - edge))
     plates = []
     opacity = min(1.0, max(0.0, float(vsub.get("bg") or 0))) if vsub else 0.0
     if opacity and wrapped:
         k = ass_scale(font_path)
-        min_h = h * cover["height"] / 100 if cover else 0       # nền cao ít nhất bằng dòng chữ Trung
-        for a, b, lines in wrapped:                             # wrapped đã mang mốc thời gian cuối cùng
-            pw = min(w, max(measure(l) for l in lines) / 1.04 * k + fs * 0.9)
-            ph = min(h, max(len(lines) * fs + fs * 0.35, min_h))
-            px, py = (w - pw) / 2, min(max(0, cy - ph / 2), h - ph)
+        # nền cao ít nhất bằng dòng chữ Trung: cỡ thật 1 dòng nếu đã dò (`line`); không thì vùng đặt tay, KHÔNG tính
+        # phần nới thêm lúc dò (nới vậy nền dư nhiều trên/dưới chữ Việt)
+        min_h = (h * cover["line"] / 100 if cover.get("line") else
+                 max(0.0, h * (cover["height"] / 100 - 2 * REGION_PAD))) if cover else 0
+        for i, (a, b, lines) in enumerate(wrapped):             # wrapped đã mang mốc thời gian cuối cùng
+            fi = sizes[i]
+            pw = min(w, max(max(measure(l) for l in lines) * fi / fs / 1.04 * k + fi * 0.9, zh_width(a, b)))
+            ph = len(lines) * fi + fi * PLATE_PAD
+            py = ys[i] - ph / 2
+            # vẫn phủ hết dòng chữ Trung (cao min_h quanh tâm cy) kể cả khi khối chữ Việt đã bị đẩy lên
+            top, bottom = min(py, cy - min_h / 2), max(py + ph, cy + min_h / 2)
+            r = zh_rect(i)
+            if r:                     # nền (đặt giữa khung) phủ hết ô chữ Trung thật của câu này
+                x0, x1, y0, y1 = r
+                pad = (y1 - y0) * 0.1
+                pw = min(w, max(pw, 2 * max(w / 2 - x0, x1 - w / 2) + 2 * pad))
+                top, bottom = min(top, y0 - pad), max(bottom, y1 + pad)
+            py, ph = max(0, top), min(h, bottom) - max(0, top)
+            px = (w - pw) / 2
             plates.append((a, b) + tuple(int(round(v / 2)) * 2 for v in (px, py, pw, ph)))
-    return dict(fs=fs, band=band, cx=w / 2, cy=cy, wrapped=wrapped, vw=vw, lines=vl, boxes=boxes,
-                cover_style=(cover or {}).get("style"), plates=plates, plate_opacity=opacity)
+    return dict(fs=fs, band=band, cx=w / 2, cy=cy, wrapped=wrapped, vw=vw, lines=vl, boxes=boxes, ys=ys, sizes=sizes,
+                cover_style=(cover or {}).get("style"), plates=plates, plate_opacity=opacity,
+                text_color=(vsub or {}).get("color"), outline=(vsub or {}).get("outline"),
+                feather=max(2, round(line_px * FEATHER_LINE)) if line_px and boxes else None)
 
 def ass_rect(a, b, x, y, w, h, color="&H000000&", alpha="&H00&", layer=0):
     """Một câu ASS vẽ hình chữ nhật (x, y, w, h) trong khoảng thời gian a..b."""
@@ -450,18 +611,25 @@ def make_ass(w, h, lay, family, bold=True):
     head = ("[Script Info]\nScriptType: v4.00+\nPlayResX: %d\nPlayResY: %d\nWrapStyle: 2\nScaledBorderAndShadow: yes\n\n"
             "[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,"
             "Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,"
-            "MarginV,Encoding\nStyle: Vi,%s,%d,&H00FFFFFF,&H00FFFFFF,&H00000000,&H64000000,%d,0,0,0,100,100,0,0,1,%d,1,5,0,0,0,1"
+            "MarginV,Encoding\nStyle: Vi,%s,%d,%s,&H00FFFFFF,&H00000000,&H64000000,%d,0,0,0,100,100,0,0,1,%d,1,5,0,0,0,1"
             "\n\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n"
-            % (w, h, family, fs, 1 if bold else 0, max(2, fs // 14)))
+            % (w, h, family, fs, lay.get("text_color") or "&H00FFFFFF", 1 if bold else 0,
+               max(2, round(fs * lay["outline"])) if lay.get("outline") else max(2, fs // 14)))
     rows = []
     if lay.get("boxes") and lay.get("cover_style") == "box":
         # Hộp đen bám câu: vẽ ngay trong file phụ đề, dưới lớp chữ (Layer 0 < Layer 1)
         rows += [ass_rect(a, b, x, y, bw, bh, "&H000000&", "&H14&", 0) for a, b, x, y, bw, bh in lay["boxes"]]
     rows += [ass_round_rect(a, b, x, y, pw, ph, int(fs * 0.32), lay["plate_opacity"])
              for a, b, x, y, pw, ph in lay.get("plates", [])]
-    for a, b, lines in lay["wrapped"]:
+    ys, sizes = lay.get("ys") or [], lay.get("sizes") or []
+    for i, (a, b, lines) in enumerate(lay["wrapped"]):
         txt = "\\N".join(l.replace("{", "(").replace("}", ")") for l in lines)
-        rows.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Vi,,0,0,0,,{{\\an5\\pos({lay['cx']:.0f},{lay['cy']:.0f})}}{txt}")
+        y = ys[i] if i < len(ys) else lay["cy"]
+        fi = sizes[i] if i < len(sizes) else fs
+        tag = ""
+        if fi != fs:                  # câu này thu nhỏ cho vừa 1 dòng: viền theo cỡ mới
+            tag = "\\fs%d\\bord%d" % (fi, max(2, round(fi * lay["outline"])) if lay.get("outline") else max(2, fi // 14))
+        rows.append(f"Dialogue: 1,{ass_time(a)},{ass_time(b)},Vi,,0,0,0,,{{\\an5\\pos({lay['cx']:.0f},{y:.0f}){tag}}}{txt}")
     return head + "\n".join(rows) + "\n"
 
 def feather_sigma(h):
@@ -471,7 +639,8 @@ def feather_sigma(h):
 def make_mask_ass(w, h, lay, family):
     """File ASS vẽ các khung màu trắng (nền đen) - dùng làm mặt nạ để chỉ làm mờ trong khung của từng câu."""
     base = make_ass(w, h, dict(lay, wrapped=[], boxes=[], plates=[], cover_style=None), family)
-    m = 2 * feather_sigma(h)  # nới khung ra để sau khi làm mềm mép, phần chữ cũ bên trong vẫn được che hẳn
+    # nới khung để sau khi làm mềm mép, chữ cũ bên trong vẫn được che hẳn (đã biết dòng chữ Trung: nới ít, dải không cao thêm)
+    m = lay["feather"] if lay.get("feather") else 2 * feather_sigma(h)
     return base + chr(10).join(ass_rect(a, b, x - m, y - m, bw + 2 * m, bh + 2 * m, "&HFFFFFF&", "&H00&", 0)
                               for a, b, x, y, bw, bh in lay["boxes"]) + chr(10)
 
@@ -546,7 +715,7 @@ def build_filter(chosen, w, h, fps, wm, cover=None, lay=None, audio=True, tops=N
         # làm kênh alpha để lớp mờ tan dần vào hình gốc. Không làm tối nền.
         # (Không dùng maskedmerge: mặt nạ gray bị trộn sai ở các lớp màu.)
         bx, by, bw, bh = band
-        sig = feather_sigma(h)
+        sig = lay.get("feather") or feather_sigma(h)
         m = 2 * sig
         # vùng xử lý rộng hơn khung 2*m mỗi phía (m để nới khung, m cho đuôi mép mềm)
         rx, ry = max(0, bx - 2 * m) // 2 * 2, max(0, by - 2 * m) // 2 * 2
@@ -676,6 +845,14 @@ def run_compile(cfg, log, prog, stop, dry=False):
             wm["logo"] = str(mark)
 
         sf = sub_font(vs)
+        if vs and cover and cover.get("fit") and one and cues:    # 1 video, khung bám câu: đo ô chữ Trung từng câu
+            log(f"Đo chữ Trung của từng câu ({len(cues)} câu) để làm mờ / nền che vừa khít...")
+            try:
+                vs = dict(vs, zh_boxes=measure_zh_boxes(chosen[0][0], cues, cover, log, stop))
+            except Stopped:
+                raise
+            except Exception as e:                            # thiếu thư viện đọc chữ...: vẫn xuất theo vị trí ước
+                log(f"Không đo được chữ Trung từng câu ({type(e).__name__}): che theo vị trí ước.")
         lay = plan_layout(w, h, cover, vs, cues, sf)
         if vs:
             (tmp / "sub_vi.ass").write_text(make_ass(w, h, lay, font_family(sf), font_is_bold(sf)), encoding="utf-8")
@@ -819,6 +996,92 @@ def grab_frame(video, t, dest, crop_bottom=None, max_w=None):
     r = subprocess.run(cmd + [str(dest)], capture_output=True, creationflags=NO_WINDOW)
     return r.returncode == 0 and Path(dest).exists()
 
+MEASURE_AT = (0.3, 0.7)          # đo ô chữ Trung của mỗi câu ở 2 lúc trong câu (phần thời lượng)
+MEASURE_MARGIN = 0.03            # dải đọc chữ = vùng chữ Trung đã dò ± chừng này (phần chiều cao khung)
+
+
+def _video_fps(video):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=avg_frame_rate",
+                        "-of", "csv=p=0", str(video)], capture_output=True, text=True, creationflags=NO_WINDOW)
+    try:
+        num, den = (r.stdout.strip().split("/") + ["1"])[:2]
+        fps = float(num) / float(den or 1)
+        return fps if 1 <= fps <= 240 else 30.0
+    except (ValueError, ZeroDivisionError):
+        return 30.0
+
+
+def measure_zh_boxes(video, cues, cover, log=None, stop=None, only=None, ocr=None):
+    """Đo ô chữ Trung THẬT trên hình của từng câu phụ đề (đọc chữ ở MEASURE_AT trong câu, chỉ trong dải quanh vùng chữ
+    Trung đã dò). -> danh sách cùng thứ tự `cues`: (x0, x1, y0, y1) theo tỉ lệ khung hình (hợp các ô chữ Hán), hoặc None
+    nếu câu đó không đọc ra chữ Trung. only: tập chỉ số câu cần đo (xem thử chỉ đo 1 câu).
+    Lấy mọi khung cần đo trong MỘT lượt ffmpeg (select theo số khung): tua từng khung mất ~0,8 giây/khung."""
+    from PIL import Image
+    if ocr is None:
+        engine = get_ocr_engine(strip=True)
+        ocr = lambda p: engine(p)[0]                       # noqa: E731
+    y0 = max(0.0, cover["top"] / 100 - MEASURE_MARGIN)
+    y1 = min(1.0, (cover["top"] + cover["height"]) / 100 + MEASURE_MARGIN)
+    todo = [i for i in range(len(cues)) if only is None or i in only]
+    fps = _video_fps(video)
+    want = {}                                              # số khung -> [chỉ số câu]
+    for i in todo:
+        a, b, _ = cues[i]
+        for f in MEASURE_AT:
+            want.setdefault(max(0, int(round((a + f * (b - a)) * fps))), []).append(i)
+    rects = {i: [] for i in todo}
+    tmp = Path(tempfile.mkdtemp(prefix="douyin_tool_do_"))
+    try:
+        frames = sorted(want)
+        for start in range(0, len(frames), 400):           # chia lượt để dòng lệnh không quá dài
+            part = frames[start:start + 400]
+            if stop is not None and stop.is_set():
+                raise Stopped()
+            for old in tmp.glob("*.png"):
+                old.unlink()
+            pick = "+".join(f"eq(n,{n})" for n in part)
+            cmd = ["ffmpeg", "-y", "-loglevel", "error", "-i", str(video), "-an", "-vf",
+                   f"select='{pick}',crop=iw:ih*{y1 - y0:.4f}:0:ih*{y0:.4f},scale='min(1280,iw)':-2",
+                   "-fps_mode", "passthrough", "-frames:v", str(len(part)), str(tmp / "%05d.png")]
+            subprocess.run(cmd, capture_output=True, creationflags=NO_WINDOW)
+            for k, n in enumerate(part, 1):
+                img = tmp / f"{k:05d}.png"
+                if not img.exists():
+                    continue
+                if stop is not None and stop.is_set():
+                    raise Stopped()
+                with Image.open(img) as pic:
+                    W, H = pic.size
+                    # dải quá mỏng (rộng > 8 lần cao) thì RapidOCR coi cả ảnh là MỘT dòng chữ, không tìm ô chữ: đệm đen
+                    # trên dưới cho rộng chỉ ~5 lần cao
+                    off = max(0, (W // 5 - H) // 2)
+                    if off:
+                        canvas = Image.new("RGB", (W, H + 2 * off))
+                        canvas.paste(pic.convert("RGB"), (0, off))
+                        canvas.save(img)
+                found = []
+                for pts, text, score in (ocr(str(img)) or []):
+                    if CJK_RE.search(text) and float(score) >= 0.5:
+                        xs, ys = [q[0] for q in pts], [min(H, max(0, q[1] - off)) for q in pts]
+                        found.append((min(xs) / W, max(xs) / W, y0 + min(ys) / H * (y1 - y0), y0 + max(ys) / H * (y1 - y0)))
+                for i in want[n]:
+                    rects[i] += found
+            if log and len(frames) > 40:
+                log(f"   đo chữ Trung từng câu: {min(len(frames), start + 400)}/{len(frames)} khung")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    out = [None] * len(cues)
+    for i in todo:
+        r = rects[i]
+        if r:
+            out[i] = (min(x[0] for x in r), max(x[1] for x in r), min(x[2] for x in r), max(x[3] for x in r))
+    if log and len(todo) > 1:
+        miss = sum(1 for i in todo if out[i] is None)
+        log(f"Đo chữ Trung từng câu: {len(todo) - miss}/{len(todo)} câu đọc ra chữ Trung"
+            + (f", {miss} câu dùng vị trí ước" if miss else "") + ".")
+    return out
+
+
 def detect_cn_region(videos, log, stop, n_frames=12, max_videos=3, bottom=0.5, ocr=None, hints=None):
     """Tự dò vị trí dòng phụ đề chữ Trung cứng trong video bằng OCR (RapidOCR, chạy CPU).
     Lấy ~n_frames khung hình mỗi video, chỉ xét nửa dưới, giữ ô chữ có ký tự Hán xuất hiện ở nhiều khung.
@@ -943,12 +1206,17 @@ def _main_row(boxes, frames, need_seen):
     x0, x1 = min(i[1] for i in it), max(i[2] for i in it)
     y0, y1 = min(i[3] for i in it), max(i[4] for i in it)
     half = max(abs(x1 - 0.5), abs(0.5 - x0))
-    pad_y = 0.012
+    pad_y = REGION_PAD
     top = max(0.0, y0 - pad_y)
     height = min(1 - top, (y1 - y0) + 2 * pad_y)
     width = min(1.0, 2 * half + 0.03)
+    # cỡ thật của MỘT dòng chữ Trung: trung vị các ô chữ (vùng gộp top/height ở trên cao gấp rưỡi, gấp đôi vì chữ xê
+    # dịch giữa các khung + phần nới), và tâm dòng
+    line = statistics.median(i[4] - i[3] for i in it)
+    mid = statistics.median((i[3] + i[4]) / 2 for i in it)
+    cx = statistics.median((i[1] + i[2]) / 2 for i in it)              # tâm ngang (sub Trung hay lệch khỏi giữa)
     return dict(top=round(top * 100, 1), height=round(height * 100, 1), width=round(width * 100, 1),
-                seen=seen, frames=frames)
+                line=round(line * 100, 2), mid=round(mid * 100, 2), cx=round(cx * 100, 2), seen=seen, frames=frames)
 
 
 def preview_frame(cfg, log, dest):
@@ -1000,6 +1268,13 @@ def preview_frame(cfg, log, dest):
         elif wm["mode"] == "logo" and not (wm.get("logo") and Path(wm["logo"]).exists()):
             wm["mode"] = "none"
         sf = sub_font(vs)
+        if cues and cover and cover.get("fit") and len(chosen) == 1:   # xem thử: chỉ đo câu đang xem
+            at = next((i for i, (a, b, _) in enumerate(cues) if a <= t <= b), None)
+            if at is not None:
+                try:
+                    vs = dict(vs, zh_boxes=measure_zh_boxes(chosen[0][0], cues, cover, None, None, only={at}))
+                except Exception:
+                    pass                                      # không đo được: xem thử theo vị trí ước
         lay = plan_layout(w, h, cover, vs if cues else None, cues, sf)
         if cues:
             (tmp / "fonts").mkdir(exist_ok=True)

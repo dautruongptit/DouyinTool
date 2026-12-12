@@ -27,6 +27,9 @@ input[type=text],input[type=number],textarea,select{
   border-radius:8px;color:var(--ink);font-size:14px}
 input[type=number]{width:auto;min-width:80px}
 label.narrow input,label.narrow select{width:auto}
+.chk-inline{display:inline-flex;align-items:center;gap:4px;margin-left:8px;color:var(--ink)}
+.chk-inline input{margin:0}
+input:disabled{opacity:.6}
 .row{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end}
 fieldset{border:1px solid var(--line);border-radius:10px;margin:14px 0;padding:10px 14px}
 legend{color:var(--muted);padding:0 6px}

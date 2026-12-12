@@ -122,6 +122,80 @@ def downloaded_file(out, a):
     return None
 
 
+def batch_folder(out, when=None):
+    """Thư mục riêng cho một lần tải (tab 1b): <out>/<năm tháng ngày>_<giờ phút 24h>, vd 20261212_1842."""
+    return Path(out).expanduser() / (when or datetime.now()).strftime("%Y%m%d_%H%M")
+
+
+STAMP_DIR = re.compile(r"\d{8}_\d{4}")                         # thư mục giờ tải của tab 1b: 20261212_1842
+SIDE_DIRS = ("thumbnails", "subtitles", "sub_viet", "the_chu")   # thư mục phụ chứa file theo tên video
+
+
+def _move(src, dst):
+    import shutil
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        raise FileExistsError(f"đã có {dst.name} ở thư mục mới")
+    shutil.move(str(src), str(dst))
+
+
+def _prune(folder, stop_at):
+    """Xoá các thư mục trống từ `folder` ngược lên tới `stop_at` (gồm cả `stop_at` nếu cũng trống)."""
+    folder, stop_at = Path(folder), Path(stop_at)
+    while True:
+        try:
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+        except OSError:
+            return
+        if folder == stop_at or stop_at not in folder.parents:
+            return
+        folder = folder.parent
+
+
+def adopt_old(base, batch, items, log=print):
+    """Tab 1b, mỗi lần tải một thư mục giờ: video (cùng ID) đã tải ở một thư mục giờ cũ trong `base` thì CHUYỂN sang
+    thư mục giờ mới `batch` (giữ nguyên thư mục kênh / thư mục riêng của video, kèm sub, ảnh bìa, video thuyết minh),
+    không tải lại. Thư mục cũ trống thì xoá. File đang mở (không chuyển được) thì để nguyên chỗ cũ và tải lại.
+    -> số video đã chuyển."""
+    base, batch = Path(base).expanduser(), Path(batch).expanduser()
+    if not base.is_dir():
+        return 0
+    olds = sorted((d for d in base.iterdir() if d.is_dir() and STAMP_DIR.fullmatch(d.name) and d != batch),
+                  key=lambda d: d.name, reverse=True)           # thư mục giờ mới nhất trước
+    moved = 0
+    for a in items:
+        for old in olds:
+            f = downloaded_file(old, a)
+            if not f:
+                continue
+            home = f.parent
+            own = home != old and not is_channel_folder(home.name) and home.name not in SIDE_DIRS
+            try:
+                if own:                                          # thư mục riêng của video (tab Sub Douyin): chuyển cả
+                    _move(home, batch / home.relative_to(old))
+                else:                                            # file nằm thẳng: chuyển mọi file cùng tên video
+                    rel = home.relative_to(old)
+                    for p in sorted(home.iterdir()):
+                        if p.is_file() and p.name.startswith(f.stem):
+                            _move(p, batch / rel / p.name)
+                    for side in SIDE_DIRS:
+                        d = home / side
+                        if d.is_dir():
+                            for p in sorted(d.iterdir()):
+                                if p.is_file() and p.name.startswith(f.stem):
+                                    _move(p, batch / rel / side / p.name)
+                            _prune(d, d)
+                moved += 1
+                log(f"Đã có {f.name} ở thư mục {old.name}: chuyển sang {batch.name}, không tải lại.")
+            except (OSError, ValueError) as e:
+                log(f"Không chuyển được {f.name} từ {old.name} ({e}). Đóng trình xem video nếu đang mở; "
+                    f"bản cũ để nguyên, video sẽ được tải lại vào {batch.name}.")
+            _prune(home, old)
+            break
+    return moved
+
+
 def is_downloaded(out, a):
     return downloaded_file(out, a) is not None
 

@@ -141,6 +141,8 @@ class SubVideoReq(BaseModel):
     top: float = 88.0             # dòng chữ Trung: từ mép trên (% chiều cao)
     height: float = 9.0
     size: float = 7.0             # cỡ chữ sub (% chiều cao)
+    auto_size: bool = True        # tự chọn cỡ chữ vừa dòng chữ Trung (bỏ qua size)
+    sub_style: str = "den"        # "den" chữ trắng nền đen | "vang" chữ vàng viền đen, làm mờ chữ Trung
     font: str = ""                # tên font trong ncompile.sub_fonts(); rỗng = mặc định
     bg: int = 100                 # độ đậm nền đen bo góc sau chữ Việt (%), 0 = không nền
     blur: bool = False            # làm mờ chữ Trung
@@ -734,13 +736,18 @@ def sub_preview(req: SubVideoReq):
     try:
         _srt_file(req.srt, folder, video.stem)
         top, height, headers = req.top, req.height, {"Cache-Control": "no-store"}
+        found = {}
         if req.auto:
-            found = pipeline.find_region(video, lambda m: None, threading.Event())
+            found = pipeline.find_region(video, lambda m: None, threading.Event()) or {}
             if found:
                 top, height = found["top"], found["height"]
                 headers["X-Region"] = f"{top:g},{height:g}"
-        cfg = pipeline.vsub_cfg(video, folder / "x.mp4", folder, top, height, req.size, req.wm, ncompile.sub_fonts(config.FONT_DIR).get(req.font),
-                                req.bg, req.blur)
+        font = ncompile.sub_fonts(config.FONT_DIR).get(req.font)
+        if req.auto_size:
+            headers["X-Size"] = f"{pipeline.style_fit_size(height, req.sub_style, found.get('line'), font):g}"
+        cfg = pipeline.vsub_cfg(video, folder / "x.mp4", folder, top, height, req.size, req.wm, font,
+                                req.bg, req.blur, req.auto_size, req.sub_style, found.get("zh_width"),
+                                found.get("line"), found.get("mid"), found.get("cx"))
         png = ncompile.preview_frame(cfg, lambda m: None, folder / "xem_thu.png")
         return Response(Path(png).read_bytes(), media_type="image/png", headers=headers)
     except RuntimeError as e:
@@ -771,7 +778,7 @@ def sub_run(req: SubVideoReq):
         raise
     cfg = dict(video=str(video), srt=str(srt), out_dir=str(store.safe_media_path("upload/sub_viet")), burn=req.burn,
                auto_region=req.auto, font=ncompile.sub_fonts(config.FONT_DIR).get(req.font), bg=req.bg, blur=req.blur, top=req.top, height=req.height,
-               size=req.size, wm_text=req.wm, dub=req.dub, voice=req.voice,
+               size=req.size, auto_size=req.auto_size, sub_style=req.sub_style, wm_text=req.wm, dub=req.dub, voice=req.voice,
                models=str(config.TTS_DIR), duck=min(100, max(0, req.duck)) / 100, intro=card)
 
     def fn(job):

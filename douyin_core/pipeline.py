@@ -5,7 +5,7 @@ from pathlib import Path
 
 from .common import Stopped
 from .compile import detect_cn_region, ensure_rapidocr, read_srt, run_compile, srt_mismatch, video_size
-from .compile import has_text, textless_cues, textless_report
+from .compile import fit_size, has_text, line_fit_size, sub_font, textless_cues, textless_report
 from .douyin import download_items, fetch_videos
 from .hybridsub import run_hybrid
 from .introcard import resolve_card
@@ -90,11 +90,35 @@ def zh_sub(cfg, log, prog, stop):
 
 
 # ---------------------------------------------------------------------- video + file .vi.srt -> sub Việt / thuyết minh
-def vsub_cfg(video, out, srt_folder, top=88.0, height=9.0, size=5.0, wm_text="nimokids", font=None, bg=100, blur=False):
+SUB_STYLES = {"den": "Chữ trắng, nền đen", "vang": "Chữ vàng viền đen, làm mờ chữ Trung"}
+YELLOW = "&H0000E6FF"          # màu chữ ASS (&HAABBGGRR): vàng #FFE600 như sub TikTok
+YELLOW_OUTLINE = 0.11          # viền đen dày: chừng này lần cỡ chữ
+STYLE_SCALE = {"den": 1.0, "vang": 1.2}   # tự chọn cỡ chữ: kiểu vàng không có nền, font hẹp -> chữ to hơn chút
+
+
+def style_fit_size(height, style="den", line=None, font=None):
+    """Cỡ chữ tự chọn vừa dòng chữ Trung cho kiểu sub `style`. Biết cỡ thật 1 dòng chữ Trung (`line`, %, máy dò) thì
+    tính theo nó và theo font (chính xác); không thì ước theo vùng `height` (đặt tay)."""
+    if line:
+        return line_fit_size(line, sub_font(dict(font=font)) or "")
+    return fit_size(height, STYLE_SCALE.get(style, 1.0))
+
+
+def vsub_cfg(video, out, srt_folder, top=88.0, height=9.0, size=5.0, wm_text="nimokids", font=None, bg=100, blur=False,
+             auto_size=False, style="den", zh_width=None, line=None, mid=None, cx=None):
     """Cấu hình run_compile để chèn sub Việt đè lên dòng chữ Trung của 1 video, giữ nguyên khung hình.
     srt_folder chứa <tên video>.vi.srt. top/height/size tính bằng % chiều cao; wm_text rỗng = không watermark;
     font: file .ttf cho chữ phụ đề (None = font mặc định); bg: độ đậm (%) nền đen bo góc sau chữ Việt, 0 = không nền;
-    blur: làm mờ chữ Trung (bám theo từng câu)."""
+    blur: làm mờ chữ Trung (bám theo từng câu); auto_size: bỏ qua `size`, tự chọn cỡ chữ để chữ Việt và nền đen
+    vừa khít dòng chữ Trung (theo `height`); style: "den" (chữ trắng, nền đen) | "vang" (chữ vàng viền đen dày, không
+    nền, làm mờ chữ Trung: bỏ qua bg / blur); zh_width: bề ngang dòng chữ Trung (%, như tool dò ra) để dải làm mờ che
+    hết chữ Trung dù câu Việt ngắn; line / mid: chiều cao và tâm THẬT của 1 dòng chữ Trung (%, máy dò): nền / dải mờ
+    che đúng dòng đó và cỡ chữ tự chọn theo nó."""
+    if auto_size:
+        size = style_fit_size(height, style, line, font)
+    yellow = style == "vang"
+    if yellow:
+        bg, blur = 0, True
     w, h = video_size(video)
     text = (wm_text or "").strip()
     return dict(folder=str(video), out=str(out), target=10 ** 9, tol=0.15, order="oldest", size=f"{w}x{h}", fps=30,
@@ -102,8 +126,11 @@ def vsub_cfg(video, out, srt_folder, top=88.0, height=9.0, size=5.0, wm_text="ni
                 wm=dict(mode="text" if text else "none", text=text, font=None, fontsize=max(12, int(h * 0.041)), logo="",
                         logo_h=110, opacity=0.35, speed=0.15, margin=30),
                 cover=dict(top=float(top), height=float(height), width=100.0, style="blur" if blur else "none", fit=True,
-                           pad=0.5),
-                vsub=dict(folder=str(srt_folder), size=float(size), font=font, bg=min(100.0, max(0.0, float(bg))) / 100),
+                           pad=0.5, min_width=float(zh_width or 0) if blur else 0.0,
+                           **({"line": float(line), "mid": float(mid), "cx": float(cx or 50)} if line and mid else {})),
+                vsub=dict(folder=str(srt_folder), size=float(size), font=font, bg=min(100.0, max(0.0, float(bg))) / 100,
+                          zh=known_zh(video) if line else [],     # lời chữ Trung: nền / dải mờ rộng bằng câu chữ Trung
+                          **(dict(color=YELLOW, outline=YELLOW_OUTLINE) if yellow else {})),
                 titles=None)
 
 
@@ -131,7 +158,8 @@ def find_region(video, log, stop):
     if not r:
         log("Không dò thấy dòng chữ Trung: dùng vị trí đã đặt trong ô.")
         return None
-    region = dict(top=float(r["top"]), height=float(r["height"]))
+    region = dict(top=float(r["top"]), height=float(r["height"]), zh_width=float(r.get("width") or 0),
+                  line=r.get("line"), mid=r.get("mid"), cx=r.get("cx"))
     log(f"Chữ Trung ở {region['top']:g}% → {region['top'] + region['height']:.1f}% chiều cao.")
     return region
 
@@ -144,7 +172,9 @@ def sub_outputs(video, out_dir):
 
 def sub_video(cfg, log, prog, stop):
     """1 video + 1 file phụ đề tiếng Việt -> video chèn sub và/hoặc video thuyết minh.
-    cfg: video, srt, out_dir, burn (chèn sub), auto_region (tự dò vị trí chữ Trung), top, height, size, font, bg, blur, wm_text,
+    cfg: video, srt, out_dir, burn (chèn sub), auto_region (tự dò vị trí chữ Trung), top, height, size,
+    auto_size (tự chọn cỡ chữ vừa dòng chữ Trung, bỏ qua size), sub_style ("den" | "vang", xem vsub_cfg), zh_width,
+    font, bg, blur, wm_text,
     dub (lồng tiếng), voice, models, duck (0..1), intro (None, hoặc dict(image, start, end, fade_in, fade_out): thay thẻ
     chữ Trung mở đầu bằng ảnh; start / end = None thì tự dò).
     Chỉ burn -> <tên>_vi.mp4; chỉ dub -> <tên>_thuyetminh.mp4 (giữ nguyên hình); cả hai -> MỘT file
@@ -193,9 +223,14 @@ def sub_video(cfg, log, prog, stop):
                 found = find_region(video, log, stop)
                 if found:
                     cfg = {**cfg, **found}
+            if cfg.get("auto_size"):
+                log(f"Cỡ chữ sub tự chọn vừa dòng chữ Trung: {style_fit_size(cfg.get('height', 9.0), cfg.get('sub_style', 'den'), cfg.get('line'), cfg.get('font')):g}% chiều cao"
+                    + (f" (dòng chữ Trung cao {cfg['line']:g}%)." if cfg.get("line") else "."))
             log("Chèn phụ đề tiếng Việt...")
             c = vsub_cfg(video, out, subs, cfg.get("top", 88.0), cfg.get("height", 9.0), cfg.get("size", 5.0),
-                         cfg.get("wm_text", ""), cfg.get("font"), cfg.get("bg", 100), cfg.get("blur", False))
+                         cfg.get("wm_text", ""), cfg.get("font"), cfg.get("bg", 100), cfg.get("blur", False),
+                         cfg.get("auto_size", False), cfg.get("sub_style", "den"), cfg.get("zh_width"),
+                         cfg.get("line"), cfg.get("mid"), cfg.get("cx"))
             run_compile(dict(c, intro=card), quiet, lambda v, m: prog(int(split * v / max(1, m)), 1000), stop)
             source = out
         elif card:                                                 # chỉ thuyết minh: vẫn phải dựng lại hình để đè ảnh

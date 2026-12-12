@@ -269,10 +269,15 @@
     <label class="chk"><input id="v6_burn" type="checkbox" checked> Che chữ Trung và chèn sub Việt</label>
     <label class="chk"><input id="v6_auto" type="checkbox" checked> Tự dò vị trí chữ Trung khi xem thử / xử lý (bỏ tích để dùng số đặt tay)</label>
     <label class="chk"><input id="v6_blur" type="checkbox"> Làm mờ chữ Trung</label>
+    <label class="narrow">Kiểu sub<select id="v6_style">
+      <option value="den">Chữ trắng, nền đen</option>
+      <option value="vang">Chữ vàng viền đen, làm mờ chữ Trung</option>
+    </select></label>
     <div class="row">
       <label class="narrow">Chữ Trung từ mép trên (%)<input id="v6_top" type="number" value="88" min="0" max="99"></label>
       <label class="narrow">Cao (%)<input id="v6_height" type="number" value="9" min="2" max="40"></label>
-      <label class="narrow">Cỡ chữ sub (%)<input id="v6_size" type="number" value="7" min="2" max="15" step="0.5"></label>
+      <label class="narrow">Cỡ chữ sub (%)<input id="v6_size" type="number" value="7" min="2" max="15" step="0.5" disabled>
+        <span class="chk-inline"><input id="v6_autosize" type="checkbox" checked> Tự chọn vừa chữ Trung</span></label>
       <label class="narrow">Font chữ sub<select id="v6_font"></select></label>
       <label class="narrow">Nền đen sau chữ (%, 0 = không nền)<input id="v6_bg" type="number" value="100" min="0" max="100" step="5"></label>
       <label class="narrow">Watermark chữ (để trống = không)<input id="v6_wm" type="text" value="" placeholder="nimokids" maxlength="40"></label>
