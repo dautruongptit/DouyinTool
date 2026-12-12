@@ -14,6 +14,8 @@ services:
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
       - TIKTOK_SHEET_URL=${TIKTOK_SHEET_URL:-}        # link Apps Script: ghi kết quả đăng vào Google Sheet
       - TIKTOK_SHEET_SECRET=${TIKTOK_SHEET_SECRET:-}
+      - TIKTOK_MUSIC_VOLUME=${TIKTOK_MUSIC_VOLUME:-30}   # % âm lượng nhạc nền (cột Nhạc nền), tiếng gốc giữ 100%
+      - TIKTOK_SOUND_DB=${TIKTOK_SOUND_DB:--10}        # dB nhạc TikTok (cột Nhạc TikTok), 0 = giữ nguyên
       - TIKTOK_TZ_OFFSET=${TIKTOK_TZ_OFFSET:-7}       # giờ trong file lịch đăng TikTok (Việt Nam = 7)
       - HOST_MEDIA_PATH=${MEDIA_PATH}                # để tab 8 nhận cả đường dẫn đầy đủ trên máy chủ
       - ADMIN_USER=${ADMIN_USER:-}                    # để trống = tài khoản mặc định

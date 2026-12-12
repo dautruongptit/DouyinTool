@@ -30,6 +30,12 @@ SEL = dict(
     visibility='[data-e2e="video_visibility_container"] [role="combobox"]',   # đã xem trên trang thật 06/12/2026
     option='.Select__item, [role="option"]',
     status='[data-e2e="upload_status_container"]',
+    # trình sửa video > Sounds (đã xem trên trang thật 08/12/2026). Mỗi bài có 2 nút: Bookmark (bỏ/thêm Yêu thích —
+    # KHÔNG BAO GIỜ bấm) và PlusBold (gắn bài vào video).
+    sound_item=".MusicPanelMusicItem__container",
+    sound_title=".MusicPanelMusicItem__infoBasicTitle",
+    sound_add='button:has([data-icon="PlusBold"])',
+    sound_input=".PropSettingInput__input",
 )
 TEXT = dict(
     post=("Post", "Đăng"),
@@ -43,7 +49,15 @@ TEXT = dict(
     cover=("Edit cover", "Select cover", "Chỉnh sửa ảnh bìa", "Sửa ảnh bìa", "Chọn ảnh bìa"),
     cover_upload=("Upload cover", "Upload image", "Tải ảnh bìa lên", "Tải lên ảnh bìa", "Tải ảnh lên"),
     cover_ok=("Confirm", "Save", "Done", "Xác nhận", "Lưu", "Xong"),
+    sounds=("Sounds", "Âm thanh"),                            # nút mở trình sửa ở ngay khung xem trước
+    favorites=("Favorites", "Yêu thích"),
+    volume=("Volume", "Âm lượng"),
+    editor_save=("Save", "Lưu"),
+    editor_cancel=("Cancel", "Hủy", "Huỷ"),
+    discard=("Discard", "Bỏ"),
 )
+SOUND_RANDOM = {"ngẫu nhiên", "ngau nhien", "random", "yêu thích", "yeu thich", "bất kỳ", "bat ky", "*"}
+SOUND_DB = -10                                                # âm lượng nhạc TikTok mặc định (dB, 0 = giữ nguyên)
 PRIVACY = {"PUBLIC_TO_EVERYONE": ("Everyone", "Mọi người", "Công khai"),
            "MUTUAL_FOLLOW_FRIENDS": ("Friends", "Bạn bè"),
            "SELF_ONLY": ("Only you", "Chỉ mình bạn", "Chỉ bạn", "Riêng tư")}
@@ -132,6 +146,39 @@ def best_tag(typed, items):
     return i, name
 
 
+def sound_norm(text):
+    """Tên bài -> chữ thường không dấu, chỉ giữ chữ và số ("3 1 0 7 - 2" -> "31072") để so tên cho dễ."""
+    import unicodedata
+    text = unicodedata.normalize("NFKD", str(text or "").replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in text.lower() if c.isalnum() and not unicodedata.combining(c))
+
+
+def choose_sound(want, titles, key=""):
+    """Chọn bài trong danh sách Yêu thích. want: 'ngẫu nhiên' (bốc một bài, cố định theo `key` = mỗi video một bài)
+    hoặc tên bài, nhiều tên cách nhau bằng '|' (bốc một trong các bài tìm thấy). -> chỉ số trong titles, hoặc None."""
+    import hashlib
+    want = str(want or "").strip()
+    if not want or not titles:
+        return None
+    seed = int(hashlib.md5(str(key).encode("utf-8")).hexdigest(), 16)
+    if want.lower() in SOUND_RANDOM:
+        return seed % len(titles)
+    names = [sound_norm(t) for t in titles]
+    found = []
+    for part in want.split("|"):
+        w = sound_norm(part)
+        if not w:
+            continue
+        hit = next((i for i, n in enumerate(names) if n == w), None)
+        if hit is None:
+            hit = next((i for i, n in enumerate(names) if n.startswith(w)), None)
+        if hit is None:
+            hit = next((i for i, n in enumerate(names) if w in n), None)
+        if hit is not None and hit not in found:
+            found.append(hit)
+    return found[seed % len(found)] if found else None
+
+
 def same_text(a, b):
     """Chú thích trên trang có giống chú thích muốn đăng không (bỏ qua khoảng trắng)."""
     return re.sub(r"\s+", "", a or "") == re.sub(r"\s+", "", b or "")
@@ -191,9 +238,10 @@ class Studio:
     thẻ tool mở, Chrome vẫn để nguyên."""
 
     def __init__(self, profile, log, stop, channel="chrome", url=UPLOAD_URL, done_url=DONE_URL, headless=False,
-                 dump_dir=None, cdp=None, login_wait=LOGIN_WAIT, popular_tags=True):
+                 dump_dir=None, cdp=None, login_wait=LOGIN_WAIT, popular_tags=False):
         self.profile, self.log, self.stop, self.channel = str(profile), log, stop, channel or "chrome"
-        self.popular_tags = popular_tags                # gõ hashtag: chọn gợi ý nhiều lượt xem nhất (cùng gốc chữ)
+        self.popular_tags = popular_tags                # True: gõ hashtag thì chọn gợi ý nhiều lượt xem nhất. Mặc định TẮT:
+                                                        # đăng đúng hashtag ghi trong lịch (gợi ý hay đổi nghĩa, vd #hoathinh -> #hoathinhtrungquoc)
         self.expected, self.used_tags = None, []
         self.login_wait = login_wait
         self.url, self.done_url, self.headless, self.dump_dir = url, done_url, headless, dump_dir
@@ -545,10 +593,146 @@ class Studio:
                 pass
             return False
 
-    def post(self, video, caption, privacy=None, auto_post=True, cover=None):
+    # ---------------------------------------------------------------- nhạc TikTok (danh sách Yêu thích)
+    def _button(self, texts):
+        """Nút đang hiện có tên đúng một trong `texts` (không nhầm 'Save' với 'Save draft')."""
+        for frame in self.page.frames:
+            for t in texts:
+                try:
+                    loc = frame.get_by_role("button", name=re.compile(rf"^\s*{re.escape(t)}\s*$"))
+                    for i in range(loc.count()):
+                        if loc.nth(i).is_visible():
+                            return loc.nth(i)
+                except Exception:
+                    continue
+        return None
+
+    def sound_titles(self):
+        """Tab Yêu thích đang mở: cuộn khung danh sách tới hết (chỉ cuộn, không rê chuột / bấm vào bài nào) -> tên bài."""
+        read = (f"() => [...document.querySelectorAll('{SEL['sound_item']}')].map(e => "
+                f"((e.querySelector('{SEL['sound_title']}') || {{}}).innerText || '').trim())")
+        scroll = (f"() => {{ let n = document.querySelector('{SEL['sound_item']}'); "
+                  "while (n && n.scrollHeight <= n.clientHeight + 5) n = n.parentElement; "
+                  "if (n) n.scrollTop = n.scrollHeight; }")
+        last, same = -1, 0
+        for _ in range(60):
+            if self.stop.is_set():
+                raise Stopped()
+            count = len(self.page.evaluate(read))
+            same = same + 1 if count == last else 0
+            if same >= 3:
+                break
+            last = count
+            self.page.evaluate(scroll)
+            self.page.wait_for_timeout(1200)
+        return self.page.evaluate(read)
+
+    def _set_volume(self, db):
+        """Bảng Audio của bài vừa gắn: ghi số dB vào ô Volume. -> True nếu ô nhận đúng số."""
+        try:
+            box = None
+            label = self.find_text(TEXT["volume"], exact=True)
+            if label:
+                loc = label.locator("xpath=ancestor::div[2]").locator(SEL["sound_input"])
+                box = loc.last if loc.count() else None
+            box = box or self.find(SEL["sound_input"], visible=True)
+            if not box:
+                return False
+            value = str(int(round(db)))
+            box.click()
+            box.fill(value)
+            box.press("Enter")
+            self.page.wait_for_timeout(600)
+            return box.input_value().strip() == value
+        except Exception:
+            return False
+
+    def _close_editor(self):
+        """Đóng trình sửa video, bỏ thay đổi (chỉ bấm Hủy của trình sửa; không bao giờ bấm 'Bỏ' của cả bài đăng)."""
+        try:
+            btn = self._button(TEXT["editor_cancel"])
+            if btn:
+                btn.click()
+                self.page.wait_for_timeout(1500)
+            if self.find(SEL["sound_item"], visible=True):        # trình sửa hỏi lại: chỉ bấm trong hộp thoại của nó
+                for t in TEXT["discard"]:
+                    loc = self.page.locator('[role="dialog"] button').filter(
+                        has_text=re.compile(rf"^\s*{re.escape(t)}\s*$"))
+                    if loc.count() and loc.last.is_visible():
+                        loc.last.click()
+                        self.page.wait_for_timeout(1500)
+                        break
+        except Exception:
+            pass
+        return None
+
+    def add_sound(self, want, key="", volume_db=SOUND_DB):
+        """Gắn một bài trong danh sách âm thanh Yêu thích của tài khoản vào video đang chờ đăng (Sounds > Favorites >
+        nút +), chỉnh âm lượng rồi Lưu. Chỉ đọc danh sách, không bao giờ bỏ / thêm bài nào vào Yêu thích.
+        -> tên bài đã gắn, hoặc None (không gắn được: vẫn đăng với tiếng gốc). Không ném lỗi, trừ khi bấm Dừng."""
+        opened = False
+        try:
+            self.close_popups()
+            btn = self._button(TEXT["sounds"])
+            if not btn:
+                self.log("   không thấy nút Sounds để gắn nhạc TikTok: đăng với tiếng gốc.")
+                return None
+            btn.click()
+            opened = True
+            if not self.wait(lambda: self.find(SEL["sound_item"], visible=True), 40):
+                self.log("   trình sửa không hiện danh sách âm thanh: đăng với tiếng gốc.")
+                return self._close_editor()
+            tab = self.find_text(TEXT["favorites"], exact=True)
+            if not tab:
+                self.log("   không thấy tab Favorites (Yêu thích): đăng với tiếng gốc.")
+                return self._close_editor()
+            tab.click()
+            self.page.wait_for_timeout(2500)
+            titles = self.sound_titles()
+            i = choose_sound(want, titles, key)
+            if i is None:
+                self.log(f"   không thấy bài '{want}' trong {len(titles)} bài Yêu thích: đăng với tiếng gốc.")
+                return self._close_editor()
+            title = titles[i]
+            item = self.page.locator(SEL["sound_item"]).nth(i)
+            item.scroll_into_view_if_needed()
+            if (item.locator(SEL["sound_title"]).inner_text() or "").strip() != title:
+                self.log("   danh sách âm thanh vừa đổi: đăng với tiếng gốc.")
+                return self._close_editor()
+            item.hover()
+            add = item.locator(SEL["sound_add"])               # chỉ nút "+"; nút Bookmark bên cạnh sẽ bỏ bài khỏi Yêu thích
+            if add.count() != 1:
+                self.log("   không thấy nút + của bài nhạc: đăng với tiếng gốc.")
+                return self._close_editor()
+            add.click()
+            if not self.wait(lambda: self.find_text(TEXT["volume"], exact=True), 30):
+                self.log(f"   bấm + nhưng TikTok chưa gắn bài '{title}': đăng với tiếng gốc.")
+                return self._close_editor()
+            if volume_db and not self._set_volume(volume_db):
+                self.log(f"   không chỉnh được âm lượng nhạc ({volume_db} dB): giữ âm lượng TikTok đặt sẵn.")
+            save = self._button(TEXT["editor_save"])
+            if not save:
+                self.log("   không thấy nút Lưu của trình sửa: đăng với tiếng gốc.")
+                return self._close_editor()
+            save.click()
+            if not self.wait(lambda: not self.find(SEL["sound_item"], visible=True), 90):
+                self.log("   trình sửa chưa đóng sau khi Lưu: đăng với tiếng gốc.")
+                return self._close_editor()
+            self.log(f"   đã gắn nhạc TikTok: {title}" + (f" ({int(round(volume_db))} dB)" if volume_db else ""))
+            return title
+        except Stopped:
+            raise
+        except Exception as e:
+            self.log(f"   không gắn được nhạc TikTok ({type(e).__name__}): đăng với tiếng gốc.")
+            return self._close_editor() if opened else None
+
+    def post(self, video, caption, privacy=None, auto_post=True, cover=None, sound=None, sound_key="",
+             sound_db=SOUND_DB):
         """Đăng một video. -> "posted" (đã đăng) | "manual" (bạn tự bấm Đăng xong) ; lỗi thì ném ngoại lệ.
-        cover: file ảnh bìa (không đặt được thì vẫn đăng, self.cover_ok = False)."""
+        cover: file ảnh bìa (không đặt được thì vẫn đăng, self.cover_ok = False).
+        sound: tên bài trong âm thanh Yêu thích / 'ngẫu nhiên' (không gắn được thì vẫn đăng, self.sound_used = None)."""
         self.cover_ok = None
+        self.sound_used = None
         if not self.find(SEL["file"]):
             self.open_upload()
         self.log("   chọn file video...")
@@ -566,6 +750,12 @@ class Studio:
 
         if not self.wait(uploaded, UPLOAD_WAIT):
             raise RuntimeError("Quá 30 phút mà TikTok chưa nhận xong video (nút Đăng vẫn mờ).")
+        if sound:
+            self.log(f"   gắn nhạc TikTok ({sound})...")
+            self.sound_used = self.add_sound(sound, sound_key, sound_db)
+            stable["n"] = 0
+            if not self.wait(uploaded, 600):                   # lưu trình sửa xong TikTok có thể xử lý lại video
+                raise RuntimeError("Gắn nhạc xong mà 10 phút TikTok vẫn chưa cho đăng (nút Đăng vẫn mờ).")
         if cover:
             self.log("   đặt ảnh bìa...")
             self.cover_ok = self.set_cover(cover)

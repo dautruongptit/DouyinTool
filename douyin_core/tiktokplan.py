@@ -23,6 +23,7 @@ PRIVACY = {"": "", "mặc định": "", "theo mặc định": "",
            "chỉ mình tôi": "SELF_ONLY", "riêng tư": "SELF_ONLY", "only you": "SELF_ONLY"}
 PRIVACY_NAME = {"": "Theo mặc định", "PUBLIC_TO_EVERYONE": "Công khai", "MUTUAL_FOLLOW_FRIENDS": "Bạn bè",
                 "SELF_ONLY": "Chỉ mình tôi"}
+MUSIC_FOLDER = "nhac_nen"                                 # thư mục nhạc nền trong media (cột "Nhạc nền")
 OUTPUT_ORDER = ("_vi_thuyetminh", "_vi", "_thuyetminh")    # thư mục của một video: ưu tiên bản đã xuất
 VIDEO_EXT = (".mp4", ".mov", ".webm")
 MAX_CAPTION = 2200
@@ -163,9 +164,22 @@ def make_template(path):
                               "cũng được, không cần tải file lên lại."],
              ["Trạng thái, Ghi chú", "Tool ghi. Dòng đã có 'Đã đăng' thì tool bỏ qua."],
              ["Tiêu đề gốc", "Không bắt buộc, tool không đăng cột này: chỉ để đối chiếu khi tool tự dịch tiêu đề."],
+             ["Nhạc nền", "Không bắt buộc. Trống = không ghép nhạc. 'ngẫu nhiên' = bốc một bài trong thư mục media/nhac_nen. "
+                          "Hoặc ghi tên file nhạc (trong nhac_nen) / đường dẫn trong media. Chỉ dùng nhạc bạn có quyền dùng."],
+             ["Nhạc TikTok", "Không bắt buộc. Trống = giữ tiếng gốc. Ghi tên bài trong danh sách âm thanh Yêu thích của "
+                             "tài khoản TikTok (không cần dấu, viết tắt được, vd '3107-2'); nhiều bài cách nhau bằng '|' "
+                             "thì bốc một bài; 'ngẫu nhiên' = bốc một bài bất kỳ trong Yêu thích. Lúc đăng tool gắn bài "
+                             "đó trong TikTok Studio (nhạc có bản quyền của TikTok); không tìm thấy thì đăng tiếng gốc."],
              ["Lưu ý", "Chỉ đăng video của bạn hoặc đã được tác giả đồng ý. Nên cách nhau ít nhất vài chục phút. "
                        "Tool tắt hoặc bận quá 60 phút sau giờ đăng thì dòng đó thành 'Lỡ giờ', không tự đăng."]]
     return write_xlsx(path, [("Lịch đăng", WIDTHS, rows), ("Hướng dẫn", [22, 110], guide)])
+
+
+def sound_note(want, used):
+    """Ghi chú sau khi đăng cho cột Nhạc TikTok. want: chữ trong ô; used: tên bài đã gắn (None = không gắn được)."""
+    if not want:
+        return ""
+    return f" Nhạc TikTok: {used}." if used else f" Không gắn được nhạc TikTok '{want}' (đã đăng tiếng gốc)."
 
 
 def _cell(row, i):
@@ -198,7 +212,8 @@ def plan_from_rows(rows, resolve, history=None, clock=None):
                     tags=str(get("Hashtag")).strip(), folder=str(get("Thư mục video")).strip(),
                     privacy_raw=str(get("Ai được xem")).strip(), status=kept or WAIT,
                     note=str(get("Ghi chú")) if kept else "", problems=[], video="", when=None,
-                    source=str(get("Tiêu đề gốc")).strip(),
+                    source=str(get("Tiêu đề gốc")).strip(), music_raw=str(get("Nhạc nền")).strip(),
+                    sound=str(get("Nhạc TikTok")).strip(),
                     auto=auto_on(_cell(row, at["tự động đăng"])) if "tự động đăng" in at else True)
         when = parse_time(get("Thời gian đăng"))
         item["when"] = when.isoformat() if when else None
@@ -237,6 +252,11 @@ def check(plan, resolve, history, at):
             problems.append(why)
         else:
             item["video"] = str(video)
+            from .music import pick as pick_music
+            track, why_music = pick_music(item.get("music_raw", ""), resolve, MUSIC_FOLDER, video_key(video))
+            item["music"] = str(track) if track else ""
+            if why_music:
+                problems.append(why_music)
             cover = find_cover(video)
             item["cover"] = str(cover) if cover else ""
             if video_key(video) in history:

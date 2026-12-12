@@ -32,6 +32,18 @@ class CauKhongPhaiChu(CoThuMucTam):
         self.assertEqual(voiceover.speakable("<i>♪</i>"), "")
         self.assertEqual(voiceover.speakable("你好吗"), "")
 
+    def test_doc_bo_dau_trang_tri(self):
+        self.assertEqual(voiceover.speakable("thật~ thật~ thật~ là tốt"), "thật thật thật là tốt")
+        self.assertEqual(voiceover.speakable("Anh hỏi đi～ ♪"), "Anh hỏi đi")
+        self.assertEqual(voiceover.speakable("Nhớ nhé~♡\nnha"), "Nhớ nhé nha")
+        self.assertEqual(voiceover.speakable("~~~"), "")
+
+    def test_chu_tren_video_bo_dau_trang_tri(self):
+        self.srt("v.vi.srt", ["thật~ thật~ thật~ là tốt", "Anh hỏi đi～\nnha ♪", "~~~", "Chào"])
+        cues, _ = ncompile.merge_srts([(Path("v.mp4"), 10.0, None)], self.tam)
+        self.assertEqual([t for _, _, t in cues], ["thật thật thật là tốt", "Anh hỏi đi\nnha", "Chào"])
+        self.assertIn("~", (self.tam / "v.vi.srt").read_text(encoding="utf-8"))   # file sub giữ nguyên
+
     def test_lech_so_cau(self):
         a = ncompile.read_srt(self.srt("a.srt", ["一", "二"]))
         b = ncompile.read_srt(self.srt("b.srt", ["một"]))
@@ -51,6 +63,17 @@ class Dich(CoThuMucTam):
             translate.run_translate(dict(src=str(zh), dst=str(vi), method="google"), self.log, self.prog, self.stop())
         self.assertEqual([t for _, _, t in ncompile.read_srt(vi)], ["Chào", "Tạm biệt"])
         self.assertEqual((self.tam / "a.vi.srt.bak").read_text(encoding="utf-8"), "cu")
+
+    def test_bao_khi_chep_de_ban_da_sua(self):
+        import os
+        dang_dung = self.ghi("a.vi.srt", "da sua")
+        goc = self.ghi("goc.vi.srt", "con dau ~")
+        os.utime(goc, (1000, 1000))
+        os.utime(dang_dung, (5000, 5000))                                    # bản đang dùng sửa sau
+        self.assertEqual(translate.newer_edit(dang_dung, goc.read_bytes(), 1000), (5000, 1000))
+        self.assertIsNone(translate.newer_edit(dang_dung, b"da sua", 1000))   # cùng nội dung: không hỏi
+        self.assertIsNone(translate.newer_edit(dang_dung, goc.read_bytes(), 9000))   # file chọn mới hơn: không hỏi
+        self.assertIsNone(translate.newer_edit(self.tam / "chua_co.vi.srt", b"x", 1000))
 
 
 if __name__ == "__main__":

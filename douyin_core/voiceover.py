@@ -19,7 +19,7 @@ from pathlib import Path
 from .common import NO_WINDOW, Stopped, fmt_duration, need, probe
 from .cover import keep_cover
 from .openfiles import finish_file
-from .compile import has_text, read_srt
+from .compile import has_text, read_srt, strip_decor
 
 RATE = 48000                 # tần số của rãnh tiếng xuất ra
 CHUNK = RATE                 # trộn mỗi lần 1 giây: video dài mấy cũng không tốn thêm bộ nhớ
@@ -100,8 +100,9 @@ def stretch(audio, rate, speed):
 
 
 def speakable(text):
-    """Chữ để đọc: gộp dòng; trả '' nếu không có gì để đọc hoặc câu vẫn là tiếng Trung (chưa dịch)."""
-    text = " ".join(text.split())
+    """Chữ để đọc: gộp dòng, bỏ dấu trang trí (~ ♪ ♡...); trả '' nếu không có gì để đọc hoặc câu vẫn là tiếng Trung
+    (chưa dịch)."""
+    text = " ".join(strip_decor(text).split())
     if not has_text(text):
         return ""
     cjk = len(CJK_RE.findall(text))
@@ -277,7 +278,7 @@ def preview_voice(voice_name, text, dest, models=None, log=print):
     """Đọc thử một đoạn ra file wav để nghe trước."""
     import numpy as np
     ensure_piper(log)
-    audio, rate = speak(load_voice(voice_name, models), text)
+    audio, rate = speak(load_voice(voice_name, models), " ".join(strip_decor(text).split()) or text)
     with wave.open(str(dest), "wb") as fh:
         fh.setnchannels(1)
         fh.setsampwidth(2)

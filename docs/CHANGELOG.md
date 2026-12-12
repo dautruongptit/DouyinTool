@@ -19,6 +19,21 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 8.1.0
+
+**Thêm**
+- [Lõi][Web] **Ghép nhạc nền khi đăng TikTok:** cột *Nhạc nền* trên Google Sheet (trống = không ghép; `ngẫu nhiên` = bốc một bài trong `media/nhac_nen`, cùng video luôn cùng bài; hoặc ghi tên bài / đường dẫn trong media). Nhạc lặp cho đủ dài, âm lượng `TIKTOK_MUSIC_VOLUME` (mặc định 30%), tiếng gốc giữ nguyên, mờ dần 2 giây cuối, hình không nén lại; ghép ra file tạm, video gốc giữ nguyên. Dòng ghi nhạc không có / thư mục trống thì báo lỗi theo dòng. (`music.py`)
+- [Lõi][Web] **Gắn nhạc TikTok từ danh sách âm thanh Yêu thích:** cột *Nhạc TikTok* trên Google Sheet (trống = tiếng gốc; tên bài, không cần dấu, viết tắt được như `3107-2`; nhiều bài cách nhau bằng `|`; `ngẫu nhiên` = bốc một bài trong Yêu thích, cùng video luôn cùng bài). Lúc đăng tool mở *Sounds → Favorites* trong TikTok Studio, bấm nút **+** của bài, chỉnh âm lượng `TIKTOK_SOUND_DB` (mặc định −10 dB) rồi Lưu. Nhạc lấy từ thư viện của TikTok nên không bị tắt tiếng vì bản quyền. Không tìm thấy bài / lỗi thì vẫn đăng với tiếng gốc, ghi rõ vào Ghi chú và tin Telegram. Tool chỉ đọc danh sách, không bao giờ bấm nút Bookmark (sẽ bỏ bài khỏi Yêu thích). (`tiktokpost.add_sound`, `choose_sound`)
+- [Máy tính] Tab 3 *Sub Douyin*, chọn file sub Việt: nếu sub đang dùng **được sửa sau** file định chọn (khác nội dung), tool hỏi lại trước khi ghi đè (mặc định Không) để không mất chỗ đã sửa. (`translate.newer_edit`)
+
+**Thay đổi**
+- [Lõi] Bỏ dấu trang trí `~ ～ 〜 ♪ ♫ ♡ ❤ ★ ✨`... ở **chữ phụ đề Việt chèn lên video** và khi **đọc thuyết minh / nghe thử giọng** (giọng không vấp: *"thật~ thật~"* → *"thật thật"*). Câu chỉ toàn dấu thì không chèn, không đọc. File `.srt` của bạn giữ nguyên. (`compile.strip_decor`)
+- [Lõi] Đăng TikTok **không tự đổi hashtag** sang gợi ý của TikTok nữa (đã gặp `#hoathinh` → `#hoathinhtrungquoc`): đăng đúng hashtag ghi trong lịch.
+
+**Sửa lỗi**
+- [Lõi] **Tải video Douyin bị máy chủ trả nhỏ giọt / đứt giữa chừng** (đã gặp: 14 phút rồi báo *Read timed out*, mất hết phần đã tải): nay đứt hoặc đứng 30 giây thì nối lại và **tải tiếp phần dở** (Range), không tải lại từ đầu; tốc độ dưới 32 KB/s suốt 30 giây cũng nối lại để đổi kết nối; chỉ bỏ cuộc khi 5 lần liên tiếp không nhích thêm được byte nào. Nhật ký báo số MB / tổng và tốc độ mỗi 20 giây. (`douyin.download_file`)
+- [Lõi] Hai cửa sổ cùng tải một video (cùng file `.part`) làm hiện hộp lỗi *WinError 32* và dừng cả lượt tải: nay báo lỗi dòng đó ("file tạm đang bị chương trình khác dùng"), các video khác vẫn tải. Máy chủ trả mã 416 (đã đủ / phần dở không khớp) thì nhận là xong hoặc tải lại từ đầu, không nối lại vô ích.
+
 ## 8.0.1
 
 **Sửa lỗi**

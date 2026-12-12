@@ -302,8 +302,13 @@ class StudioGia:
     def __exit__(self, *a):
         return False
 
-    def post(self, video, caption, privacy, auto_post=True, cover=None):
+    nhac_co = ["3 1 0 7 - 2 (feat. DuongG & Nau)", "Cho Em Một Lần Yêu"]    # danh sách Yêu thích giả
+
+    def post(self, video, caption, privacy, auto_post=True, cover=None, sound=None, sound_key="", sound_db=0):
         StudioGia.bia = cover
+        StudioGia.nhac = (sound, sound_key, sound_db)
+        i = tiktokpost.choose_sound(sound, StudioGia.nhac_co, sound_key) if sound else None
+        self.sound_used = StudioGia.nhac_co[i] if i is not None else None
         if StudioGia.loi:
             raise StudioGia.loi
         StudioGia.da_dang.append((os.path.basename(video), caption, privacy))
@@ -533,6 +538,21 @@ class ChayLich(CoThuMucTam):
         self.lich.post(3, now_=True)
         self.assertTrue(StudioGia.bia.replace("\\", "/").endswith("kenh/thumbnails/v2.png"), StudioGia.bia)
 
+
+    def test_gan_nhac_tiktok_theo_cot_tren_sheet(self):
+        self.bang[0] = tp.COLUMNS + ["Nhạc nền", "Nhạc TikTok"]
+        self.bang[1] += ["", "", "3107-2"]
+        self.bang[2] += ["", "", "bai khong co"]
+        self.lich.sync_sheet()
+        self.lich.post(2, now_=True)
+        sound, key, db = StudioGia.nhac
+        self.assertEqual((sound, db), ("3107-2", tiktok.SOUND_DB))
+        self.assertEqual(key, tp.video_key(self.tam / "media/kenh/v1/v1_vi_thuyetminh.mp4"))
+        self.assertIn("Nhạc TikTok: 3 1 0 7 - 2 (feat. DuongG & Nau).", self.sheet.goi[-1]["note"])
+        self.assertIn("🎵 Nhạc TikTok: 3 1 0 7 - 2", self.bot.tin[-1][0])
+        self.lich.post(3, now_=True)                                         # không có trong Yêu thích: vẫn đăng
+        self.assertEqual(self.trang_thai(), [tp.DONE, tp.DONE])
+        self.assertIn("Không gắn được nhạc TikTok 'bai khong co'", self.sheet.goi[-1]["note"])
 
     def test_lay_lich_thang_tu_google_sheet(self):
         self.bang[2][2] = "Mèo con"                                          # sửa tiêu đề trên Sheet

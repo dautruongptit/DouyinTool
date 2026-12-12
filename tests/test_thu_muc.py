@@ -42,7 +42,7 @@ class TenThuMucKenh(unittest.TestCase):
 
 class TaiTheoKenh(CoThuMucTam):
     def tai(self, items, by=True, thumbs=False):
-        def gia(session, url, dest, stop, retries=3):
+        def gia(session, url, dest, stop, retries=3, log=None):
             Path(dest).write_bytes(b"gia")
             return True, None
         res = dict(items=items, cookies=[], ua="x")

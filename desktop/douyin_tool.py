@@ -44,7 +44,7 @@ from bao_cao import ReportTools
 from len_server import AUTO_TEXT, UploadTab
 from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
 from douyin_core import openfiles, report, workspace, ytdl
-from douyin_core.translate import backup, run_translate
+from douyin_core.translate import backup, newer_edit, run_translate
 from douyin_core.douyin import (channel_dir, channels_of, collect_list, download_items, downloaded_file, fetch_videos, is_downloaded,
                                   parse_channel_link,
                                   filter_items, format_count, parse_count, post_year, video_stats,
@@ -1485,6 +1485,17 @@ def run_gui():
                                    f"Vẫn dùng làm sub tiếng Việt?"):
             return
         data = src.read_bytes()                              # đọc trước: file này có thể được chuyển chỗ khi gom
+        src_time = src.stat().st_mtime
+        lost = newer_edit(p[2], data, src_time)
+        if lost and not messagebox.askyesno(
+                "Ghi đè bản đã sửa?",
+                f"Sub tiếng Việt đang dùng:\n{p[2].name}\nđược sửa lúc {time.strftime('%H:%M %d/%m', time.localtime(lost[0]))}, "
+                f"MỚI HƠN file bạn chọn:\n{src.name}\n(sửa lúc {time.strftime('%H:%M %d/%m', time.localtime(lost[1]))}).\n\n"
+                f"Dùng file đã chọn sẽ ghi đè những chỗ bạn đã sửa (bản đang dùng vẫn được giữ .bak).\n\n"
+                f"Vẫn ghi đè?\n(Chọn 'No' để giữ bản đang dùng; muốn dùng file kia thì sửa trong file đó trước.)",
+                icon="warning", default="no"):
+            log(f"Giữ sub Việt đang dùng (đã sửa sau {src.name}), không ghi đè.")
+            return
         video = sd_organize(p[0])
         if not video:
             return

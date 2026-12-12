@@ -65,6 +65,15 @@ def pick_clips(files, target, tol):
 
 CJK_RE = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
 SRT_TIME = re.compile(r"(\d+):(\d+):(\d+)[,.](\d+)\s*-->\s*(\d+):(\d+):(\d+)[,.](\d+)")
+# dấu trang trí trong sub (kéo dài giọng, nốt nhạc, tim, sao): bỏ khi chèn chữ lên video và khi đọc thuyết minh,
+# file .srt của người dùng giữ nguyên
+DECOR_RE = re.compile(r"[~～〜∼♪♫♬♩♡♥❤★☆✨]+")
+
+
+def strip_decor(text):
+    """Bỏ dấu trang trí, gọn khoảng trắng từng dòng, giữ xuống dòng: "thật~ thật~" -> "thật thật"."""
+    lines = (" ".join(DECOR_RE.sub(" ", line).split()) for line in str(text).split("\n"))
+    return "\n".join(line for line in lines if line)
 
 def _font_names(font_path):
     """(họ, kiểu) đọc từ chính file font, vd ('Times New Roman', 'Bold'); không đọc được thì None."""
@@ -278,6 +287,7 @@ def merge_srts(chosen, folder, log=None):
             else:
                 found += 1
                 for a, b, t in cues:
+                    t = strip_decor(t)                             # bỏ ~ ♪ ♡... trên chữ chèn lên video
                     if a < dur and has_text(t):                    # chỉ ♪ / ký hiệu: không chèn, không che
                         out.append((a + offset, min(b, dur) + offset, t))
         offset += dur

@@ -125,35 +125,122 @@ def downloaded_file(out, a):
 def is_downloaded(out, a):
     return downloaded_file(out, a) is not None
 
-def download_file(session, url, dest, stop, retries=3):
+READ_TIMEOUT = 30          # giây không nhận được byte nào thì nối lại
+SLOW_WINDOW = 30           # đo tốc độ theo từng khoảng chừng này giây...
+SLOW_BPS = 32 * 1024       # ...dưới mức này (byte/giây) thì nối lại (máy chủ Douyin đôi khi trả nhỏ giọt)
+REPORT_EVERY = 20          # giây giữa 2 dòng nhật ký tiến độ
+MAX_ATTEMPTS = 40          # tổng số lần nối (mỗi lần tải TIẾP phần dở, không tải lại từ đầu)
+
+
+class _Slow(Exception):
+    pass
+
+
+def _mb(n):
+    return f"{n / 1048576:.1f} MB"
+
+
+def _content_total(r, have):
+    """Tổng dung lượng file theo phản hồi (206: Content-Range '.../tổng'; 200: Content-Length). Không biết -> None."""
+    m = re.search(r"/(\d+)\s*$", r.headers.get("Content-Range", ""))
+    if m:
+        return int(m.group(1))
+    size = r.headers.get("Content-Length", "")
+    return int(size) + (have if r.status_code == 206 else 0) if size.isdigit() else None
+
+
+def _drop(path):
+    """Xoá file tạm. -> False nếu Windows không cho (file đang bị chương trình khác mở), không ném lỗi."""
+    try:
+        if path.exists():
+            path.unlink()
+        return True
+    except OSError:
+        return False
+
+
+BUSY = ("file tạm đang bị chương trình khác dùng (có thể đang tải cùng video ở cửa sổ tool khác). "
+        "Chờ bên kia xong rồi bấm tải lại")
+
+
+def download_file(session, url, dest, stop, retries=3, log=None, clock=time.monotonic, sleep=time.sleep):
+    """Tải `url` về `dest` (ghi ra .part rồi mới đổi tên). Đứt / đứng / quá chậm thì nối lại và TẢI TIẾP phần dở
+    (Range), không tải lại từ đầu. `retries` = số lần liên tiếp KHÔNG tải thêm được byte nào thì bỏ cuộc.
+    log(msg): báo MB + tốc độ mỗi REPORT_EVERY giây (bỏ trống = không báo). -> (True, None) | (False, lỗi)."""
     part = dest.with_suffix(dest.suffix + ".part")
-    last_err = None
-    for attempt in range(1, retries + 1):
+    if not _drop(part):                                        # phần dở của lần chạy trước có thể khác bản: bỏ
+        return False, BUSY
+    last_err, total, stuck = None, None, 0
+    last_report = clock()
+    for attempt in range(1, MAX_ATTEMPTS + 1):
         if stop.is_set():
+            _drop(part)
             raise Stopped()
+        have = part.stat().st_size if part.exists() else 0
+        if total and have > total:                             # lớn hơn file thật: bị ghi lẫn (2 nơi cùng tải?) -> làm lại
+            if log:
+                log(f"   phần dở ({_mb(have)}) lớn hơn file thật ({_mb(total)}): tải lại từ đầu.")
+            if not _drop(part):
+                return False, BUSY
+            have = 0
+        before = have
         try:
-            with session.get(url, stream=True, timeout=(15, 60)) as r:
-                if r.status_code != 200:
-                    last_err = f"HTTP {r.status_code}"
-                    time.sleep(2 * attempt)
-                    continue
-                with open(part, "wb") as f:
-                    for chunk in r.iter_content(chunk_size=1024 * 256):
-                        if stop.is_set():
-                            raise Stopped()
-                        if chunk:
+            headers = {"Range": f"bytes={have}-"} if have else {}
+            with session.get(url, stream=True, timeout=(15, READ_TIMEOUT), headers=headers) as r:
+                if have and r.status_code == 416:            # "không còn gì sau byte này": đã đủ, hoặc phần dở sai
+                    m = re.search(r"/(\d+)\s*$", r.headers.get("Content-Range", ""))
+                    total = int(m.group(1)) if m else total
+                    if total != have:
+                        if not _drop(part):
+                            return False, BUSY
+                        raise RuntimeError("HTTP 416 (phần dở không khớp file trên máy chủ, tải lại từ đầu)")
+                elif r.status_code not in (200, 206):
+                    raise RuntimeError(f"HTTP {r.status_code}")
+                else:
+                    if have and r.status_code == 200:          # máy chủ không cho tải tiếp: tải lại từ đầu
+                        have = before = 0
+                    total = _content_total(r, have) or total
+                    win_t, win_n = clock(), have
+                    with open(part, "ab" if have else "wb") as f:
+                        for chunk in r.iter_content(chunk_size=1024 * 256):
+                            if stop.is_set():
+                                raise Stopped()
+                            if not chunk:
+                                continue
                             f.write(chunk)
-            part.replace(dest)
+                            have += len(chunk)
+                            now = clock()
+                            if log and now - last_report >= REPORT_EVERY:
+                                speed = (have - win_n) / max(now - win_t, 0.001)
+                                log(f"   đã tải {_mb(have)}" + (f" / {_mb(total)}" if total else "")
+                                    + f" ({speed / 1024:.0f} KB/s)")
+                                last_report = now
+                            if now - win_t >= SLOW_WINDOW:
+                                if (have - win_n) / (now - win_t) < SLOW_BPS and (not total or have < total):
+                                    raise _Slow(f"chậm {(have - win_n) / (now - win_t) / 1024:.0f} KB/s")
+                                win_t, win_n = now, have
+            size = part.stat().st_size if part.exists() else 0
+            if total and size != total:
+                raise RuntimeError(f"file nhận được {_mb(size)}, đúng ra {_mb(total)}")
+            try:
+                part.replace(dest)
+            except OSError:
+                return False, BUSY
             return True, None
         except Stopped:
-            if part.exists():
-                part.unlink()
+            _drop(part)
             raise
         except Exception as e:
-            last_err = str(e)
-            time.sleep(2 * attempt)
-    if part.exists():
-        part.unlink()
+            last_err = str(e) if not isinstance(e, _Slow) else f"máy chủ trả {e}"
+            got = (part.stat().st_size if part.exists() else 0) > before
+            stuck = 0 if got else stuck + 1
+            if stuck >= retries:
+                break
+            if log:
+                log(f"   {'đứng / đứt kết nối' if not isinstance(e, _Slow) else last_err}"
+                    f" ({_mb(part.stat().st_size if part.exists() else 0)}), nối lại tải tiếp...")
+            sleep(min(2 * max(stuck, 1), 10))
+    _drop(part)
     return False, last_err
 
 SCROLL_JS = """() => {
@@ -988,7 +1075,7 @@ def download_items(cfg, res, log, prog, stop):
                 fail += 1
                 failed_ids.append(vid)
             else:
-                good, err = download_file(s, url, mp4, stop)
+                good, err = download_file(s, url, mp4, stop, retries=5, log=log)
                 if good:
                     if cfg.get("info", True):  # tải từ link: chỉ giữ đúng file video
                         (folder / f"{name}.json").write_text(

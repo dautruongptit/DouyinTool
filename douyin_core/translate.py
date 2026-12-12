@@ -195,6 +195,19 @@ def backup(path):
     return b
 
 
+def newer_edit(current, data, src_time):
+    """Chép file sub khác (nội dung `data`, sửa lúc `src_time`) đè lên `current` có làm mất bản sửa không: `current`
+    có nội dung khác và được sửa SAU file định chép. -> (lúc sửa current, lúc sửa file chép) hoặc None."""
+    p = Path(current)
+    try:
+        if not p.is_file() or p.read_bytes() == data:
+            return None
+        mine = p.stat().st_mtime
+    except OSError:
+        return None
+    return (mine, src_time) if mine > src_time + 1 else None
+
+
 def run_translate(cfg, log, prog, stop):
     """cfg: src (srt tiếng Trung), dst (srt tiếng Việt), method 'google'|'claude', api_key"""
     src, dst = Path(cfg["src"]), Path(cfg["dst"])

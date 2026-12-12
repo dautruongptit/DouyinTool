@@ -7,7 +7,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from douyin_core import sheetreport, telegram, tiktokplan as tp
+from douyin_core import music, sheetreport, telegram, tiktokplan as tp
 from douyin_core import tiktokpost
 
 from . import config, store
@@ -16,6 +16,8 @@ from .jobs import manager
 FOLDER = config.APP_DIR / "tiktok"
 PROFILE = config.DATA_DIR / "tiktok_profile"          # hồ sơ Chrome riêng cho TikTok (khác hồ sơ Douyin)
 TICK = 20                                             # giây giữa hai lần xem lịch
+MUSIC_VOLUME = float(os.environ.get("TIKTOK_MUSIC_VOLUME", music.DEFAULT_VOLUME))   # % âm lượng nhạc nền
+SOUND_DB = float(os.environ.get("TIKTOK_SOUND_DB", tiktokpost.SOUND_DB))   # dB nhạc TikTok (cột Nhạc TikTok)
 SYNC = 300                                            # giây giữa hai lần lấy lại lịch từ Google Sheet
 
 
@@ -241,12 +243,18 @@ class Scheduler:
         job.log(f"Dòng {line}: {item['caption'][:80]}")
         job.log(f"Video: {relative(item['video'])} | Ai được xem: {tp.PRIVACY_NAME.get(item['privacy'], '')}")
         shot = {"path": None}
+        tmp = FOLDER / "tam" / f"dong_{line}.mp4" if item.get("music") else None
         try:
+            upload = item["video"]
+            if tmp:                                           # ghép nhạc nền ra file tạm (trước khi mở Chrome), gốc giữ nguyên
+                upload = music.mix(item["video"], item["music"], tmp, MUSIC_VOLUME, job.log)
             with self.Studio(self.profile, job.log, job.stop, channel=config.BROWSER_CHANNEL,
                              dump_dir=FOLDER / "loi", login_wait=30) as s:
                 try:
-                    how = s.post(item["video"], item["caption"], item["privacy"] or None, auto_post=True,
-                                 cover=item.get("cover") or None)
+                    how = s.post(upload, item["caption"], item["privacy"] or None, auto_post=True,
+                                 cover=item.get("cover") or None, sound=item.get("sound") or None,
+                                 sound_key=tp.video_key(item["video"]), sound_db=SOUND_DB)
+                    sound_note = tp.sound_note(item.get("sound"), getattr(s, "sound_used", None))
                     tags = " ".join(getattr(s, "used_tags", None) or [])   # hashtag thật sự đã chọn trên TikTok
                     cover_note = "" if not item.get("cover") or getattr(s, "cover_ok", True) is not False else \
                         " Chưa đặt được ảnh bìa (TikTok tự chọn bìa)."
@@ -274,16 +282,24 @@ class Scheduler:
             self._set(line, tp.FAIL, str(e))
             self.notify(f"❌ Lỗi đăng TikTok (dòng {line}): {e}\n{self._about(item)}", shot["path"])
             raise
+        finally:
+            if tmp:
+                try:
+                    tmp.unlink(missing_ok=True)
+                except OSError:
+                    pass
         self._mark_login(True, "")
         self.store.remember(item["video"], item)
         self._set(line, tp.DONE, f"Đã đăng lúc {tp.show_time(self.clock())}" +
-                  ("" if how == "posted" else " (bạn tự bấm Đăng)") + (f". Hashtag đã chọn: {tags}" if tags else "") + cover_note)
+                  ("" if how == "posted" else " (bạn tự bấm Đăng)") + (f". Hashtag đã chọn: {tags}" if tags else "") + cover_note +
+                  (f" Nhạc nền: {Path(item['music']).name}." if item.get("music") else "") + sound_note)
         with self.lock:
             left = sum(1 for i in self.data["rows"] if i["status"] == tp.WAIT)
             nxt = tp.upcoming(self.data["rows"])
         tail = (f"Còn {left} video chờ, kế tiếp lúc {tp.show_time(datetime.fromisoformat(nxt['when']))}." if nxt
                 else "🏁 Đã đăng hết lịch.")
-        used = (f"\n#️⃣ Hashtag đã chọn: {tags}" if tags else "") + (f"\n🖼{cover_note}" if cover_note else "")
+        used = (f"\n#️⃣ Hashtag đã chọn: {tags}" if tags else "") + (f"\n🖼{cover_note}" if cover_note else "") + \
+            (f"\n🎵{sound_note}" if sound_note else "")
         self.notify(f"✅ Đã đăng TikTok (dòng {line}) lúc {tp.show_time(self.clock())}\n{self._about(item)}{used}\n{tail}")
         return dict(message=f"Đã đăng dòng {line} lên TikTok.")
 

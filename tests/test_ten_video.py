@@ -38,7 +38,7 @@ class TenNgan(unittest.TestCase):
 
 class TieuDeDayDu(CoThuMucTam):
     def tai(self, desc=DESC):
-        def gia(session, url, dest, stop, retries=3):
+        def gia(session, url, dest, stop, retries=3, log=None):
             Path(dest).write_bytes(b"gia")
             return True, None
         with mock.patch.object(douyin, "download_file", gia):
