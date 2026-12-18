@@ -560,8 +560,28 @@ $("del_ok").onclick = async () => {
 };
 
 $("l_reload").onclick = () => loadPlayerList().catch((e) => toast(e.message));
-$("l_folder").onchange = () => {
-  try { localStorage.setItem("l_folder", $("l_folder").value); } catch (e) {}   // nhớ lựa chọn trên máy này
+const NEW_FOLDER = "__new__";            // mục "➕ Thêm thư mục mới..." cuối danh sách
+$("l_folder").dataset.prev = $("l_folder").value;
+$("l_folder").onchange = async () => {
+  const sel = $("l_folder");
+  if (sel.value === NEW_FOLDER) {
+    const back = sel.dataset.prev || "video_le";
+    const name = (prompt("Tên thư mục mới (tạo trong thư mục media của server):") || "").trim();
+    if (!name) { sel.value = back; return; }
+    try {
+      const d = await post("/api/folders/new", { name });
+      fillSaveFolders(d.folders || [d.folder]);
+      if (!Array.from(sel.options).some((o) => o.value === d.folder)) {
+        const o = document.createElement("option");
+        o.value = o.textContent = d.folder;
+        sel.insertBefore(o, sel.querySelector(`option[value="${NEW_FOLDER}"]`));
+      }
+      sel.value = d.folder;
+      toast(`Đã có thư mục "${d.folder}".`);
+    } catch (e) { sel.value = back; toast(e.message); return; }
+  }
+  sel.dataset.prev = sel.value;
+  try { localStorage.setItem("l_folder", sel.value); } catch (e) {}   // nhớ lựa chọn trên máy này
   picked.clear();
   loadPlayerList().catch((e) => toast(e.message));
 };
@@ -595,8 +615,11 @@ function fillSaveFolders(folders) {
       sel.appendChild(o);
     }
   });
-  if (Array.from(sel.options).some((o) => o.value === want) && sel.value !== want) {
+  const addNew = sel.querySelector(`option[value="${NEW_FOLDER}"]`);
+  if (addNew) sel.appendChild(addNew);              // mục thêm thư mục luôn nằm cuối
+  if (want !== NEW_FOLDER && Array.from(sel.options).some((o) => o.value === want) && sel.value !== want) {
     sel.value = want;
+    sel.dataset.prev = want;
     loadPlayerList().catch(() => {});
   }
 }

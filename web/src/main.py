@@ -71,6 +71,10 @@ class LinksReq(BaseModel):
     mute: bool = False            # tải không có âm thanh
 
 
+class NewFolderReq(BaseModel):
+    name: str
+
+
 class SubscribeReq(BaseModel):
     subscription: dict
 
@@ -265,6 +269,16 @@ def push_unsubscribe(req: UnsubscribeReq):
 @app.get("/health")
 def health():
     return {"status": "ok", "version": __version__}
+
+
+@app.post("/api/folders/new")
+def new_folder(req: NewFolderReq):
+    """Thêm thư mục lưu video mới (ô "Lưu vào thư mục" ở tab 1b). Chỉ quản trị: khách bị chặn mặc định."""
+    try:
+        name = store.make_folder(req.name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"folder": name, "folders": store.list_media_folders()}
 
 
 @app.get("/api/folders")

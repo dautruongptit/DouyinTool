@@ -59,6 +59,47 @@ class QuyenXem(CoThuMucTam):
         self.assertEqual(len(gui), 1)
 
 
+class ThemThuMuc(CoThuMucTam):
+    """Ô "Lưu vào thư mục" (tab 1b) cho thêm thư mục mới ngay trên web."""
+
+    def setUp(self):
+        super().setUp()
+        vi_tri = mock.patch.object(config, "MEDIA_DIR", self.tam)
+        vi_tri.start()
+        self.addCleanup(vi_tri.stop)
+
+    def test_tao_thu_muc_moi_va_hien_trong_danh_sach(self):
+        self.assertEqual(store.make_folder("  Phim   mới 2026 "), "Phim mới 2026")      # gọn khoảng trắng
+        self.assertTrue((self.tam / "Phim mới 2026").is_dir())
+        self.assertIn("Phim mới 2026", store.list_media_folders())
+
+    def test_da_co_thi_dung_lai_khong_xoa_gi(self):
+        self.ghi("Phim/a.mp4")
+        self.assertEqual(store.make_folder("Phim"), "Phim")
+        self.assertTrue((self.tam / "Phim" / "a.mp4").is_file())
+
+    def test_ten_khong_hop_le_bi_chan(self):
+        for ten in ("", "   ", "..", "../upload", "a/b", "a\\b", ".an", "cham.", "a:b", "x" * 61, "$RECYCLE.BIN",
+                    "System Volume Information", "lost+found"):
+            with self.assertRaises(ValueError, msg=repr(ten)):
+                store.make_folder(ten)
+        self.assertEqual([p.name for p in self.tam.iterdir()], [])        # không tạo gì ra ngoài
+
+    def test_thu_muc_he_thong_khong_hien_trong_danh_sach(self):
+        for ten in ("$RECYCLE.BIN", "System Volume Information", "video_le", "em_be"):
+            (self.tam / ten).mkdir()
+        self.assertEqual(store.list_media_folders(), ["em_be", "video_le"])
+
+    def test_noi_day_trang_va_may_chu(self):
+        html = (GOC / "web" / "src" / "webui" / "templates" / "index.html").read_text(encoding="utf-8")
+        js = (GOC / "web" / "src" / "webui" / "static" / "app.js").read_text(encoding="utf-8")
+        main = (GOC / "web" / "src" / "main.py").read_text(encoding="utf-8")
+        self.assertIn('<option value="__new__">', html)
+        self.assertLess(html.index('value="video_le"'), html.index('value="__new__"'))      # mục thêm nằm cuối
+        self.assertIn('post("/api/folders/new"', js)
+        self.assertIn('@app.post("/api/folders/new")', main)
+
+
 class TaiKhongAmThanhWeb(unittest.TestCase):
     """Ô "Tải không có âm thanh" trên web phải đi hết đường tới lõi (máy này không có fastapi nên kiểm tra nối dây
     bằng nội dung file: ô chọn -> trang gửi -> mô hình request -> cfg của lõi). Phần bỏ tiếng đã có bài thử ở test_bo_am_thanh."""

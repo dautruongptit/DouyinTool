@@ -56,11 +56,40 @@ def ensure_default_folders() -> None:
             print(f"Không tạo được thư mục {name}: {e}")
 
 
+SYSTEM_FOLDERS = {"system volume information", "lost+found"}      # nằm sẵn ở gốc ổ đĩa: không phải nơi lưu video
+
+
+def is_system_folder(name: str) -> bool:
+    return name.startswith("$") or name.lower() in SYSTEM_FOLDERS
+
+
+def make_folder(name: str) -> str:
+    """Tạo thư mục lưu video mới ngay trong /data/media (đã có thì dùng lại). Trả về tên đã chuẩn hoá.
+    Chỉ nhận một cấp, tên thường: không đi vào thư mục khác, không trùng thư mục hệ thống."""
+    name = " ".join((name or "").split())
+    if not name:
+        raise ValueError("Chưa nhập tên thư mục.")
+    if len(name) > 60:
+        raise ValueError("Tên thư mục dài quá 60 ký tự.")
+    if re.search(r'[\\/:*?"<>|\x00-\x1f]', name) or name.startswith(".") or name.endswith("."):
+        raise ValueError('Tên thư mục không được có / \\ : * ? " < > | và không được bắt đầu hoặc kết thúc bằng dấu chấm.')
+    if is_system_folder(name):
+        raise ValueError("Tên này là thư mục hệ thống, hãy đặt tên khác.")
+    path = safe_media_path(name)
+    if path.parent != config.MEDIA_DIR.resolve():
+        raise ValueError("Đường dẫn không hợp lệ.")
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ValueError(f"Không tạo được thư mục: {e}")
+    return name
+
+
 def list_media_folders() -> list:
     """Các thư mục con trong /data/media, kèm thư mục kênh nằm trong từng thư mục ("em_be/<tên>_<ID>_<username>")."""
     try:
         found = []
-        for top in sorted(p for p in config.MEDIA_DIR.iterdir() if p.is_dir()):
+        for top in sorted(p for p in config.MEDIA_DIR.iterdir() if p.is_dir() and not is_system_folder(p.name)):
             found.append(top.name)
             found += [f"{top.name}/{d.name}" for d in douyin.video_dirs(top)[1:]]
         return found

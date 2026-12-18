@@ -19,6 +19,18 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 9.2.0
+
+**Thêm**
+- [Web] Ô **Lưu vào thư mục** ở tab 1b có mục **➕ Thêm thư mục mới...** ở cuối danh sách: nhập tên là tạo luôn thư mục
+  trong thư mục media của server và chọn sẵn thư mục đó (nhớ lựa chọn trên máy này). Chỉ quản trị dùng được. Tên chỉ
+  một cấp, không có `/ \ : * ? " < > |`, không bắt đầu hoặc kết thúc bằng dấu chấm, tối đa 60 ký tự; thư mục đã có thì
+  dùng lại, không xóa gì.
+
+**Thay đổi**
+- [Web] Danh sách thư mục không còn hiện thư mục hệ thống nằm sẵn ở gốc ổ đĩa (`$RECYCLE.BIN`,
+  `System Volume Information`, `lost+found`).
+
 ## 9.1.0
 
 **Thêm**
