@@ -85,6 +85,53 @@ def make_folder(name: str) -> str:
     return name
 
 
+VIEW_KEY = "view_folders"      # thư mục quản trị đã thêm vào trang xem (tab 4); khách vẫn chỉ thấy DEFAULT_FOLDERS
+
+
+def top_folders() -> list:
+    """Tên các thư mục cấp một trong media (bỏ thư mục hệ thống)."""
+    return [f for f in list_media_folders() if "/" not in f]
+
+
+def extra_view_folders() -> list:
+    """Thư mục quản trị đã thêm vào trang xem. Chỉ giữ tên còn đúng: thư mục cấp một còn tồn tại, không phải thư mục
+    hệ thống, chưa nằm sẵn trong DEFAULT_FOLDERS."""
+    raw = load_settings().get(VIEW_KEY)
+    found = []
+    for name in raw if isinstance(raw, list) else []:
+        if (isinstance(name, str) and name not in found and name not in DEFAULT_FOLDERS and "/" not in name
+                and not is_system_folder(name) and (config.MEDIA_DIR / name).is_dir()):
+            found.append(name)
+    return found
+
+
+def view_folders(admin: bool) -> list:
+    """Thư mục hiện ở trang xem: các thư mục công khai còn tồn tại; quản trị còn thấy các thư mục đã thêm."""
+    have = set(top_folders())
+    shown = [f for f in DEFAULT_FOLDERS if f in have]
+    return shown + (extra_view_folders() if admin else [])
+
+
+def addable_view_folders() -> list:
+    """Thư mục có sẵn trên server mà quản trị có thể thêm vào trang xem."""
+    taken = set(DEFAULT_FOLDERS) | set(extra_view_folders())
+    return [f for f in top_folders() if f not in taken]
+
+
+def set_view_folder(name: str, on: bool) -> list:
+    """Thêm (on=True) hoặc bỏ (on=False) một thư mục khỏi danh sách xem của quản trị. -> danh sách đã thêm."""
+    name = (name or "").strip()
+    if name in DEFAULT_FOLDERS:
+        raise ValueError("Đây là thư mục công khai sẵn có của trang xem.")
+    if on and name not in top_folders():
+        raise ValueError("Thư mục này không có trên server.")
+    extras = [f for f in extra_view_folders() if f != name]
+    if on:
+        extras.append(name)
+    update_settings(**{VIEW_KEY: extras})
+    return extras
+
+
 def list_media_folders() -> list:
     """Các thư mục con trong /data/media, kèm thư mục kênh nằm trong từng thư mục ("em_be/<tên>_<ID>_<username>")."""
     try:

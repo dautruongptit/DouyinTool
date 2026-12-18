@@ -100,6 +100,68 @@ class ThemThuMuc(CoThuMucTam):
         self.assertIn('@app.post("/api/folders/new")', main)
 
 
+class ThuMucXem(CoThuMucTam):
+    """Tab 4 (trang xem): quản trị thêm / bỏ thư mục có sẵn trên server; khách vẫn chỉ thấy các thư mục công khai."""
+
+    def setUp(self):
+        super().setUp()
+        for cach in (mock.patch.object(config, "MEDIA_DIR", self.tam),
+                     mock.patch.object(config, "SETTINGS_FILE", self.tam.parent / (self.tam.name + "_cai_dat.json"))):
+            cach.start()
+            self.addCleanup(cach.stop)
+        self.addCleanup(lambda: (self.tam.parent / (self.tam.name + "_cai_dat.json")).unlink(missing_ok=True))
+        for ten in ("em_be", "HoatHinh", "Phim moi", "Khac", "$RECYCLE.BIN", "System Volume Information"):
+            (self.tam / ten).mkdir()
+
+    def test_mac_dinh_ca_khach_va_quan_tri_chi_thay_thu_muc_cong_khai(self):
+        self.assertEqual(store.view_folders(False), ["em_be", "HoatHinh"])          # chỉ cái nào có trên server
+        self.assertEqual(store.view_folders(True), ["em_be", "HoatHinh"])
+
+    def test_them_thu_muc_chi_quan_tri_thay(self):
+        store.set_view_folder("Phim moi", True)
+        self.assertEqual(store.view_folders(True), ["em_be", "HoatHinh", "Phim moi"])
+        self.assertEqual(store.view_folders(False), ["em_be", "HoatHinh"])          # khách không thấy
+        self.assertFalse(store.guest_may_see(self.tam / "Phim moi" / "a.mp4"))      # và không xem / tải được
+
+    def test_danh_sach_co_the_them_bo_thu_muc_he_thong_va_da_co(self):
+        self.assertEqual(store.addable_view_folders(), ["Khac", "Phim moi"])
+        store.set_view_folder("Khac", True)
+        self.assertEqual(store.addable_view_folders(), ["Phim moi"])
+
+    def test_bo_thu_muc_khoi_danh_sach_khong_xoa_gi(self):
+        (self.tam / "Phim moi" / "a.mp4").write_bytes(b"x")
+        store.set_view_folder("Phim moi", True)
+        store.set_view_folder("Phim moi", False)
+        self.assertEqual(store.view_folders(True), ["em_be", "HoatHinh"])
+        self.assertTrue((self.tam / "Phim moi" / "a.mp4").is_file())
+        self.assertIn("Phim moi", store.addable_view_folders())
+
+    def test_chan_ten_khong_hop_le(self):
+        for ten in ("em_be", "khong co", "../x", "Phim moi/con", "$RECYCLE.BIN", "System Volume Information", ""):
+            with self.assertRaises(ValueError, msg=repr(ten)):
+                store.set_view_folder(ten, True)
+        self.assertEqual(store.extra_view_folders(), [])
+
+    def test_thu_muc_bi_xoa_thi_tu_het_khoi_danh_sach(self):
+        store.set_view_folder("Phim moi", True)
+        shutil.rmtree(self.tam / "Phim moi")
+        self.assertEqual(store.view_folders(True), ["em_be", "HoatHinh"])
+
+    def test_noi_day_may_chu_trang_xem(self):
+        main = (GOC / "web" / "src" / "main.py").read_text(encoding="utf-8")
+        auth = (GOC / "web" / "src" / "auth.py").read_text(encoding="utf-8")
+        js = (GOC / "web" / "src" / "webui" / "static" / "viewer.js").read_text(encoding="utf-8")
+        html = (GOC / "web" / "src" / "webui" / "templates" / "viewer.html").read_text(encoding="utf-8")
+        self.assertIn('@app.get("/api/view/folders")', main)
+        self.assertIn('@app.post("/api/view/folders")', main)
+        publish = auth[auth.index("PUBLIC_GET"):auth.index("PUBLIC_POST")]
+        self.assertIn("/api/view/folders", publish)                 # khách cần đọc danh sách công khai
+        self.assertNotIn("/api/view/folders", auth[auth.index("PUBLIC_POST"):auth.index("PUBLIC_PREFIX")])   # thêm / bỏ: chỉ quản trị
+        self.assertIn('"/api/view/folders"', js)
+        for ma in ("v_manage", "v_add", "v_add_btn", "v_del_btn"):
+            self.assertIn(f'id="{ma}"', html)
+
+
 class TaiKhongAmThanhWeb(unittest.TestCase):
     """Ô "Tải không có âm thanh" trên web phải đi hết đường tới lõi (máy này không có fastapi nên kiểm tra nối dây
     bằng nội dung file: ô chọn -> trang gửi -> mô hình request -> cfg của lõi). Phần bỏ tiếng đã có bài thử ở test_bo_am_thanh."""

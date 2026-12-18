@@ -76,6 +76,11 @@ class NewFolderReq(BaseModel):
     name: str
 
 
+class ViewFolderReq(BaseModel):
+    name: str
+    on: bool = True               # True = thêm vào danh sách xem, False = bỏ ra
+
+
 class SubscribeReq(BaseModel):
     subscription: dict
 
@@ -280,6 +285,27 @@ def new_folder(req: NewFolderReq):
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"folder": name, "folders": store.list_media_folders()}
+
+
+@app.get("/api/view/folders")
+def view_folders(request: Request):
+    """Thư mục ở ô "Thư mục" của trang xem (tab 4). Khách: 5 thư mục công khai. Quản trị: thêm các thư mục đã thêm,
+    kèm danh sách thư mục có thể thêm."""
+    admin = bool(request.scope.get("admin"))
+    out = {"admin": admin, "folders": store.view_folders(admin)}
+    if admin:
+        out.update(extra=store.extra_view_folders(), addable=store.addable_view_folders())
+    return out
+
+
+@app.post("/api/view/folders")
+def view_folders_set(req: ViewFolderReq):
+    """Thêm / bỏ một thư mục khỏi trang xem. Chỉ quản trị (không nằm trong PUBLIC_POST)."""
+    try:
+        store.set_view_folder(req.name, req.on)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "extra": store.extra_view_folders(), "addable": store.addable_view_folders()}
 
 
 @app.get("/api/folders")

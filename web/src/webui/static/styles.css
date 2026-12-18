@@ -224,6 +224,9 @@ body.embed .viewer-head,body.embed .viewer-tabs{display:none}
 
 /* ô tìm video + số thứ tự */
 input.vsearch{width:100%;margin-top:8px;flex:none}
+.vmanage{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.vmanage select{flex:1 1 140px;min-width:0;margin:0}
+.vmanage button{flex:none;margin:0}
 .vlist b.stt{flex:none;min-width:26px;text-align:right;font-size:12px;opacity:.6}
 .vlist li small{white-space:nowrap;opacity:.7}
 @media (max-width:760px){ .vlist li small{font-size:11px} }

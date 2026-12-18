@@ -113,13 +113,53 @@ function renderList() {
 
 $("v_search").oninput = renderList;
 
-// tab này chỉ có các thư mục công khai, em_be đứng đầu (khớp store.DEFAULT_FOLDERS)
-const VIEW_FOLDERS = ["em_be", "HoatHinh", "Video TH97", "NimoKids", "VocabImage Studio"];
+// khách chỉ thấy các thư mục công khai (em_be đứng đầu, khớp store.DEFAULT_FOLDERS); quản trị thấy thêm thư mục đã thêm
 const FOLDER_LABELS = { em_be: "Em bé", HoatHinh: "Hoạt hình", "Video TH97": "Video TH97", NimoKids: "Nimo Kids", "VocabImage Studio": "VocabImage Studio" };
 
+let extraFolders = [];      // thư mục quản trị đã thêm (chỉ quản trị mới có)
+
+function paintManage(info) {
+  const box = $("v_manage");
+  box.hidden = !info.admin;
+  if (!info.admin) return;
+  extraFolders = info.extra || [];
+  const add = $("v_add");
+  add.innerHTML = "";
+  (info.addable || []).forEach((f) => {
+    const o = document.createElement("option");
+    o.value = o.textContent = f;
+    add.appendChild(o);
+  });
+  if (!add.options.length) {
+    const o = document.createElement("option");
+    o.textContent = "(không còn thư mục nào để thêm)";
+    add.appendChild(o);
+  }
+  add.disabled = $("v_add_btn").disabled = !(info.addable || []).length;
+  paintDel();
+}
+function paintDel() { $("v_del_btn").hidden = !extraFolders.includes($("v_folder").value); }
+
+async function setViewFolder(name, on) {
+  const r = await fetch("/api/view/folders", { method: "POST", headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify({ name, on }) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || d.detail || ("Lỗi " + r.status));
+}
+$("v_add_btn").onclick = async () => {
+  const name = $("v_add").value;
+  try { await setViewFolder(name, true); await window.refreshList(name); } catch (e) { $("v_now").textContent = e.message; }
+};
+$("v_del_btn").onclick = async () => {
+  const name = $("v_folder").value;
+  if (!confirm("Bỏ thư mục \"" + name + "\" khỏi danh sách xem? Video trong thư mục vẫn còn trên server.")) return;
+  try { await setViewFolder(name, false); await window.refreshList("em_be"); } catch (e) { $("v_now").textContent = e.message; }
+};
+
 async function start(prefer) {
-  const have = (await get("/api/folders")).folders || [];
-  const folders = VIEW_FOLDERS.filter((f) => have.includes(f));
+  const info = await get("/api/view/folders");
+  const folders = info.folders || [];
+  paintManage(info);
   folders.forEach((f) => {
     const o = document.createElement("option");
     o.value = f;
@@ -131,7 +171,7 @@ async function start(prefer) {
   await loadList();
 }
 
-$("v_folder").onchange = () => loadList().catch((e) => { $("v_now").textContent = e.message; });
+$("v_folder").onchange = () => { paintDel(); loadList().catch((e) => { $("v_now").textContent = e.message; }); };
 $("v_prev").onclick = () => play(index - 1, true);
 $("v_next").onclick = () => play(index + 1, true);
 $("v_back").onclick = () => { player.currentTime = Math.max(0, player.currentTime - 10); };
@@ -140,8 +180,8 @@ $("v_replay").onclick = () => { player.currentTime = 0; player.play().catch(() =
 player.onended = () => { if ($("v_auto").checked) play(index + 1, true); };
 
 // trang quản trị gọi khi quay lại tab 5: nạp lại danh sách, giữ thư mục đang chọn
-window.refreshList = async () => {
-  const chosen = $("v_folder").value;
+window.refreshList = async (prefer) => {
+  const chosen = typeof prefer === "string" ? prefer : $("v_folder").value;
   $("v_folder").innerHTML = "";
   await start(chosen);
 };

@@ -19,6 +19,16 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 9.4.0
+
+**Thêm**
+- [Web] **Tab 4 (Video Douyin, trang xem) thêm / bỏ thư mục được xem**: trước đây ô "Thư mục" chỉ có 5 thư mục công khai cố định nên
+  thư mục mới tạo không hiện. Khi đăng nhập quản trị, dưới ô "Thư mục" có ô chọn các thư mục có sẵn trên server và nút
+  **➕ Thêm vào danh sách xem**; đứng ở thư mục đã thêm thì có nút **Bỏ thư mục này khỏi danh sách** (video vẫn còn trên
+  server). Danh sách lưu trong cài đặt web (`view_folders`). **Khách vẫn chỉ thấy 5 thư mục công khai**; thư mục đã thêm
+  chỉ quản trị xem được. API: `GET /api/view/folders` (công khai, khách chỉ nhận danh sách công khai),
+  `POST /api/view/folders` (chỉ quản trị).
+
 ## 9.3.0
 
 **Thêm**
