@@ -25,6 +25,7 @@ from starlette.routing import WebSocketRoute
 from pydantic import BaseModel
 
 from douyin_core import __version__, douyin
+from douyin_core.sheetdownload import DownloadSheet
 from douyin_core import compile as ncompile
 from douyin_core import introcard, livesub, pipeline, subtitles, translate, upload as nupload, voiceover
 
@@ -374,7 +375,8 @@ def douyin_links(req: LinksReq):
         out = store.safe_media_path(folder)
     cfg = dict(text=req.text, out=str(out), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
                hidden=config.BROWSER_HIDDEN, thumbs=True, info=False, sleep=2.0,     # luôn giữ ảnh bìa gốc
-               by_channel=req.by_channel and not device, mute=req.mute)
+               by_channel=req.by_channel and not device, mute=req.mute,
+               report=DownloadSheet.from_env("web", config.MEDIA_DIR))      # tải xong báo cáo Google Sheet (nếu có cài)
 
     def fn(job):
         try:
@@ -456,7 +458,7 @@ def douyin_download(req: DownloadReq):
     sel = [a for a in manager.last_list_items if a["aweme_id"] in ids]
     if not sel:
         raise HTTPException(400, "Chưa chọn video nào.")
-    cfg = dict(out=manager.last_out, thumbs=True, sleep=2.0, by_channel=req.by_channel, mute=req.mute)
+    cfg = dict(out=manager.last_out, thumbs=True, sleep=2.0, by_channel=req.by_channel, mute=req.mute)   # tải cả kênh: không báo cáo Google Sheet
     res_sel = dict(manager.last_result, items=sel)
 
     def fn(job):

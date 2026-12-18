@@ -50,6 +50,7 @@ from douyin_core.douyin import (channel_dir, channels_of, collect_list, download
                                   filter_items, format_count, parse_count, post_year, video_stats,
                                   parse_video_links)
 from douyin_core.subtitles import has_nvidia, run_transcribe
+from douyin_core.sheetdownload import DownloadSheet, saved_login
 
 DEFAULT_URL = "https://www.douyin.com/user/MS4wLjABAAAAqpNISE46Jp14stf1jE4MoIXaWtQ9Gq-NPmPB5fG7M_Fk7T_aocX0ZDml2SIdaZ09"
 
@@ -385,6 +386,90 @@ def run_gui():
     v_bych = tk.BooleanVar(value=bool(settings.get("by_channel", True)))   # dùng chung tab 1 và 1b
     v_mute = tk.BooleanVar(value=bool(settings.get("mute", False)))        # tải không có âm thanh (tab 1 và 1b)
     MUTE_TEXT = "Tải không có âm thanh (bỏ tiếng gốc, file chỉ có hình; tab 3 sẽ không nghe được lời để làm sub)"
+    # báo cáo Google Sheet sau khi tải từng link (chỉ tab 1b, tải cả kênh ở tab 1 không báo cáo): đã nhập trong tool thì dùng, chưa thì lấy bản cài sẵn (bao_cao_sheet.json)
+    seed_url, seed_secret = saved_login(app_data_dir())
+    has_own = bool(settings.get("dl_sheet_url"))
+    v_sheet_url = tk.StringVar(value=settings.get("dl_sheet_url", "") if has_own else seed_url)
+    v_sheet_secret = tk.StringVar(value=settings.get("dl_sheet_secret", "") if has_own else seed_secret)
+    sheet_labels = []
+
+    def make_sheet():
+        return DownloadSheet(v_sheet_url.get(), v_sheet_secret.get(), via="tool")
+
+    def refresh_sheet_labels():
+        text = {"on": "Báo cáo Google Sheet: ĐANG BẬT (tải xong tự ghi từng video vào Sheet)",
+                "no_secret": "Báo cáo Google Sheet: còn thiếu mã bí mật",
+                "off": "Báo cáo Google Sheet: chưa cài"}[make_sheet().state()]
+        for label in sheet_labels:
+            label.configure(text=text, foreground="#0a7a2f" if make_sheet().configured else "#666")
+
+    def sheet_dialog():
+        win = tk.Toplevel(root)
+        win.title("Báo cáo Google Sheet")
+        win.transient(root)
+        win.resizable(False, False)
+        body = ttk.Frame(win, padding=12)
+        body.pack(fill="both", expand=True)
+        ttk.Label(body, justify="left", wraplength=520, foreground="#444",
+                  text="Sau mỗi lần tải, tool ghi từng video (tiêu đề, kênh, link, trạng thái...) vào trang 'douyin' của Google "
+                       "Sheet. Cài một lần: dán file douyin_core/apps_script_bao_cao_tai.gs vào Sheet (Tiện ích mở rộng -> "
+                       "Apps Script), đổi SECRET, Triển khai thành 'Ứng dụng web' (Thực thi: Tôi, Truy cập: Bất kỳ ai), rồi "
+                       "dán đường link /exec và mã SECRET vào đây. Để trống = không báo cáo.").grid(row=0, column=0, columnspan=2, sticky="w")
+        url_var, secret_var = tk.StringVar(value=v_sheet_url.get()), tk.StringVar(value=v_sheet_secret.get())
+        ttk.Label(body, text="Đường link (/exec):").grid(row=1, column=0, sticky="w", pady=(10, 2))
+        ttk.Entry(body, textvariable=url_var, width=62).grid(row=1, column=1, sticky="ew", pady=(10, 2))
+        ttk.Label(body, text="Mã bí mật:").grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Entry(body, textvariable=secret_var, width=62, show="•").grid(row=2, column=1, sticky="ew", pady=2)
+        result = ttk.Label(body, text="", justify="left", wraplength=520)
+        result.grid(row=4, column=0, columnspan=2, sticky="w", pady=(8, 0))
+
+        def current():
+            return DownloadSheet(url_var.get(), secret_var.get(), via="tool")
+
+        def test():
+            sheet = current()
+            if not sheet.configured:
+                result.configure(text="Điền đủ đường link và mã bí mật rồi thử.", foreground="#c92a2a")
+                return
+            result.configure(text="Đang thử kết nối...", foreground="#666")
+
+            def work():
+                try:
+                    name, rows, lack = sheet.ping()
+                    text = f"Kết nối được: trang '{name}', đang có {rows} dòng." + (
+                        f" Còn thiếu cột: {', '.join(lack)}." if lack else " Đủ các cột.")
+                    ok = True
+                except Exception as e:
+                    text, ok = str(e), False
+                root.after(0, lambda: result.configure(text=text, foreground="#0a7a2f" if ok else "#c92a2a"))
+            threading.Thread(target=work, daemon=True).start()
+
+        def save():
+            url = url_var.get().strip()
+            if url and not url.startswith("https://script.google.com/"):
+                result.configure(text="Đường link phải bắt đầu bằng https://script.google.com/ và kết thúc bằng /exec.",
+                                 foreground="#c92a2a")
+                return
+            v_sheet_url.set(url)
+            v_sheet_secret.set(secret_var.get().strip() if url else "")
+            refresh_sheet_labels()
+            win.destroy()
+
+        buttons = ttk.Frame(body)
+        buttons.grid(row=3, column=0, columnspan=2, sticky="e", pady=(10, 0))
+        ttk.Button(buttons, text="Thử kết nối", command=test).pack(side="left", padx=(0, 6))
+        ttk.Button(buttons, text="Lưu", command=save).pack(side="left", padx=(0, 6))
+        ttk.Button(buttons, text="Đóng", command=win.destroy).pack(side="left")
+        body.columnconfigure(1, weight=1)
+        win.grab_set()
+
+    def sheet_row(parent):
+        row = ttk.Frame(parent)
+        ttk.Button(row, text="Báo cáo Google Sheet...", command=sheet_dialog).pack(side="left")
+        label = ttk.Label(row, text="")
+        label.pack(side="left", padx=8)
+        sheet_labels.append(label)
+        return row
     BYCH_TEXT = "Lưu vào thư mục con của từng kênh (Tên kênh_ID kênh_username)"
     listed = {"res": None, "url": None}
 
@@ -426,7 +511,7 @@ def run_gui():
         return dict(url=url, short=short, out=out, profile=str(app_data_dir() / "browser_profile"),
                     channel=v_channel.get(), limit=int(v_limit.get()), sleep=float(v_sleep.get()),
                     thumbs=True, hidden=v_hidden.get(), by_channel=v_bych.get(),     # luôn giữ ảnh bìa gốc
-                    mute=v_mute.get())
+                    mute=v_mute.get())                                              # tải cả kênh: không báo cáo Google Sheet
 
     checked = set()  # iid (= aweme_id) đang được tích
 
@@ -917,7 +1002,8 @@ def run_gui():
             messagebox.showwarning("Chưa có link", "Dán ít nhất 1 link video Douyin.")
             return None
         return dict(text=text, profile=str(app_data_dir() / "browser_profile"), channel=v_channel.get(),
-                    hidden=v_hidden.get(), thumbs=True, info=False, sleep=float(v_sleep.get()), mute=v_mute.get())
+                    hidden=v_hidden.get(), thumbs=True, info=False, sleep=float(v_sleep.get()), mute=v_mute.get(),
+                    report=make_sheet())
 
     def lk_wait_user(ready=None):
         q.put(("waiting", None))
@@ -1052,6 +1138,8 @@ def run_gui():
                    "Video đã tải rồi thì không tải lại. 'Sắp xếp lại thư mục': đổi thư mục cũ sang tên mới + ảnh bìa.").pack(anchor="w")
     ttk.Checkbutton(checks, text=AUTO_TEXT, variable=v_upauto).pack(anchor="w", pady=(4, 0))
     ttk.Checkbutton(checks, text=MUTE_TEXT, variable=v_mute).pack(anchor="w", pady=(2, 0))
+    sheet_row(checks).pack(anchor="w", pady=(4, 0))
+    refresh_sheet_labels()
     lb_ = ttk.Frame(t1b)
     lb_.grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
     b = MainButton(lb_, text="Tải video", command=do_link_download)
@@ -2555,7 +2643,8 @@ def run_gui():
                            tab=nb.index(nb.select()), zoomed=zoomed,
                            win=settings.get("win", "") if zoomed else root.geometry(),
                            link_out=v_lk_out.get(), link_text=lk_txt.get("1.0", "end").strip(),
-                           by_channel=v_bych.get(), mute=v_mute.get(), batch=[str(v) for v in hang_loat.videos],
+                           by_channel=v_bych.get(), mute=v_mute.get(), dl_sheet_url=v_sheet_url.get(),
+                           dl_sheet_secret=v_sheet_secret.get(), batch=[str(v) for v in hang_loat.videos],
                            cmp_out=v_cmp_out.get(), up_url=up_tab.url.get().strip(), up_token=up_tab.saved_token(),
                            up_folder=up_tab.folder.get(), up_auto=v_upauto.get(), up_method=up_tab.method.get(),
                            up_user=up_tab.user.get().strip(), up_root=up_tab.root.get().strip(),

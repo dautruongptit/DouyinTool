@@ -83,6 +83,18 @@ Mã tải lên lưu trong cài đặt trên máy này. Lộ mã thì bấm **T�
 - **Thư mục trên server** mặc định `video_le` (trên server ZBook là `/media/mos/PhotoStorage/video_le`). Video nằm trong thư mục kênh thì server cũng xếp theo kênh; thumbnail ở `thumbnails/`.
 - Đứt mạng: bấm gửi lại, tool gửi tiếp từ chỗ dở. File server đã có đúng cỡ thì bỏ qua (cùng tên, cùng cỡ được coi là đã có).
 
+### Báo cáo Google Sheet khi tải xong (tab 1b: tải từng link)
+Mỗi lần bấm **Tải video** ở tab 1b, tool tự ghi mỗi video vừa tải một dòng vào trang `douyin` của Google Sheet (tiêu đề, kênh, link, nơi lưu, ngày đăng, trạng thái,
+view, tải bằng tool hay web). Cài một lần:
+1. Trang `douyin` có dòng 1: `STT | Tải lúc | Nơi lưu | Tiêu đề | Tên Kênh | Username | Link kênh | ID video | Link video | Ngày đăng | Trạng thái download | Tổng view | Tải bằng web or tool` (thứ tự tuỳ ý).
+2. Trong Sheet: Tiện ích mở rộng -> Apps Script -> dán toàn bộ file `douyin_core/apps_script_bao_cao_tai.gs`, đổi dòng `SECRET`
+   thành một chuỗi dài tự đặt -> Lưu -> Triển khai -> Tùy chọn triển khai mới -> loại **Ứng dụng web**, Thực thi với tư cách **Tôi**,
+   Ai có quyền truy cập **Bất kỳ ai** -> Triển khai -> cho phép quyền -> chép **URL ứng dụng web** (kết thúc bằng `/exec`).
+3. Bản máy tính: bấm **Báo cáo Google Sheet...** ở tab 1b, dán URL + mã SECRET, bấm **Thử kết nối** rồi **Lưu**.
+   Bản web: `.env` có `DOWNLOAD_SHEET_URL=<URL>` và `DOWNLOAD_SHEET_SECRET=<SECRET>`, rồi `docker compose up -d`.
+Tải cả kênh (tab 1) và tải video đã chọn từ danh sách kênh thì **không** báo cáo. Tải lại video bị lỗi thì dòng cũ được cập nhật (không ghi trùng theo *ID video*). Tool chỉ báo cáo khi đã cài; báo cáo lỗi
+(mất mạng, sai mã) chỉ ghi nhật ký, video vẫn tải xong. Mã bí mật máy tính lưu trong cài đặt của tool, không ghi ra nhật ký.
+
 ### Tải không có âm thanh (tab 1 và 1b)
 Tích ô **Tải không có âm thanh** thì mỗi video tải mới được bỏ tiếng ngay sau khi tải: file chỉ còn hình, chất lượng hình
 giữ nguyên. Hợp khi bạn tự thêm giọng đọc hoặc nhạc. Video đã tải từ trước thì không bị đổi. Tab 3 làm sub từ lời nói nên

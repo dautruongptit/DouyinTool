@@ -19,6 +19,20 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 9.3.0
+
+**Thêm**
+- [Lõi][Máy tính][Web] **Tự báo cáo vào Google Sheet khi tải xong** (chỉ tab 1b, tải từng link / video lẻ; tải cả kênh ở tab 1 không
+  báo cáo): mỗi lần bấm tải, mỗi video được ghi một dòng vào trang
+  `douyin` của Sheet: *STT, Tải lúc, Nơi lưu, Tiêu đề, Tên Kênh, Username, Link kênh, ID video, Link video, Ngày đăng,
+  Trạng thái download, Tổng view, Tải bằng web or tool*. Trạng thái: `Đã tải`, `Đã tải (không âm thanh)`, `Lỗi: <lý do>`,
+  `Đã có từ trước`. Khoá là *ID video*: tải lại video lỗi thì cập nhật chính dòng đó, không ghi trùng; ID 19 số giữ
+  nguyên (cột văn bản). Qua Google Apps Script (`douyin_core/apps_script_bao_cao_tai.gs`), không cần khoá Google Cloud.
+  Bản máy tính: nút **Báo cáo Google Sheet...** (dán link /exec + mã bí mật, có *Thử kết nối*, báo cột còn thiếu);
+  bản web: `DOWNLOAD_SHEET_URL`, `DOWNLOAD_SHEET_SECRET` trong `.env`. Mã bí mật không bao giờ ghi ra nhật ký; lỗi báo
+  cáo chỉ ghi nhật ký, video vẫn tải xong. Bản máy tính còn tự đọc link + mã cài sẵn trong `bao_cao_sheet.json` (thư mục
+  dữ liệu của tool) khi chưa nhập trong tool. (`sheetdownload.py`)
+
 ## 9.2.0
 
 **Thêm**

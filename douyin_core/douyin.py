@@ -11,6 +11,7 @@ from pathlib import Path
 from .common import Stopped, safe, save_png, strip_audio
 from .cover import cover_stream, embed_cover, folder_icon
 from .phieu import is_video_folder, note, video_folder, write_info
+from .sheetdownload import deliver, status_failed, status_ok
 from .workspace import in_project, is_output, name_for, short_title, video_stem
 
 REFERER = "https://www.douyin.com/"
@@ -1096,6 +1097,8 @@ def download_items(cfg, res, log, prog, stop):
         raise RuntimeError("Không tìm thấy 'ffmpeg' để bỏ âm thanh. Cài ffmpeg (Windows: winget install Gyan.FFmpeg) "
                            "rồi mở lại ứng dụng, hoặc bỏ dấu ở ô 'Tải không có âm thanh'.")
     log(f"Bắt đầu tải {len(items)} video vào {out}" + (" (không có âm thanh)" if mute else ""))
+    report = cfg.get("report")                               # DownloadSheet: tải xong báo cáo từng video vào Google Sheet
+    entries = []                                             # (thông tin video, thư mục, trạng thái) để báo cáo
 
     shared = res.get("channel")                              # lấy ở trang kênh: cả danh sách thuộc một kênh
     unknown = []
@@ -1189,12 +1192,14 @@ def download_items(cfg, res, log, prog, stop):
         if mp4.exists() and mp4.stat().st_size > 0:
             log(f"[{i}/{len(items)}] bỏ qua (đã có): {mp4.name}")
             skipped += 1
+            entries.append((a, mp4.parent, "Đã có từ trước"))
         else:
             url = pick_video_url(a)
             if not url:
                 log(f"[{i}/{len(items)}] không có link video: {vid}")
                 fail += 1
                 failed_ids.append(vid)
+                entries.append((a, None, status_failed("không có link video")))
             else:
                 good, err = download_file(s, video_urls(a) or [url], mp4, stop, retries=5, log=log, keep_part=True)
                 if good:
@@ -1212,10 +1217,12 @@ def download_items(cfg, res, log, prog, stop):
                                        ensure_ascii=False, indent=2), encoding="utf-8")
                     log(f"[{i}/{len(items)}] đã tải: {mp4.name}")
                     ok += 1
+                    entries.append((a, mp4.parent, status_ok(muted)))
                 else:
                     log(f"[{i}/{len(items)}] LỖI ({err}): {vid}")
                     fail += 1
                     failed_ids.append(vid)
+                    entries.append((a, None, status_failed(err)))
                 time.sleep(cfg["sleep"])
         if mp4.is_file():
             try:
@@ -1257,6 +1264,7 @@ def download_items(cfg, res, log, prog, stop):
         log(f"Không biết ID kênh của {len(unknown)} video nên lưu thẳng vào {out}")
     summary = f"Tải xong. Tải mới: {ok} | Đã có từ trước: {skipped} | Lỗi: {fail}"
     log("XONG. " + summary)
+    deliver(report, entries, when, log)                      # báo cáo Google Sheet (lỗi chỉ ghi nhật ký, không làm hỏng việc tải)
     if failed_ids:
         (out / "failed_ids.txt").write_text("\n".join(failed_ids), encoding="utf-8")
         log("Có video lỗi (failed_ids.txt). Bấm tải lại để thử tiếp, file đã tải sẽ được bỏ qua.")
