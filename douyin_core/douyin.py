@@ -3,13 +3,15 @@ Không chứa giao diện: dùng chung cho bản máy tính (Tkinter) và bản 
 import json
 import os
 import re
+import shutil
 import time
 from datetime import datetime
 from pathlib import Path
 
-from .common import Stopped, safe, save_png
-from .cover import cover_stream, embed_cover
-from .workspace import OUTPUTS, in_project, video_stem
+from .common import Stopped, safe, save_png, strip_audio
+from .cover import cover_stream, embed_cover, folder_icon
+from .phieu import is_video_folder, note, video_folder, write_info
+from .workspace import in_project, is_output, name_for, short_title, video_stem
 
 REFERER = "https://www.douyin.com/"
 
@@ -78,9 +80,16 @@ def video_name(a, title_len=20):
     return video_stem(date, a["aweme_id"], a.get("desc"), title_len)
 
 
+def new_video_name(a):
+    """Tên video gốc trong thư mục riêng (tab 1b): <ngày đăng>_<ID>_videoGoc_<tên truyện>."""
+    date = datetime.fromtimestamp(a.get("create_time", 0)).strftime("%Y%m%d")
+    return f"{date}_{a['aweme_id']}_videoGoc_{short_title(a.get('desc'))}"
+
+
 def save_title(video, a):
-    """Ghi tiêu đề đầy đủ (kèm hashtag) và link gốc vào <tên video>.txt cạnh video; đã có thì giữ nguyên."""
-    note = video.with_suffix(".txt")
+    """Ghi tiêu đề đầy đủ (kèm hashtag) và link gốc vào <tên video>.txt (kiểu mới: <gốc>_tieuDe_<tên>.txt) cạnh video;
+    đã có thì giữ nguyên."""
+    note = name_for(video, "tieuDe")
     desc = (a.get("desc") or "").strip()
     if desc and not note.exists():
         note.write_text(f"{desc}\n\nhttps://www.douyin.com/video/{a['aweme_id']}\n", encoding="utf-8")
@@ -117,83 +126,33 @@ def downloaded_file(out, a):
     nested = [p for d in dirs for p in sorted(d.iterdir()) if p.is_dir() and p.name not in skip and p not in dirs]
     for d in dirs + nested:
         for f in d.glob(f"*_{a['aweme_id']}_*.mp4"):
-            if not f.stem.endswith(OUTPUTS) and f.stat().st_size > 0:        # bỏ video đã xuất (sub / thuyết minh)
+            if not is_output(f) and f.stat().st_size > 0:                    # bỏ video đã xuất (sub / thuyết minh)
                 return f
     return None
 
 
-def batch_folder(out, when=None):
-    """Thư mục riêng cho một lần tải (tab 1b): <out>/<năm tháng ngày>_<giờ phút 24h>, vd 20261212_1842."""
-    return Path(out).expanduser() / (when or datetime.now()).strftime("%Y%m%d_%H%M")
+def unfinished_folder(out, a):
+    """Thư mục riêng (tab 1b) của video `a` đã tạo ở lần tải trước mà chưa tải xong (còn phần dở / ảnh bìa), hoặc None:
+    lần này tải tiếp vào đó thay vì tạo thư mục mới."""
+    out = Path(out).expanduser()
+    vid = str(a["aweme_id"])
+    if not out.is_dir():
+        return None
+    for d in sorted(out.iterdir()):
+        if d.is_dir() and d.name.endswith("_" + vid[-6:]) and is_video_folder(d) and any(d.glob(f"*_{vid}_*")):
+            return d
+    return None
 
 
-STAMP_DIR = re.compile(r"\d{8}_\d{4}")                         # thư mục giờ tải của tab 1b: 20261212_1842
-SIDE_DIRS = ("thumbnails", "subtitles", "sub_viet", "the_chu")   # thư mục phụ chứa file theo tên video
-
-
-def _move(src, dst):
-    import shutil
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    if dst.exists():
-        raise FileExistsError(f"đã có {dst.name} ở thư mục mới")
-    shutil.move(str(src), str(dst))
-
-
-def _prune(folder, stop_at):
-    """Xoá các thư mục trống từ `folder` ngược lên tới `stop_at` (gồm cả `stop_at` nếu cũng trống)."""
-    folder, stop_at = Path(folder), Path(stop_at)
-    while True:
-        try:
-            if folder.is_dir() and not any(folder.iterdir()):
-                folder.rmdir()
-        except OSError:
-            return
-        if folder == stop_at or stop_at not in folder.parents:
-            return
-        folder = folder.parent
-
-
-def adopt_old(base, batch, items, log=print):
-    """Tab 1b, mỗi lần tải một thư mục giờ: video (cùng ID) đã tải ở một thư mục giờ cũ trong `base` thì CHUYỂN sang
-    thư mục giờ mới `batch` (giữ nguyên thư mục kênh / thư mục riêng của video, kèm sub, ảnh bìa, video thuyết minh),
-    không tải lại. Thư mục cũ trống thì xoá. File đang mở (không chuyển được) thì để nguyên chỗ cũ và tải lại.
-    -> số video đã chuyển."""
-    base, batch = Path(base).expanduser(), Path(batch).expanduser()
-    if not base.is_dir():
-        return 0
-    olds = sorted((d for d in base.iterdir() if d.is_dir() and STAMP_DIR.fullmatch(d.name) and d != batch),
-                  key=lambda d: d.name, reverse=True)           # thư mục giờ mới nhất trước
-    moved = 0
-    for a in items:
-        for old in olds:
-            f = downloaded_file(old, a)
-            if not f:
-                continue
-            home = f.parent
-            own = home != old and not is_channel_folder(home.name) and home.name not in SIDE_DIRS
-            try:
-                if own:                                          # thư mục riêng của video (tab Sub Douyin): chuyển cả
-                    _move(home, batch / home.relative_to(old))
-                else:                                            # file nằm thẳng: chuyển mọi file cùng tên video
-                    rel = home.relative_to(old)
-                    for p in sorted(home.iterdir()):
-                        if p.is_file() and p.name.startswith(f.stem):
-                            _move(p, batch / rel / p.name)
-                    for side in SIDE_DIRS:
-                        d = home / side
-                        if d.is_dir():
-                            for p in sorted(d.iterdir()):
-                                if p.is_file() and p.name.startswith(f.stem):
-                                    _move(p, batch / rel / side / p.name)
-                            _prune(d, d)
-                moved += 1
-                log(f"Đã có {f.name} ở thư mục {old.name}: chuyển sang {batch.name}, không tải lại.")
-            except (OSError, ValueError) as e:
-                log(f"Không chuyển được {f.name} từ {old.name} ({e}). Đóng trình xem video nếu đang mở; "
-                    f"bản cũ để nguyên, video sẽ được tải lại vào {batch.name}.")
-            _prune(home, old)
-            break
-    return moved
+def _drop_folder(folder):
+    """Xoá thư mục riêng vừa tạo khi tải hỏng (chỉ chứa ảnh bìa / file tạm). Không xoá được thì để nguyên."""
+    try:
+        for f in Path(folder).iterdir():
+            if f.is_file():
+                f.unlink()
+        Path(folder).rmdir()
+    except OSError:
+        pass
 
 
 def is_downloaded(out, a):
@@ -237,18 +196,50 @@ BUSY = ("file tạm đang bị chương trình khác dùng (có thể đang tả
         "Chờ bên kia xong rồi bấm tải lại")
 
 
-def download_file(session, url, dest, stop, retries=3, log=None, clock=time.monotonic, sleep=time.sleep):
+def _read_size(meta):
+    try:
+        return int(meta.read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
+
+
+def download_file(session, url, dest, stop, retries=3, log=None, clock=time.monotonic, sleep=time.sleep,
+                  keep_part=False):
     """Tải `url` về `dest` (ghi ra .part rồi mới đổi tên). Đứt / đứng / quá chậm thì nối lại và TẢI TIẾP phần dở
     (Range), không tải lại từ đầu. `retries` = số lần liên tiếp KHÔNG tải thêm được byte nào thì bỏ cuộc.
+    url: một link, hoặc DANH SÁCH link của cùng một file ở các máy chủ khác nhau (Douyin cho 2-3 link): chậm / đứt thì
+    chuyển sang link kế tiếp (quay vòng), vẫn tải tiếp từ byte đang dở.
+    keep_part=True (tải video): bấm Dừng hay bỏ cuộc thì GIỮ phần dở (.part + .part.size ghi dung lượng thật), lần sau
+    tải tiếp; dung lượng trên máy chủ khác thì bỏ phần dở, tải lại từ đầu. keep_part=False: xoá phần dở như cũ.
     log(msg): báo MB + tốc độ mỗi REPORT_EVERY giây (bỏ trống = không báo). -> (True, None) | (False, lỗi)."""
+    urls = [u for u in (url if isinstance(url, (list, tuple)) else [url]) if u]
     part = dest.with_suffix(dest.suffix + ".part")
-    if not _drop(part):                                        # phần dở của lần chạy trước có thể khác bản: bỏ
+    meta = dest.with_suffix(dest.suffix + ".part.size")
+    total = None
+    if keep_part and part.exists():
+        try:
+            open(part, "ab").close()                       # cửa sổ tool khác đang ghi file tạm này?
+        except OSError:
+            return False, BUSY
+        total = _read_size(meta)
+        if not total:                                      # không biết của bản nào: bỏ
+            if not _drop(part):
+                return False, BUSY
+        elif log:
+            log(f"   tải tiếp phần dở của lần trước ({_mb(part.stat().st_size)} / {_mb(total)})")
+    elif not _drop(part):                                  # phần dở của lần chạy trước có thể khác bản: bỏ
         return False, BUSY
-    last_err, total, stuck = None, None, 0
+
+    def give_up():
+        if not keep_part:
+            _drop(part)
+            _drop(meta)
+
+    last_err, stuck, at = None, 0, 0
     last_report = clock()
     for attempt in range(1, MAX_ATTEMPTS + 1):
         if stop.is_set():
-            _drop(part)
+            give_up()
             raise Stopped()
         have = part.stat().st_size if part.exists() else 0
         if total and have > total:                             # lớn hơn file thật: bị ghi lẫn (2 nơi cùng tải?) -> làm lại
@@ -258,9 +249,10 @@ def download_file(session, url, dest, stop, retries=3, log=None, clock=time.mono
                 return False, BUSY
             have = 0
         before = have
+        link = urls[at % len(urls)]
         try:
             headers = {"Range": f"bytes={have}-"} if have else {}
-            with session.get(url, stream=True, timeout=(15, READ_TIMEOUT), headers=headers) as r:
+            with session.get(link, stream=True, timeout=(15, READ_TIMEOUT), headers=headers) as r:
                 if have and r.status_code == 416:            # "không còn gì sau byte này": đã đủ, hoặc phần dở sai
                     m = re.search(r"/(\d+)\s*$", r.headers.get("Content-Range", ""))
                     total = int(m.group(1)) if m else total
@@ -273,7 +265,15 @@ def download_file(session, url, dest, stop, retries=3, log=None, clock=time.mono
                 else:
                     if have and r.status_code == 200:          # máy chủ không cho tải tiếp: tải lại từ đầu
                         have = before = 0
-                    total = _content_total(r, have) or total
+                    now_total = _content_total(r, have)
+                    if have and total and now_total and now_total != total:   # phần dở là của bản khác
+                        if not _drop(part):
+                            return False, BUSY
+                        total = now_total
+                        raise RuntimeError(f"phần dở khác bản trên máy chủ ({_mb(now_total)}), tải lại từ đầu")
+                    total = now_total or total
+                    if keep_part and total:
+                        meta.write_text(str(total), encoding="ascii")
                     win_t, win_n = clock(), have
                     with open(part, "ab" if have else "wb") as f:
                         for chunk in r.iter_content(chunk_size=1024 * 256):
@@ -300,9 +300,10 @@ def download_file(session, url, dest, stop, retries=3, log=None, clock=time.mono
                 part.replace(dest)
             except OSError:
                 return False, BUSY
+            _drop(meta)
             return True, None
         except Stopped:
-            _drop(part)
+            give_up()
             raise
         except Exception as e:
             last_err = str(e) if not isinstance(e, _Slow) else f"máy chủ trả {e}"
@@ -310,12 +311,31 @@ def download_file(session, url, dest, stop, retries=3, log=None, clock=time.mono
             stuck = 0 if got else stuck + 1
             if stuck >= retries:
                 break
+            if len(urls) > 1:                                  # thử máy chủ khác của cùng file
+                at += 1
             if log:
                 log(f"   {'đứng / đứt kết nối' if not isinstance(e, _Slow) else last_err}"
-                    f" ({_mb(part.stat().st_size if part.exists() else 0)}), nối lại tải tiếp...")
+                    f" ({_mb(part.stat().st_size if part.exists() else 0)}), "
+                    + (f"chuyển sang máy chủ khác ({at % len(urls) + 1}/{len(urls)}), tải tiếp..."
+                       if len(urls) > 1 else "nối lại tải tiếp..."))
             sleep(min(2 * max(stuck, 1), 10))
-    _drop(part)
+    give_up()
+    if keep_part and part.exists() and log:
+        log(f"   giữ phần đã tải ({_mb(part.stat().st_size)}): bấm tải lại sau, tool tải tiếp từ chỗ dở.")
     return False, last_err
+
+
+def video_urls(aweme):
+    """Các link tải CÙNG MỘT file video (bản chất lượng cao nhất) ở các máy chủ khác nhau, link đầu = pick_video_url."""
+    v = aweme.get("video") or {}
+    best = None
+    for br in v.get("bit_rate") or []:
+        urls = (br.get("play_addr") or {}).get("url_list") or []
+        if urls and (best is None or br.get("bit_rate", 0) > best[0]):
+            best = (br.get("bit_rate", 0), urls)
+    urls = best[1] if best else (v.get("play_addr") or {}).get("url_list") or []
+    return list(dict.fromkeys(norm_url(u) for u in urls if u))
+
 
 SCROLL_JS = """() => {
   // Cuộn mọi khung có thanh cuộn xuống đáy (Douyin để danh sách video trong một khung cuộn riêng)
@@ -1060,8 +1080,10 @@ def collect_list(cfg, log, prog, wait_user, stop):
 def download_items(cfg, res, log, prog, stop):
     """Bước 2: tải video + thumbnail từ danh sách đã lấy.
     cfg["by_channel"]: mỗi kênh một thư mục con "<tên kênh>_<ID kênh>_<username>" trong cfg["out"] (không rõ ID kênh thì
-    lưu ngay trong cfg["out"]). Video đã tải trước đó (ở cfg["out"] hoặc thư mục kênh con) thì bỏ qua, không dời chỗ.
-    Ghi lại các thư mục đã dùng vào res["folders"]."""
+    lưu ngay trong cfg["out"]). cfg["per_video"] (tab 1b): mỗi video MỘT thư mục riêng ngay trong cfg["out"]
+    (phieu.folder_name: <ngày>_<giờ phút tải>_<kênh>_<tên truyện>_<6 số ID>) kèm phiếu thong_tin.txt; ảnh bìa, tiêu đề
+    nằm ngay cạnh video. Video đã tải trước đó (ở cfg["out"], thư mục kênh con hay thư mục riêng) thì bỏ qua, không dời
+    chỗ. Ghi lại các thư mục đã dùng vào res["folders"]."""
     try:
         import requests
     except ImportError:
@@ -1069,15 +1091,30 @@ def download_items(cfg, res, log, prog, stop):
     out = Path(cfg["out"]).expanduser()
     out.mkdir(parents=True, exist_ok=True)
     items, cookies, ua = res["items"], res["cookies"], res["ua"]
-    log(f"Bắt đầu tải {len(items)} video vào {out}")
+    mute = bool(cfg.get("mute"))                             # tải không có âm thanh: bỏ tiếng sau khi tải xong
+    if mute and not shutil.which("ffmpeg"):
+        raise RuntimeError("Không tìm thấy 'ffmpeg' để bỏ âm thanh. Cài ffmpeg (Windows: winget install Gyan.FFmpeg) "
+                           "rồi mở lại ứng dụng, hoặc bỏ dấu ở ô 'Tải không có âm thanh'.")
+    log(f"Bắt đầu tải {len(items)} video vào {out}" + (" (không có âm thanh)" if mute else ""))
 
     shared = res.get("channel")                              # lấy ở trang kênh: cả danh sách thuộc một kênh
     unknown = []
+    per_video = bool(cfg.get("per_video"))
+    when = datetime.now()                                    # giờ của lần tải này (đầu tên thư mục riêng)
+
+    def channel_for(a):
+        return shared if shared and shared.get("id") else channel_of(a)
 
     def folder_of(a):
+        if per_video:
+            old = unfinished_folder(out, a)
+            if old:
+                log(f"   tải tiếp vào thư mục của lần tải trước: {old.name}")
+                return old
+            return video_folder(out, a, channel_for(a), when)
         if not cfg.get("by_channel"):
             return out
-        ch = shared if shared and shared.get("id") else channel_of(a)
+        ch = channel_for(a)
         if not ch or not ch.get("id"):
             unknown.append(a["aweme_id"])
             return out
@@ -1097,6 +1134,7 @@ def download_items(cfg, res, log, prog, stop):
 
     ok = fail = skipped = 0
     failed_ids, used = [], []
+    covers = {}                                              # thư mục kênh -> (ngày đăng, ảnh bìa video mới nhất)
     prog(0, max(1, len(items)))
     for i, a in enumerate(items, 1):
         if stop.is_set():
@@ -1104,17 +1142,26 @@ def download_items(cfg, res, log, prog, stop):
         vid = a["aweme_id"]
         have = downloaded_file(out, a)                        # đã tải rồi (kể cả trước khi có thư mục kênh)
         folder = have.parent if have else folder_of(a)
+        fresh = per_video and not have                         # thư mục riêng mới tạo cho video này
         name = have.stem if have else video_name(a, title_room(folder))
+        if fresh:                                              # thư mục riêng: tên kiểu mới <ngày>_<ID>_videoGoc_<tên>
+            name = new_video_name(a)
         folder.mkdir(parents=True, exist_ok=True)
-        gathered = bool(have) and in_project(have)             # đã gom vào thư mục chung: không tạo thư mục con trong đó
-        if not gathered and str(folder) not in used:
+        # đã gom vào thư mục chung (hoặc thư mục riêng của tab 1b): không tạo thư mục con trong đó
+        gathered = fresh or (bool(have) and in_project(have))
+        if per_video:
+            if str(folder) not in used:
+                used.append(str(folder))
+            if have:
+                log(f"[{i}/{len(items)}] đã tải từ trước, đang ở: {folder}")
+        elif not gathered and str(folder) not in used:
             used.append(str(folder))
             if folder != out:
                 log(f"Thư mục kênh: {folder}")
         mp4 = folder / f"{name}.mp4"
         if cfg.get("thumbs", True):
             if gathered:                                       # thư mục chung của video: thumbnail nằm ngay cạnh
-                thumb = folder / f"{name}_thumbnail.png"
+                thumb = name_for(folder / f"{name}.mp4", "thumbnail")
             else:
                 thumb = folder / "thumbnails" / f"{name}.png"
                 thumb.parent.mkdir(exist_ok=True)
@@ -1149,8 +1196,16 @@ def download_items(cfg, res, log, prog, stop):
                 fail += 1
                 failed_ids.append(vid)
             else:
-                good, err = download_file(s, url, mp4, stop, retries=5, log=log)
+                good, err = download_file(s, video_urls(a) or [url], mp4, stop, retries=5, log=log, keep_part=True)
                 if good:
+                    muted = False
+                    if mute:
+                        muted = strip_audio(mp4, log)
+                        log(f"   đã bỏ âm thanh: {mp4.name}" if muted else
+                            f"   GIỮ bản có âm thanh của {mp4.name} (không bỏ được tiếng, xem lý do ở trên)")
+                    if fresh:                  # phiếu thông tin của thư mục riêng
+                        write_info(folder, a, channel_for(a), when)
+                        note(mp4, f"Tải video gốc: {mp4.name}" + (" (đã bỏ âm thanh: video chỉ có hình)" if muted else ""))
                     if cfg.get("info", True):  # tải từ link: chỉ giữ đúng file video
                         (folder / f"{name}.json").write_text(
                             json.dumps({"id": vid, "desc": a.get("desc"), "create_time": a.get("create_time")},
@@ -1175,9 +1230,29 @@ def download_items(cfg, res, log, prog, stop):
                 raise
             except Exception as e:
                 log(f"   không gắn được ảnh bìa vào {mp4.name}: {e}")
+        if cfg.get("thumbs", True) and mp4.is_file() and thumb.is_file():
+            if gathered:                                       # thư mục của 1 video: ảnh bìa video làm ảnh thư mục
+                folder_icon(folder, thumb)
+            elif folder != out:                                # thư mục kênh: ảnh bìa video đăng mới nhất
+                when_posted = a.get("create_time") or 0
+                if when_posted >= covers.get(folder, (-1, None))[0]:
+                    covers[folder] = (when_posted, thumb)
+        if fresh and not mp4.is_file():
+            if mp4.with_suffix(".mp4.part").is_file():         # tải dở: giữ thư mục + phần dở, lần sau tải tiếp vào đó
+                log(f"   chưa tải xong, giữ ở thư mục {folder.name}: bấm Tải video lại để tải tiếp.")
+            else:                                              # không tải được gì: bỏ thư mục vừa tạo
+                _drop_folder(folder)
+            if str(folder) in used:
+                used.remove(str(folder))
         prog(i, len(items))
 
     res["folders"] = used
+    for folder, (_, thumb) in covers.items():
+        folder_icon(folder, thumb)
+    if per_video and used:
+        log(f"Lần tải này: {len(used)} video, mỗi video một thư mục trong {out}:")
+        for f in used:
+            log(f"   {Path(f).name}")
     if unknown:
         log(f"Không biết ID kênh của {len(unknown)} video nên lưu thẳng vào {out}")
     summary = f"Tải xong. Tải mới: {ok} | Đã có từ trước: {skipped} | Lỗi: {fail}"

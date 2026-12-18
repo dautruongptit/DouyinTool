@@ -43,9 +43,9 @@ from hang_loat import BatchTab
 from bao_cao import ReportTools
 from len_server import AUTO_TEXT, UploadTab
 from douyin_core.voiceover import default_models_dir, list_voices, preview_voice, speakable
-from douyin_core import openfiles, report, workspace, ytdl
+from douyin_core import openfiles, phieu, report, workspace, ytdl
 from douyin_core.translate import backup, newer_edit, run_translate
-from douyin_core.douyin import (adopt_old, batch_folder, channel_dir, channels_of, collect_list, download_items, downloaded_file, fetch_videos, is_downloaded,
+from douyin_core.douyin import (channel_dir, channels_of, collect_list, download_items, downloaded_file, fetch_videos, is_downloaded,
                                   parse_channel_link,
                                   filter_items, format_count, parse_count, post_year, video_stats,
                                   parse_video_links)
@@ -383,7 +383,8 @@ def run_gui():
     v_upauto = tk.BooleanVar(value=bool(settings.get("up_auto", False)))   # tải xong tự gửi lên server (tab 1, 1b, 5)
     v_hidden = tk.BooleanVar(value=True)
     v_bych = tk.BooleanVar(value=bool(settings.get("by_channel", True)))   # dùng chung tab 1 và 1b
-    v_lk_stamp = tk.BooleanVar(value=bool(settings.get("link_stamp", True)))   # tab 1b: mỗi lần tải một thư mục giờ
+    v_mute = tk.BooleanVar(value=bool(settings.get("mute", False)))        # tải không có âm thanh (tab 1 và 1b)
+    MUTE_TEXT = "Tải không có âm thanh (bỏ tiếng gốc, file chỉ có hình; tab 3 sẽ không nghe được lời để làm sub)"
     BYCH_TEXT = "Lưu vào thư mục con của từng kênh (Tên kênh_ID kênh_username)"
     listed = {"res": None, "url": None}
 
@@ -411,7 +412,10 @@ def run_gui():
     ttk.Checkbutton(t1, text=AUTO_TEXT, variable=v_upauto).grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
     ttk.Checkbutton(t1, text="Chạy ẩn Chrome (chỉ hiện ra khi Douyin bắt đăng nhập / captcha)",
                     variable=v_hidden).grid(row=4, column=0, columnspan=2, sticky="w", pady=2)
-    ttk.Checkbutton(t1, text=BYCH_TEXT, variable=v_bych).grid(row=5, column=0, columnspan=2, sticky="w", pady=2)
+    opts = ttk.Frame(t1)
+    opts.grid(row=5, column=0, columnspan=2, sticky="w", pady=2)
+    ttk.Checkbutton(opts, text=BYCH_TEXT, variable=v_bych).pack(anchor="w")
+    ttk.Checkbutton(opts, text=MUTE_TEXT, variable=v_mute).pack(anchor="w", pady=(2, 0))
 
     def downloaded_videos(out, res):
         """File video trên máy của các video vừa tải (kể cả video đã có từ trước)."""
@@ -421,7 +425,8 @@ def run_gui():
         out = v_out.get().strip()
         return dict(url=url, short=short, out=out, profile=str(app_data_dir() / "browser_profile"),
                     channel=v_channel.get(), limit=int(v_limit.get()), sleep=float(v_sleep.get()),
-                    thumbs=True, hidden=v_hidden.get(), by_channel=v_bych.get())     # luôn giữ ảnh bìa gốc
+                    thumbs=True, hidden=v_hidden.get(), by_channel=v_bych.get(),     # luôn giữ ảnh bìa gốc
+                    mute=v_mute.get())
 
     checked = set()  # iid (= aweme_id) đang được tích
 
@@ -912,7 +917,7 @@ def run_gui():
             messagebox.showwarning("Chưa có link", "Dán ít nhất 1 link video Douyin.")
             return None
         return dict(text=text, profile=str(app_data_dir() / "browser_profile"), channel=v_channel.get(),
-                    hidden=v_hidden.get(), thumbs=True, info=False, sleep=float(v_sleep.get()))
+                    hidden=v_hidden.get(), thumbs=True, info=False, sleep=float(v_sleep.get()), mute=v_mute.get())
 
     def lk_wait_user(ready=None):
         q.put(("waiting", None))
@@ -938,11 +943,7 @@ def run_gui():
         if not out:
             messagebox.showwarning("Chưa chọn thư mục", "Chọn thư mục lưu video.")
             return
-        stamp_base = out if v_lk_stamp.get() else None
-        if stamp_base:                                        # mỗi lần tải một thư mục riêng: <thư mục>/20261212_1842
-            out = str(batch_folder(out))
-            log(f"Lần tải này lưu vào thư mục: {out}")
-        cfg.update(out=out, by_channel=v_bych.get())
+        cfg.update(out=out, per_video=True, by_channel=False)    # mỗi video một thư mục riêng (kèm phiếu thong_tin.txt)
         send = up_tab.after_download()
         if not send:
             return
@@ -950,14 +951,40 @@ def run_gui():
 
         def work():
             res, _ = lk_fetch(cfg)
-            if stamp_base:                                    # đã tải ở thư mục giờ cũ: chuyển sang giờ mới, không tải lại
-                adopt_old(stamp_base, out, res["items"], log)
             r = download_items(cfg, res, log, prog, stop)
             if res["failed"]:
                 r += f"\nKhông lấy được {len(res['failed'])} video: " + ", ".join(res["failed"][:10])
-            folder = used_folder(res, out)
-            q.put(("call", lambda: v_cmp_folder.set(folder)))
+            folders = res.get("folders", [])
+            if len(folders) == 1:                             # tải 1 video: tab 2 lấy luôn thư mục của video đó
+                q.put(("call", lambda: v_cmp_folder.set(folders[0])))
+            if folders:
+                r += f"\n\nMỗi video một thư mục trong {out}:\n" + "\n".join(Path(f).name for f in folders[:15]) + \
+                     ("\n..." if len(folders) > 15 else "")
             return r + send(downloaded_videos(out, res))
+
+        start_worker(work, lambda r: r)
+
+    def do_tidy():
+        """Sắp xếp lại thư mục có sẵn: đổi file trong thư mục riêng của từng video sang tên mới, đặt ảnh bìa thư mục."""
+        out = v_lk_out.get().strip()
+        if not out or not Path(out).is_dir():
+            messagebox.showwarning("Chưa chọn thư mục", "Chọn thư mục lưu video có sẵn.")
+            return
+        if not messagebox.askyesno(
+                "Sắp xếp lại thư mục",
+                f"Trong {out} (và các thư mục kênh bên trong):\n\n"
+                "• Thư mục riêng của từng video: đổi video và file đi kèm sang tên mới "
+                "<ngày>_<ID>_<loại>_<tên> (videoGoc, sub, subViet, thumbnail, vi_thuyetminh...). "
+                "File bạn tự đặt tên giữ nguyên; có file đang mở thì thư mục đó không đổi gì.\n"
+                "• Lấy ảnh bìa video làm ảnh của thư mục video / thư mục kênh.\n\n"
+                "Nội dung file không bị sửa. Làm luôn?"):
+            return
+
+        def work():
+            r = workspace.tidy_folders(out, log)
+            return (f"Đã đổi tên {r['renamed']} thư mục video, đặt ảnh bìa cho {r['covered']} thư mục"
+                    + (f", bỏ qua {r['skipped']}" if r["skipped"] else "") + ".\n\n"
+                    "Explorer đang mở thư mục đó thì bấm F5 (hoặc mở lại) để thấy ảnh bìa mới.")
 
         start_worker(work, lambda r: r)
 
@@ -1017,16 +1044,23 @@ def run_gui():
 
     checks = ttk.Frame(t1b)
     checks.grid(row=5, column=0, columnspan=2, sticky="w", pady=(6, 0))
-    ttk.Checkbutton(checks, text="Mỗi lần tải lưu vào thư mục mới đặt theo giờ tải (vd 20261212_1842 = năm tháng ngày_giờ phút)",
-                    variable=v_lk_stamp).pack(anchor="w")
-    ttk.Checkbutton(checks, text=BYCH_TEXT, variable=v_bych).pack(anchor="w", pady=(4, 0))
+    ttk.Label(checks, foreground="#555", justify="left", wraplength=900,
+              text="Mỗi video tải về là MỘT thư mục riêng trong thư mục lưu: <ngày>_<giờ phút tải>_<kênh>_<tên>_<6 số cuối ID> "
+                   "(vd 20261212_1842_古卷残灯_水莽鬼_355750), ảnh bìa video làm ảnh thư mục. File bên trong đặt tên "
+                   "<ngày>_<ID>_<loại>_<tên>: videoGoc, thumbnail, tieuDe, sub, subViet, vi_thuyetminh...; phiếu thong_tin.txt "
+                   "ghi kênh, link, giờ tải và nhật ký đã làm gì. Tab 3 làm sub, xuất video ngay trong thư mục đó. "
+                   "Video đã tải rồi thì không tải lại. 'Sắp xếp lại thư mục': đổi thư mục cũ sang tên mới + ảnh bìa.").pack(anchor="w")
     ttk.Checkbutton(checks, text=AUTO_TEXT, variable=v_upauto).pack(anchor="w", pady=(4, 0))
+    ttk.Checkbutton(checks, text=MUTE_TEXT, variable=v_mute).pack(anchor="w", pady=(2, 0))
     lb_ = ttk.Frame(t1b)
     lb_.grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
     b = MainButton(lb_, text="Tải video", command=do_link_download)
     b.pack(side="left")
     all_buttons.append(b)
     b = ttk.Button(lb_, text="Xem tên kênh", command=do_link_channel)
+    b.pack(side="left", padx=(8, 0))
+    all_buttons.append(b)
+    b = ttk.Button(lb_, text="Sắp xếp lại thư mục", command=do_tidy)
     b.pack(side="left", padx=(8, 0))
     all_buttons.append(b)
     go_btn2 = ttk.Button(lb_, text="Đã đăng nhập xong - Tiếp tục", state="disabled",
@@ -1326,7 +1360,7 @@ def run_gui():
     def sd_files(video):
         """(sub Trung, sub Việt, video xuất "chỉ sub") của một video; đã gom vào thư mục riêng thì tất cả cạnh video."""
         p = workspace.places(video)
-        return p["zh"], p["vi"], p["out_dir"] / f"{video.stem}_vi.mp4"
+        return p["zh"], p["vi"], sub_outputs(video, p["out_dir"])["sub"]
 
     def sd_paths():
         video = Path(v_sd_video.get().strip() or "_")
@@ -1536,6 +1570,7 @@ def run_gui():
             p[2].parent.mkdir(exist_ok=True)
             backup(p[2])
             p[2].write_bytes(data)
+            phieu.note(p[2], f"Dùng sub tiếng Việt từ file {src.name} ({count} câu): {p[2].name}")
         log(f"Phụ đề tiếng Việt dùng cho video này ({count} câu, lấy từ {src.name}): {p[2]}")
         sd_refresh()
         warning = sd_mismatch(p[0])
@@ -2520,7 +2555,7 @@ def run_gui():
                            tab=nb.index(nb.select()), zoomed=zoomed,
                            win=settings.get("win", "") if zoomed else root.geometry(),
                            link_out=v_lk_out.get(), link_text=lk_txt.get("1.0", "end").strip(),
-                           by_channel=v_bych.get(), link_stamp=v_lk_stamp.get(), batch=[str(v) for v in hang_loat.videos],
+                           by_channel=v_bych.get(), mute=v_mute.get(), batch=[str(v) for v in hang_loat.videos],
                            cmp_out=v_cmp_out.get(), up_url=up_tab.url.get().strip(), up_token=up_tab.saved_token(),
                            up_folder=up_tab.folder.get(), up_auto=v_upauto.get(), up_method=up_tab.method.get(),
                            up_user=up_tab.user.get().strip(), up_root=up_tab.root.get().strip(),

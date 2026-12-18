@@ -193,6 +193,92 @@ def drop_unseen(hybrid):
     return seen, unseen
 
 
+RESCUE_AT = (0.3, 0.7)          # câu chỉ nghe được: đọc chữ CẢ khung hình ở các lúc này trong câu (phần thời lượng)...
+RESCUE_AFTER = (0.5, 1.5)       # ...chưa thấy thì xem thêm sau câu chừng này giây (chữ hiệu ứng / viết tay hiện trễ hơn tiếng)
+SEEN_RATIO = 0.6                # chữ trên hình giống lời nghe được từ mức này: coi là câu CÓ chữ trên hình, giữ lại
+SAME_RATIO = 0.9                # giống từ mức này: lấy mặt chữ trên hình; thấp hơn: giữ chữ Whisper, đánh dấu chữ lệch
+
+
+def _cjk(text):
+    return "".join(ch for ch in str(text or "") if "\u3400" <= ch <= "\u9fff")
+
+
+def _share(line, heard):
+    """Phần chữ của dòng `line` (đọc trên hình) có trong lời nghe được `heard`."""
+    if not line:
+        return 0.0
+    m = difflib.SequenceMatcher(None, line, heard)
+    return sum(b.size for b in m.get_matching_blocks()) / len(line)
+
+
+def _frame_lines(video, t, read, grab, work):
+    """Các dòng chữ Hán (>= 2 chữ, độ tin >= 0.5) trên CẢ khung hình ở giây t -> [(tâm y, x trái, chữ)]."""
+    img = Path(work) / "ca_khung.png"
+    if not grab(video, t, img, max_w=1280):
+        return []
+    try:
+        res = read(str(img))
+        res = res[0] if isinstance(res, tuple) else res        # RapidOCR trả (kết quả, thời gian)
+    except Exception:
+        return []
+    out = []
+    for box, text, score in res or []:
+        key = _cjk(text)
+        if len(key) >= 2 and float(score) >= 0.5:
+            out.append(((box[0][1] + box[2][1]) / 2, box[0][0], key))
+    return out
+
+
+def rescue_unseen(video, unseen, read, grab=None, work=None, duration=None, log=None):
+    """Câu "chỉ nghe được" (không có chữ trong DẢI sub) nhưng chữ lại nằm chỗ khác trên hình (chữ to giữa khung đoạn mở
+    đầu, chữ viết tay cuối video...): đọc chữ cả khung hình lúc câu phát; có dòng chữ khớp lời nghe được thì GIỮ câu.
+    Khớp gần như y hệt thì lấy mặt chữ trên hình; khớp vừa thì giữ chữ Whisper và đánh dấu chữ lệch để soát.
+    unseen: [(bắt đầu, kết thúc, chữ, nguồn)]. -> (câu giữ lại, câu vẫn bỏ, đánh dấu cho Soát sub)."""
+    from .compile import grab_frame
+    grab = grab or grab_frame
+    own = work is None
+    work = Path(work or tempfile.mkdtemp(prefix="douyin_tool_ca_khung_"))
+    kept, still, marked = [], [], []
+    try:
+        for a, b, text, src in unseen:
+            heard = _cjk(text)
+            hits = {}
+            for times in ([a + (b - a) * k for k in RESCUE_AT], [b + d for d in RESCUE_AFTER]):
+                for t in times:
+                    if duration and t >= duration:
+                        continue
+                    for y, x, line in _frame_lines(video, t, read, grab, work):
+                        if heard and _share(line, heard) >= SEEN_RATIO and line not in hits:
+                            hits[line] = (y, x)
+                if hits:
+                    break
+            lines = [l for l in hits if not any(l != o and l in o for o in hits)]      # chữ viết dần: lấy bản đủ nhất
+            seen = "".join(sorted(lines, key=lambda l: hits[l]))
+            ratio = difflib.SequenceMatcher(None, seen, heard).ratio() if seen and heard else 0.0
+            if ratio < SEEN_RATIO:
+                still.append((a, b, text, src))
+                continue
+            if ratio >= SAME_RATIO:
+                kept.append((a, b, seen, "ocr"))
+                continue
+            kept.append((a, b, text, src))
+            notes = []
+            for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, heard, seen).get_opcodes():
+                if op == "replace" and i2 - i1 == j2 - j1:
+                    notes += [[heard[i], seen[j], "hình"] for i, j in zip(range(i1, i2), range(j1, j2))]
+            if notes:
+                marked.append(dict(start=a, end=b, zh=text, notes=notes))
+        if kept and log:
+            log(f"Giữ {len(kept)} câu có chữ nằm ngoài dải sub (chữ to giữa khung, chữ viết tay...):")
+            for a, _, t, _ in kept:
+                log(f"   {fmt(a)}  {t}")
+        return kept, still, marked
+    finally:
+        if own:
+            import shutil
+            shutil.rmtree(work, ignore_errors=True)
+
+
 def place_doubts(doubts, hybrid):
     """Gắn các câu đáng ngờ (hardsub.fix_by_voice) vào đúng câu của file sub cuối cùng; hybrid: [(bắt đầu, kết thúc,
     chữ, nguồn)]. Chữ trong ghi chú đổi theo nếu câu đã được đưa về giản thể."""
@@ -235,6 +321,7 @@ def run_hybrid(cfg, log, prog, stop):
         o = json.loads(ojson.read_text(encoding="utf-8"))
         whisper_only = build_cues([tuple(x) for x in w["words"]])      # đúng như tool đang tạo sub bằng Whisper
         checks, doubts = [], []             # những gì đã sửa/bỏ khi đối chiếu giọng đọc với chữ trên hình; câu còn ngờ
+        extra_marked = []                   # câu giữ lại nhờ đọc cả khung hình mà chữ lệch giọng đọc
         if o["region"]:
             cues, fixed = fix_by_voice([tuple(c) for c in o["cues"]], [tuple(x) for x in w["words"]],
                                        details=o.get("chars"), same=same_sound_checker(), doubts=doubts)
@@ -250,12 +337,24 @@ def run_hybrid(cfg, log, prog, stop):
             hybrid = merge_spans_ocr(spans, cues)
             if cfg.get("only_screen"):
                 hybrid, unseen = drop_unseen(hybrid)
+                had_unseen = bool(unseen)
+                if unseen:                   # câu có chữ trên hình nhưng nằm ngoài dải sub: đừng bỏ
+                    try:
+                        from .common import probe
+                        from .compile import get_ocr_engine
+                        info = probe(video)
+                        kept, unseen, extra = rescue_unseen(video, unseen, get_ocr_engine(),
+                                                            duration=info[0] if info else None, log=log)
+                        hybrid = sorted(hybrid + kept, key=lambda h: h[0])
+                        extra_marked += extra
+                    except Exception as e:
+                        log(f"(Không đọc được chữ cả khung hình để kiểm lại câu chỉ nghe được: {e})")
                 note = []
                 if unseen:
                     note = [f"Bỏ {len(unseen)} câu chỉ nghe được, trên hình không có chữ (lời hát, nhạc nền). Cần đủ cả "
                             f"lời không có chữ thì dùng nút 'Tạo sub tiếng Trung':"]
                     note += [f"   {srt_time(a_)[3:8]}  {t_}" for a_, _, t_, _ in unseen]
-                elif any(h[3] == "whisper" for h in hybrid):
+                elif not had_unseen and any(h[3] == "whisper" for h in hybrid):
                     note = ["Giữ các câu chỉ nghe được: chữ trên hình không đi cùng phần lớn lời nói nên không dám bỏ."]
                 checks += note
                 for line in note:
@@ -273,7 +372,7 @@ def run_hybrid(cfg, log, prog, stop):
             log(note)
         out.parent.mkdir(parents=True, exist_ok=True)
         write_srt([(a_, b_, t_) for a_, b_, t_, _ in hybrid], out)
-        marked = place_doubts(doubts, hybrid)
+        marked = sorted(place_doubts(doubts, hybrid) + extra_marked, key=lambda d: d["start"])
         save_doubts(out, marked)
         if marked:
             notes = [f"{len(marked)} câu đọc chưa chắc, được đánh dấu '{DOUBT}' trong Soát sub:"]

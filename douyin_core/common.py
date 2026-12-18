@@ -35,6 +35,35 @@ def probe(path):
     except Exception:
         return None
 
+def strip_audio(path, log=None):
+    """Bỏ tiếng khỏi video đã tải: giữ nguyên hình (chép thẳng, không mã hoá lại nên nhanh và không giảm chất lượng).
+    Trả về True nếu video giờ không có tiếng (đã bỏ, hoặc vốn không có); False nếu lỗi: file gốc còn nguyên, vẫn có tiếng."""
+    log = log or (lambda m: None)
+    path = Path(path)
+    info = probe(path)
+    if info is None:
+        log(f"   không bỏ được âm thanh: không đọc được {path.name}")
+        return False
+    if not info[1]:
+        return True
+    tmp = path.with_suffix(".mute.tmp")
+    try:
+        r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(path), "-map", "0:v", "-c", "copy", "-an",
+                            "-movflags", "+faststart", "-f", "mp4", str(tmp)],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", creationflags=NO_WINDOW)
+        after = probe(tmp) if r.returncode == 0 and tmp.is_file() else None
+        if after is None or after[1]:
+            log("   không bỏ được âm thanh: " + (r.stderr.strip().splitlines() or ["ffmpeg không tạo được file"])[-1])
+            return False
+        os.replace(tmp, path)
+        return True
+    except OSError as e:
+        log(f"   không bỏ được âm thanh của {path.name}: {e}")
+        return False
+    finally:
+        if tmp.exists():
+            tmp.unlink()
+
 def default_font():
     cands = {
         "Windows": ["C:/Windows/Fonts/arialbd.ttf", "C:/Windows/Fonts/arial.ttf"],

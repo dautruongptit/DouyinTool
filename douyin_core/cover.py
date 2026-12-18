@@ -16,7 +16,8 @@ from .openfiles import finish_file
 def cover_stream(video):
     """Số thứ tự luồng ảnh bìa trong file, hoặc None nếu file chưa gắn bìa."""
     r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=index:stream_disposition=attached_pic",
-                        "-of", "json", str(video)], capture_output=True, text=True, creationflags=NO_WINDOW)
+                        "-of", "json", str(video)], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       creationflags=NO_WINDOW)
     try:
         found = json.loads(r.stdout).get("streams", [])
     except ValueError:
@@ -26,8 +27,10 @@ def cover_stream(video):
 
 def sidecar(video):
     """File thumbnail PNG nằm cạnh video (hai kiểu đặt của tool), hoặc None."""
+    from .workspace import name_for
     video = Path(video)
-    places = (video.parent / f"{video.stem}_thumbnail.png", video.parent / "thumbnails" / f"{video.stem}.png")
+    places = (name_for(video, "thumbnail"), video.parent / f"{video.stem}_thumbnail.png",
+              video.parent / "thumbnails" / f"{video.stem}.png")
     return next((p for p in places if p.is_file()), None)
 
 
@@ -85,3 +88,58 @@ def keep_cover(source, output, log, stop=None):
         return False
     finally:
         shutil.rmtree(work, ignore_errors=True)
+
+
+# ---- Ảnh bìa của THƯ MỤC (Windows Explorer) ----
+FOLDER_ICON = "folder_cover.ico"          # icon tạo từ ảnh bìa, nằm ẩn trong thư mục
+_ICON_SIZES = [(256, 256), (128, 128), (96, 96), (64, 64), (48, 48), (32, 32), (16, 16)]
+_INI = ("[.ShellClassInfo]\r\nIconResource={icon},0\r\n"
+        "[ViewState]\r\nMode=\r\nVid=\r\nFolderType=Generic\r\n")
+
+
+def _set_attrs(path, add=0, remove=0):
+    import ctypes
+    k = ctypes.windll.kernel32
+    cur = k.GetFileAttributesW(str(path))
+    if cur == 0xFFFFFFFF:
+        return False
+    return bool(k.SetFileAttributesW(str(path), (cur | add) & ~remove))
+
+
+def folder_icon(folder, image, log=None):
+    """Lấy `image` (ảnh bìa của video) làm hình đại diện của thư mục trong Explorer, để nhìn là nhận ra video / kênh.
+    Tạo folder_cover.ico (ảnh đặt giữa ô vuông nền trong suốt) + desktop.ini, cả hai ẩn; thư mục được đánh dấu
+    "system" để Explorer đọc desktop.ini. Chỉ chạy trên Windows; lỗi gì cũng bỏ qua (không làm hỏng việc chính).
+    -> True nếu đã đặt."""
+    if os.name != "nt":
+        return False
+    folder, image = Path(folder), Path(image)
+    if not folder.is_dir() or not image.is_file():
+        return False
+    HIDDEN, SYSTEM = 0x2, 0x4
+    ico, ini = folder / FOLDER_ICON, folder / "desktop.ini"
+    try:
+        from PIL import Image
+        with Image.open(image) as im:
+            im = im.convert("RGBA")
+            im.thumbnail((256, 256), Image.LANCZOS)
+            canvas = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
+            canvas.paste(im, ((256 - im.width) // 2, (256 - im.height) // 2))
+        for f in (ico, ini):                                  # file ẩn / hệ thống không ghi đè được: bỏ cờ trước
+            if f.exists():
+                _set_attrs(f, remove=HIDDEN | SYSTEM | 0x1)
+        canvas.save(ico, format="ICO", sizes=_ICON_SIZES)
+        ini.write_text(_INI.format(icon=FOLDER_ICON), encoding="ascii", newline="")
+        _set_attrs(ico, add=HIDDEN | SYSTEM)
+        _set_attrs(ini, add=HIDDEN | SYSTEM)
+        _set_attrs(folder, add=SYSTEM)                        # có cờ này Explorer mới đọc desktop.ini
+        try:                                                  # báo Explorer vẽ lại thư mục ngay
+            import ctypes
+            ctypes.windll.shell32.SHChangeNotify(0x00001000, 0x0005, str(folder), None)   # SHCNE_UPDATEDIR, PATHW
+        except Exception:
+            pass
+        return True
+    except Exception as e:
+        if log:
+            log(f"   (không đặt được ảnh bìa cho thư mục {folder.name}: {e})")
+        return False

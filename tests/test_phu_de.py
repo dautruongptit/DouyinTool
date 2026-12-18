@@ -63,6 +63,15 @@ class Dich(CoThuMucTam):
             translate.run_translate(dict(src=str(zh), dst=str(vi), method="google"), self.log, self.prog, self.stop())
         self.assertEqual([t for _, _, t in ncompile.read_srt(vi)], ["Chào", "Tạm biệt"])
         self.assertEqual((self.tam / "a.vi.srt.bak").read_text(encoding="utf-8"), "cu")
+        self.assertFalse((self.tam / "thong_tin.txt").exists())          # không phải thư mục riêng: không ghi phiếu
+
+    def test_dich_trong_thu_muc_rieng_ghi_vao_phieu(self):
+        from douyin_core import phieu
+        zh = self.srt("20261212_1842_kenh_truyen_123456/a.srt", ["你好", "再见"])
+        vi = zh.with_name("a.vi.srt")
+        with mock.patch.object(translate, "google_translate", lambda texts, *a, **k: ["Chào", "Tạm biệt"]):
+            translate.run_translate(dict(src=str(zh), dst=str(vi), method="google"), self.log, self.prog, self.stop())
+        self.assertIn("Dịch sub sang tiếng Việt (Google, 2 câu): a.vi.srt", "\n".join(phieu.read_log(zh.parent)))
 
     def test_bao_khi_chep_de_ban_da_sua(self):
         import os

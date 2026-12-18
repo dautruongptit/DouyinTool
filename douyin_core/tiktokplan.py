@@ -11,6 +11,7 @@ from pathlib import Path
 
 from .common import Stopped
 from .report import read_xlsx, write_xlsx
+from .workspace import base_stem, name_for, output_kind, parse_name
 
 COLUMNS = ["STT", "Thời gian đăng", "Tiêu đề", "Hashtag", "Thư mục video", "Ai được xem", "Tự động đăng", "Trạng thái",
            "Ghi chú", "Tiêu đề gốc"]
@@ -111,7 +112,7 @@ def pick_video(path):
         return None, "Không thấy thư mục / file video này."
     videos = sorted(f for f in path.iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXT and ".part" not in f.name)
     for tail in OUTPUT_ORDER:
-        hits = [f for f in videos if f.stem.endswith(tail)]
+        hits = [f for f in videos if output_kind(f.stem) == tail[1:]]
         if len(hits) == 1:
             return hits[0], ""
         if hits:
@@ -127,6 +128,9 @@ def find_cover(video):
     """Ảnh bìa của video: thumbnails/<tên>.png (tên video, hoặc tên gốc khi là bản đã xuất _vi_thuyetminh...),
     <tên>_thumbnail.png cạnh video. Không có -> None."""
     video = Path(video)
+    own = name_for(video.with_name(strip_tail(video.stem) + video.suffix), "thumbnail")   # tên kiểu mới …_thumbnail_…
+    if own.is_file():
+        return own
     for stem in dict.fromkeys((video.stem, strip_tail(video.stem))):
         for folder in (video.parent / "thumbnails", video.parent.parent / "thumbnails", video.parent):
             for name in (f"{stem}.png", f"{stem}.jpg", f"{stem}.jpeg", f"{stem}.webp", f"{stem}_thumbnail.png"):
@@ -354,18 +358,15 @@ class Store:
 
 
 # ---------------------------------------------------------------- tạo lịch tự động từ một thư mục video
-TXT_SKIP = {"links.txt", "failed_ids.txt"}
+TXT_SKIP = {"links.txt", "failed_ids.txt", "thong_tin.txt"}          # thong_tin.txt: phiếu của thư mục riêng
 TAG_RE = re.compile(r"#([^#\s]+)")
 CHINESE = re.compile(r"[\u3400-\u9fff]")
 MAX_SOURCE_TAGS = 5
 
 
 def strip_tail(stem):
-    """"abc_vi_thuyetminh" -> "abc" (bỏ đuôi của video đã xuất)."""
-    for tail in OUTPUT_ORDER:
-        if stem.endswith(tail):
-            return stem[:-len(tail)]
-    return stem
+    """"abc_vi_thuyetminh" -> "abc" (bỏ đuôi của video đã xuất); tên kiểu mới "<gốc>_vi_<tên>" -> "<gốc>_videoGoc_<tên>"."""
+    return base_stem(stem)
 
 
 def folder_videos(folder):
@@ -383,7 +384,7 @@ def folder_videos(folder):
         elif f.suffix.lower() in VIDEO_EXT and ".part" not in f.name:
             groups.setdefault(strip_tail(f.stem), []).append(f)
     for base, files in groups.items():
-        best = min(files, key=lambda f: next((n for n, t in enumerate(OUTPUT_ORDER) if f.stem.endswith(t)), 99))
+        best = min(files, key=lambda f: next((n for n, t in enumerate(OUTPUT_ORDER) if output_kind(f.stem) == t[1:]), 99))
         found.append((best, best))
     found.sort(key=lambda pair: Path(pair[1]).name)
     return found, skipped
@@ -418,13 +419,15 @@ def source_text(video, reports=None):
     by_report = (reports or {}).get(m.group(1)) if m else None
     names = [base, video.stem]
     for name in names:
-        note = video.with_name(name + ".txt")
-        if note.is_file():
+        own = video.with_name(name + video.suffix)
+        for note in dict.fromkeys((name_for(own, "tieuDe"), video.with_name(name + ".txt"))):
+            if not note.is_file():
+                continue
             text = note.read_text(encoding="utf-8", errors="replace").strip()
             first = re.split(r"\n\s*\n|https?://", text, maxsplit=1)[0].strip()
             if first:
                 return first
-        info = video.with_name(name + ".json")
+        info = name_for(own, "info")
         if info.is_file():
             try:
                 desc = (json.loads(info.read_text(encoding="utf-8")) or {}).get("desc")
@@ -434,7 +437,7 @@ def source_text(video, reports=None):
                 return str(desc).strip()
     others = {strip_tail(f.stem) for f in video.parent.glob("*") if f.suffix.lower() in VIDEO_EXT}
     if len(others) <= 1:                                       # thư mục của một video: file .txt duy nhất trong đó
-        notes = [f for f in video.parent.glob("*.txt") if f.name not in TXT_SKIP]
+        notes = [f for f in video.parent.glob("*.txt") if f.name not in TXT_SKIP and not f.name.endswith(".nguon.txt")]
         if len(notes) == 1:
             text = notes[0].read_text(encoding="utf-8", errors="replace").strip()
             first = re.split(r"\n\s*\n|https?://", text, maxsplit=1)[0].strip()
@@ -442,8 +445,9 @@ def source_text(video, reports=None):
                 return first
     if by_report:
         return by_report
+    got = parse_name(base)
     m = re.fullmatch(r"\d{8}_\d{6,21}_(.*)", base, re.S)
-    return " ".join((m.group(1) if m else base).replace("_", " ").split())
+    return " ".join((got[2] if got else m.group(1) if m else base).replace("_", " ").split())
 
 
 HM = r"\s*(\d{1,2})\s*(?:[:hH.]\s*(\d{1,2})?)?\s*"

@@ -83,12 +83,34 @@ Mã tải lên lưu trong cài đặt trên máy này. Lộ mã thì bấm **T�
 - **Thư mục trên server** mặc định `video_le` (trên server ZBook là `/media/mos/PhotoStorage/video_le`). Video nằm trong thư mục kênh thì server cũng xếp theo kênh; thumbnail ở `thumbnails/`.
 - Đứt mạng: bấm gửi lại, tool gửi tiếp từ chỗ dở. File server đã có đúng cỡ thì bỏ qua (cùng tên, cùng cỡ được coi là đã có).
 
-### Thư mục theo kênh (tab 1 và 1b, máy tính và web)
+### Tải không có âm thanh (tab 1 và 1b)
+Tích ô **Tải không có âm thanh** thì mỗi video tải mới được bỏ tiếng ngay sau khi tải: file chỉ còn hình, chất lượng hình
+giữ nguyên. Hợp khi bạn tự thêm giọng đọc hoặc nhạc. Video đã tải từ trước thì không bị đổi. Tab 3 làm sub từ lời nói nên
+cần video còn tiếng: ô này mặc định tắt. Không bỏ được tiếng (file hỏng) thì tool giữ bản có tiếng và báo trong nhật ký.
+Bản web có cùng ô ở hai tab tải kênh và tải từ link.
+
+### Tab 1b (máy tính): mỗi video một thư mục
+Mỗi video tải ở tab 1b là **một thư mục riêng** nằm ngay trong thư mục lưu (không xếp vào thư mục kênh), tên
+`<ngày>_<giờ phút tải>_<tên kênh>_<tên truyện>_<6 số cuối ID>`, ví dụ `20261212_1842_古卷残灯_水莽鬼_355750`.
+Xếp theo tên trong Explorer là xếp theo giờ tải (mới nhất ở cuối); gõ tên kênh vào ô tìm kiếm để lọc theo kênh.
+- Ảnh bìa của video được lấy làm **ảnh của thư mục** trong Explorer (thư mục kênh: ảnh video đăng mới nhất); Explorer đang mở thì bấm F5.
+- Tên file bên trong: `<ngày đăng>_<ID>_<loại>_<tên truyện>`, loại là `videoGoc`, `thumbnail`, `tieuDe`, `sub`, `subViet`, `the_goc`, `the_vi`, `vi`, `thuyetminh`, `vi_thuyetminh` (xem bảng ở tab 3).
+- Nút **Sắp xếp lại thư mục**: đổi các thư mục video có sẵn sang tên file mới và đặt ảnh bìa thư mục (hỏi lại trước khi làm).
+- Trong thư mục: video gốc, ảnh bìa, tiêu đề và **`thong_tin.txt`**: kênh, link kênh, ID và
+  link video, ngày đăng, giờ tải, rồi **nhật ký** mọi việc đã làm (tạo sub Trung, dịch, xuất video nào kiểu gì, dùng
+  trong video ghép nào). Tool tự ghi; bạn ghi chú thêm ở cuối cũng được.
+- Tab 3 làm sub, dịch, xuất video **ngay trong thư mục đó**, không tạo thêm thư mục con.
+- Video đã tải rồi (ở đâu trong thư mục lưu cũng vậy) thì không tải lại; nhật ký báo nó đang ở thư mục nào.
+- Máy chủ Douyin trả chậm thì tool tự đổi sang máy chủ khác của cùng video và tải tiếp từ chỗ dở.
+- Bấm Dừng hay mất mạng giữa chừng: phần đã tải được giữ lại; bấm *Tải video* lại thì tải tiếp vào đúng thư mục cũ, không tải lại từ đầu. Không tải được chút nào thì thư mục vừa tạo được xoá.
+- Tab 1 (tải cả kênh) vẫn như cũ: mọi video của kênh vào chung thư mục kênh. Bản web chưa đổi.
+
+### Thư mục theo kênh (tab 1, máy tính và web; tab 1b bản web)
 Ô **Lưu vào thư mục con của từng kênh** (web: *Thư mục con theo kênh*) bật sẵn. Video vào thư mục `<tên kênh>_<ID kênh>_<username>` nằm trong thư mục lưu bạn chọn, ví dụ `小小梦工厂 看动画学英语_2376519771776668_88951274316`. *ID kênh* là mã số tài khoản, *username* là ID Douyin (抖音号).
 - Đã tải video nào rồi (ở thư mục lưu hoặc thư mục kênh bên trong) thì tool bỏ qua, không tải lại, không dời chỗ.
 - Thư mục lưu nên là thư mục chung (ví dụ `...\Download douyin`), đừng là thư mục riêng của một kênh, kẻo bị lồng hai lớp.
 - Không lấy được ID kênh (Douyin không trả đủ dữ liệu) thì video lưu thẳng vào thư mục lưu, nhật ký có báo.
-- Tab 2 (ghép video) lấy video trong đúng thư mục đã chọn, nên chọn thư mục của kênh.
+- Tab 2 (ghép video) lấy video trong thư mục đã chọn, kể cả video gốc trong các thư mục riêng của từng video ngay bên trong (không lấy video đã xuất `_vi`, `_thuyetminh`). Ghép xong, cạnh video ghép có file `<tên>.nguon.txt` liệt kê các video gốc đã dùng; phiếu `thong_tin.txt` của video gốc nào nằm trong thư mục riêng cũng ghi lại.
 
 ### Tên file video
 Video tải về có tên `<ngày đăng>_<ID video>_<tên truyện>.mp4`, ví dụ `20260807_7671151749335355750_水莽鬼.mp4`. *Tên truyện* là chữ trong 《 》 của tiêu đề (không có thì lấy cụm chữ đầu, tối đa 20 ký tự).
@@ -109,18 +131,25 @@ Dán link video rồi bấm **Xem tên kênh** (không tải gì) hoặc **Tải
 
 **Mỗi video một thư mục (bản máy tính).** Khi bạn tạo sub, chọn file `.vi.srt`, dò thẻ chữ hoặc xuất, tool tạo thư mục `<ngày đăng>_<tên truyện>_<6 số cuối ID>` (ví dụ `20260728_种梨_112155`) ngay trong thư mục đang chứa video và **chuyển video vào đó**. Mọi file nằm chung, không có thư mục con:
 
+Tên file (từ 9.0.0): `<ngày đăng>_<ID>_<loại>_<tên truyện>`, ví dụ với `20261206_7716133654132575542` và tên `一副29块9的情侣手铐`:
+
 | File | Nội dung |
 |---|---|
-| `<tên>.mp4` | video gốc |
-| `<tên>.srt` / `<tên>.vi.srt` | phụ đề tiếng Trung / tiếng Việt |
-| `<tên>_the_goc.png` / `<tên>_the_vi.*` | ảnh thẻ mở đầu / ảnh đã dịch bạn chọn |
-| `<tên>_thumbnail.png` | ảnh bìa của video (luôn tải kèm ở tab 1 / 1b) |
-| `<tên>_vi.mp4`, `<tên>_thuyetminh.mp4`, `<tên>_vi_thuyetminh.mp4` | video xuất |
+| `…_videoGoc_<tên>.mp4` | video gốc |
+| `…_sub_<tên>.srt` / `…_subViet_<tên>.srt` | phụ đề tiếng Trung / tiếng Việt (bản cũ khi ghi đè: thêm `.bak`) |
+| `…_the_goc_<tên>.png` / `…_the_vi_<tên>.*` | ảnh thẻ mở đầu / ảnh đã dịch bạn chọn |
+| `…_thumbnail_<tên>.png` | ảnh bìa của video (cũng là ảnh của thư mục) |
+| `…_tieuDe_<tên>.txt` | tiêu đề đầy đủ, hashtag, link gốc |
+| `…_vi_<tên>.mp4`, `…_thuyetminh_<tên>.mp4`, `…_vi_thuyetminh_<tên>.mp4` | video xuất |
+| `thong_tin.txt` | phiếu: kênh, link, giờ tải, nhật ký đã làm gì |
+
+Video gom từ trước (tên kiểu cũ `<tên>.srt`, `<tên>.vi.srt`, `<tên>_thumbnail.png`...) được tự đổi sang tên mới khi bạn mở nó ở tab 3; cả bộ đổi một lần, có file đang mở thì không đổi gì.
 
 - File cũ của video đó trong `subtitles/`, `the_chu/`, `sub_viet/` (và thumbnail) được chuyển vào luôn; file tên khác thì giữ nguyên.
 - Tên thư mục bạn đổi tuỳ ý, tool vẫn nhận ra nhờ các file bên trong (khi đã có phụ đề hoặc ảnh thẻ).
 - Video gom từ trước mà chưa có thumbnail: dán lại link ở tab 1b (thư mục lưu như cũ) rồi bấm *Tải video*; video không tải lại, chỉ thêm thumbnail.
-- Tab 1 / 1b vẫn coi video đã chuyển là "đã tải". Tab 2 (ghép video) chỉ lấy video nằm trực tiếp trong thư mục bạn chọn.
+- Tab 1 / 1b vẫn coi video đã chuyển là "đã tải". Tab 2 (ghép video) lấy cả video gốc trong các thư mục này.
+- Mỗi việc làm xong (tạo sub, dịch, xuất) được ghi thêm một dòng vào `thong_tin.txt` của thư mục.
 - Đang mở video trong VLC hay phần mềm khác thì tool báo lỗi và không chuyển gì; đóng lại rồi bấm làm lại.
 2. **Bước 1:** *Tạo sub tiếng Trung*, hoặc *Tạo sub khớp sub gốc (Whisper + OCR)* nếu video có sub in sẵn.
 3. Bấm **Dịch sang tiếng Việt (Google)** (miễn phí, lời thoại được gửi lên Google; Google có lúc chặn vì gửi nhiều, lỗi 429, chờ vài giờ rồi thử lại). Bản dịch máy nên soát lại. Hoặc dịch file `.srt` tiếng Trung ở ngoài (Subtitle Edit, nhờ người dịch...), rồi bấm **Chọn file .vi.srt...** ở Bước 1, cạnh *Mở thư mục video* (tool chép file vào thư mục của video). Chọn lại file khác bất cứ lúc nào; bấm **✕** cạnh tên file để xóa (bản `.bak` vẫn giữ). Nếu sub Trung và sub Việt lệch số câu, tool hiện cảnh báo đỏ kèm mốc giây. Watermark mặc định tắt; đóng tool thì chỉ nhớ đường dẫn video.

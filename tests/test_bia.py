@@ -87,7 +87,8 @@ class AnhBia(CoThuMucTam):
         goc_video, goc_anh = self.video("goc.mp4", 2), self.anh("goc.png")
         goi = []
 
-        def tai(session, url, dest, stop, retries=3, log=None):
+        def tai(session, url, dest, stop, retries=3, log=None, **k):
+            url = url[0] if isinstance(url, list) else url                  # video: danh sách link máy chủ
             goi.append(url)
             shutil.copyfile(goc_video if url.endswith(".mp4") else goc_anh, dest)
             return True, None

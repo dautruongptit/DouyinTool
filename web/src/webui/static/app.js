@@ -282,7 +282,7 @@ $("d_check_new").onclick = () => setAll(true, true);
 $("b_download").onclick = async () => {
   try {
     state.kind = "download";
-    await post("/api/douyin/download", { ids: Array.from(selected), by_channel: $("d_bych").checked });
+    await post("/api/douyin/download", { ids: Array.from(selected), by_channel: $("d_bych").checked, mute: $("d_mute").checked });
   } catch (e) { state.kind = null; toast(e.message); }
 };
 
@@ -349,7 +349,7 @@ $("b_links").onclick = async () => {
   const timer = setTimeout(() => giveUp.abort(), 30000);
   try {
     await api("/api/douyin/links", { method: "POST", signal: giveUp.signal, body: JSON.stringify({
-      text: $("l_text").value, folder: $("l_folder").value, by_channel: $("l_bych").checked,
+      text: $("l_text").value, folder: $("l_folder").value, by_channel: $("l_bych").checked, mute: $("l_mute").checked,
     }) });
     state.kind = "links";
     state.lastBusy = true;

@@ -60,6 +60,7 @@ class ListReq(BaseModel):
 class DownloadReq(BaseModel):
     ids: list
     by_channel: bool = True
+    mute: bool = False            # tải không có âm thanh: bỏ tiếng gốc sau khi tải (cần ffmpeg, có sẵn trong image)
 
 
 class LinksReq(BaseModel):
@@ -67,6 +68,7 @@ class LinksReq(BaseModel):
     folder: str = ""             # thư mục trong /data/media
     info_only: bool = False       # chỉ xem kênh đăng video, không tải gì
     by_channel: bool = True       # mỗi kênh một thư mục con <tên kênh>_<ID kênh>_<username>
+    mute: bool = False            # tải không có âm thanh
 
 
 class SubscribeReq(BaseModel):
@@ -358,7 +360,7 @@ def douyin_links(req: LinksReq):
         out = store.safe_media_path(folder)
     cfg = dict(text=req.text, out=str(out), profile=str(config.BROWSER_PROFILE), channel=config.BROWSER_CHANNEL,
                hidden=config.BROWSER_HIDDEN, thumbs=True, info=False, sleep=2.0,     # luôn giữ ảnh bìa gốc
-               by_channel=req.by_channel and not device)
+               by_channel=req.by_channel and not device, mute=req.mute)
 
     def fn(job):
         try:
@@ -440,7 +442,7 @@ def douyin_download(req: DownloadReq):
     sel = [a for a in manager.last_list_items if a["aweme_id"] in ids]
     if not sel:
         raise HTTPException(400, "Chưa chọn video nào.")
-    cfg = dict(out=manager.last_out, thumbs=True, sleep=2.0, by_channel=req.by_channel)
+    cfg = dict(out=manager.last_out, thumbs=True, sleep=2.0, by_channel=req.by_channel, mute=req.mute)
     res_sel = dict(manager.last_result, items=sel)
 
     def fn(job):

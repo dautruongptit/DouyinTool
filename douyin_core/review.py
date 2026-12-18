@@ -17,8 +17,14 @@ DOUBT = "Nghi đọc sai chữ"
 
 
 def doubt_path(zh_path):
-    """File đi kèm sub tiếng Trung, ghi những câu tool đọc chưa chắc: <tên sub>.nghi.json."""
-    return Path(zh_path).with_suffix(".nghi.json")
+    """File đi kèm sub tiếng Trung, ghi những câu tool đọc chưa chắc: <tên sub>.nghi.json (sub kiểu mới
+    <gốc>_sub_<tên>.srt -> <gốc>_nghi_<tên>.json)."""
+    from .workspace import parse_name
+    zh_path = Path(zh_path)
+    got = parse_name(zh_path.stem)
+    if got and got[1] == "sub":
+        return zh_path.with_name(f"{got[0]}_nghi_{got[2]}.json")
+    return zh_path.with_suffix(".nghi.json")
 
 
 def load_doubts(zh_path):

@@ -19,6 +19,39 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 9.1.0
+
+**Thêm**
+- [Lõi][Máy tính][Web] **Tải không có âm thanh** (tab 1 và 1b): ô *Tải không có âm thanh* cho phép bỏ tiếng gốc ngay sau khi
+  tải. File lưu ra chỉ có hình (chép thẳng luồng hình, không mã hoá lại nên nhanh và không giảm chất lượng). Không bỏ
+  được tiếng thì giữ bản có tiếng và báo trong nhật ký. Video đã tải từ trước (có tiếng) thì giữ nguyên, không bị đổi.
+  Tab 1b ghi vào phiếu `thong_tin.txt`: "đã bỏ âm thanh". Cần ffmpeg; thiếu thì báo rõ trước khi tải.
+  Lưu ý: tab 3 làm sub từ lời nói nên không dùng được với video đã bỏ tiếng. Mặc định tắt.
+  Bản web có cùng ô ở tab "Tải kênh" và "Tải video từ link" (dùng ffmpeg có sẵn trong image); phải build lại image
+  và tăng phiên bản để trang nạp `app.js` mới.
+
+## 9.0.0
+
+**Thay đổi (cách lưu của tab 1b khác trước)**
+- [Lõi][Máy tính] **Tab 1b: mỗi video tải về là MỘT thư mục riêng** ngay trong thư mục lưu, không xếp vào thư mục kênh: `<ngày>_<giờ phút tải>_<tên kênh>_<tên truyện>_<6 số cuối ID>` (vd `20261212_1842_古卷残灯_水莽鬼_355750`). Xếp theo tên là xếp theo giờ tải; tìm theo tên kênh trong Explorer. Trong thư mục: video gốc, ảnh bìa (`_thumbnail.png`), tiêu đề (`.txt`) và phiếu **`thong_tin.txt`** (kênh, link, ID, ngày đăng, giờ tải + nhật ký). Video đã tải (ở bất cứ đâu trong thư mục lưu) thì không tải lại, nhật ký báo nó đang ở đâu; tải hỏng thì xoá thư mục vừa tạo. Cuối lần tải, nhật ký và hộp thông báo liệt kê các thư mục vừa tải. Tên thư mục đúng dạng thư mục chung của tab 3, nên tab 3 làm sub / xuất video ngay tại đó. Tab 1 (tải cả kênh) và bản web giữ nguyên. (`phieu.py`, `download_items(per_video=)`)
+- [Lõi][Máy tính] **Tên file trong thư mục riêng của 1 video: `<ngày đăng>_<ID>_<loại>_<tên truyện>.<đuôi>`** — loại đứng ngay sau ID nên file xếp theo nhóm: `videoGoc` (video gốc), `sub` (sub Trung), `subViet` (sub Việt, bỏ đuôi kép `.vi.srt`), `thumbnail`, `the_goc` / `the_vi` (ảnh thẻ), `tieuDe` (tiêu đề đầy đủ), `nghi` (câu sub đọc chưa chắc), `vi` / `thuyetminh` / `vi_thuyetminh` (video xuất); bản cũ khi ghi đè vẫn thêm `.bak`. Vd `20261206_7716133654132575542_videoGoc_一副29块9的情侣手铐.mp4`, `..._vi_thuyetminh_一副29块9的情侣手铐.mp4`. Áp dụng cho thư mục tab 1b tạo và thư mục chung tab 3 gom video vào; tab 3 tự đổi video cũ sang tên mới khi mở (đổi cả bộ một lần, có file đang mở thì không đổi gì; file bạn tự đặt tên giữ nguyên). Video nằm thẳng trong thư mục kênh (tab 1) giữ tên cũ. Mọi chỗ tìm file đi kèm (tab 3, tab 4, soát sub, tab 2 tìm sub, lịch đăng TikTok chọn bản xuất / ảnh bìa / tiêu đề) nhận cả hai kiểu tên. (`workspace.name_for`, `KINDS`, `new_names`, `base_stem`, `output_kind`)
+- [Lõi][Máy tính] **Ảnh bìa video làm ảnh của thư mục** (Windows Explorer): thư mục riêng của 1 video lấy ảnh bìa của chính video; thư mục kênh lấy ảnh bìa video đăng mới nhất. Tự đặt khi tải (tab 1, 1b) và khi tab 3 gom video; tool tạo `folder_cover.ico` + `desktop.ini` (đều ẩn) trong thư mục. Explorer đang mở thư mục thì bấm F5 / mở lại mới thấy. (`cover.folder_icon`)
+- [Máy tính] Nút **Sắp xếp lại thư mục** ở tab 1b: đổi các thư mục video có sẵn (cả trong thư mục kênh) sang tên file mới và đặt ảnh bìa cho thư mục video / thư mục kênh; hỏi lại trước khi làm, không sửa nội dung file. Đã chạy cho `E:\MY PRO\Video AI\Tiktok`: đổi 13 thư mục video, đặt ảnh bìa 21 thư mục. (`workspace.tidy_folders`)
+- [Lõi] **Nhật ký trong `thong_tin.txt`:** tạo sub Trung (Whisper hoặc khớp chữ trên hình), dịch sub Việt, xuất video (kiểu sub, giọng thuyết minh, ảnh thẻ) đều ghi một dòng có ngày giờ vào phiếu của video nằm trong thư mục riêng (cả thư mục chung cũ của tab 3). (`phieu.note`)
+- [Lõi] **Video ghép ghi lại nguồn:** ghép từ nhiều video (tab 2, tab 4) thì cạnh video ghép có `<tên>.nguon.txt` liệt kê các video gốc và thư mục của chúng; phiếu của video gốc nằm trong thư mục riêng ghi "Dùng trong video ghép …". (`phieu.write_sources`)
+- [Lõi] Tab 2 lấy thêm video GỐC trong các thư mục riêng của từng video ngay bên trong thư mục đã chọn (trước đây video tab 3 đã gom vào thư mục chung bị bỏ sót); video đã xuất (`_vi`, `_thuyetminh`) vẫn không lấy. (`compile.source_videos`)
+- [Lõi] Lịch đăng TikTok lấy mô tả từ file `.txt` duy nhất trong thư mục video: bỏ qua `thong_tin.txt` và `.nguon.txt`.
+
+**Sửa lỗi**
+- [Lõi] **Tải video chậm (máy chủ Douyin trả 7-60 KB/s) giờ đổi máy chủ:** mỗi video Douyin có 2-3 link tải cùng một file ở các máy chủ khác nhau; trước đây tool chỉ dùng link đầu nên nối lại bao nhiêu lần cũng về đúng máy chủ chậm. Giờ chậm / đứt thì chuyển sang link kế tiếp (quay vòng) và vẫn tải tiếp từ byte đang dở; nhật ký ghi "chuyển sang máy chủ khác (2/3)". (`douyin.video_urls`, `download_file(url=[...])`)
+- [Lõi] **Tải video dở giữ lại để lần sau tải tiếp:** bấm Dừng hay mất mạng lâu thì không xoá phần đã tải nữa (`.part` + `.part.size` ghi dung lượng thật); bấm tải lại thì tải tiếp từ chỗ dở. Dung lượng trên máy chủ khác thì bỏ phần dở, tải lại từ đầu. Tab 1b: video tải dở thì lần sau tải tiếp vào ĐÚNG thư mục riêng cũ, không tạo thư mục mới; tải không được byte nào thì xoá thư mục vừa tạo. Ảnh bìa vẫn xoá phần dở như cũ. (`download_file(keep_part=True)`, `douyin.unfinished_folder`)
+- [Lõi] **Tạo sub khớp sub gốc bỏ mất câu có chữ nằm ngoài dải sub:** video có đoạn mở đầu chữ to giữa khung (hai kiểu chữ cho hai người nói) hay chữ viết tay cuối video thì các câu đó nghe được mà không có chữ trong DẢI sub ở đáy, nên bị coi là lời hát / nhạc nền và bị bỏ (video 恋爱久了 mất 3 câu đầu + 2 câu cuối). Giờ trước khi bỏ, tool đọc chữ trên CẢ khung hình lúc câu phát (và 0,5-1,5 giây sau, vì chữ hiệu ứng hiện trễ hơn tiếng): có dòng chữ khớp lời nghe được (chữ cố định như tên kênh, dòng chữ dọc không khớp lời nên tự bị loại) thì giữ câu; khớp gần như y hệt thì lấy mặt chữ trên hình, khớp vừa thì giữ chữ Whisper và đánh dấu chữ lệch trong Soát sub. Lời hát thật (không có chữ nào đi cùng) vẫn bị bỏ. Chạy lại video đó: 52 câu (trước 47), đủ cả đoạn đầu và cuối. (`hybridsub.rescue_unseen`)
+- [Lõi] Đọc ảnh bìa gắn trong video (ffprobe) không còn vấp chữ Trung trong đường dẫn (đọc kết quả bằng UTF-8).
+
+**Bỏ**
+- [Máy tính] Ô *Mỗi lần tải lưu vào thư mục mới đặt theo giờ tải* (thư mục `20261212_1842`) và việc chuyển video từ thư mục giờ cũ sang (8.1.0): giờ tải đã nằm trong tên từng thư mục video. Ô *Lưu vào thư mục con của từng kênh* chỉ còn ở tab 1. (`douyin.batch_folder`, `adopt_old`)
+- Dữ liệu cũ: thư mục `20261212_2243` (1 video tải bằng tab 1b) đã chuyển sang kiểu mới `20261212_2243_老姜和小杨_弄花女人的妆_175872`; thư mục kênh của tab 1 giữ nguyên.
+
 ## 8.2.1
 
 **Thay đổi**

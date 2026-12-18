@@ -15,6 +15,7 @@ from .common import NO_WINDOW, Stopped, default_font, need, probe
 from .cover import keep_cover
 from .hanzi import simplified
 from .openfiles import finish_file, require_closed
+from .phieu import write_sources
 
 def build_title_ops(*a, **k):
     from .titles import build_title_ops as _b
@@ -31,11 +32,20 @@ def video_size(path):
         return 1920, 1080
 
 def source_videos(src):
-    """Nguồn video là 1 thư mục (lấy mọi .mp4 trong đó) hoặc đúng 1 file video."""
+    """Nguồn video là 1 thư mục hoặc đúng 1 file video. Thư mục: mọi .mp4 nằm thẳng trong đó, cộng video GỐC trong các
+    thư mục riêng của từng video ngay bên trong (tab 1b, thư mục chung của tab Sub Douyin; bỏ video đã xuất _vi,
+    _thuyetminh). Xếp theo tên file."""
+    from .phieu import is_video_folder
+    from .workspace import is_output
     p = Path(src).expanduser()
     if p.is_file():
         return [p]
-    return sorted((f for f in p.glob("*.mp4") if not f.stem.endswith(".part")), key=lambda f: f.name)  # bỏ file đang ghi dở
+    found = [f for f in p.glob("*.mp4") if not f.stem.endswith(".part")]                 # bỏ file đang ghi dở
+    if p.is_dir():
+        for d in p.iterdir():
+            if d.is_dir() and is_video_folder(d):
+                found += [f for f in d.glob("*.mp4") if not f.stem.endswith(".part") and not is_output(f)]
+    return sorted(found, key=lambda f: f.name)
 
 def list_clips(folder, order, seed=None):
     paths = source_videos(folder)
@@ -150,8 +160,15 @@ def srt_mismatch(zh_cues, vi_cues, show=6):
     return text
 
 def find_srt(folder, stem):
-    """Tìm file phụ đề tiếng Việt của video: ưu tiên tên.vi.srt, rồi tên.vie.srt, rồi tên.srt."""
+    """Tìm file phụ đề tiếng Việt của video: video kiểu mới thì <gốc>_subViet_<tên>.srt; rồi tên.vi.srt, tên.vie.srt,
+    tên.srt."""
+    from .workspace import name_for, parse_name
     d = Path(folder).expanduser()
+    got = parse_name(stem)
+    if got and got[1] == "videoGoc":
+        p = d / name_for(Path(stem + ".mp4"), "subViet").name
+        if p.is_file():
+            return p
     for suf in (".vi.srt", ".vie.srt", ".srt"):
         p = d / (stem + suf)
         if p.is_file():
@@ -969,6 +986,10 @@ def run_compile(cfg, log, prog, stop, dry=False):
         finish_file(part, out, log, stop)
         if len(chosen) == 1:                                 # xử lý đúng 1 video: giữ ảnh bìa của video gốc
             keep_cover(chosen[0][0], out, log, stop)
+        else:                                                # video ghép: ghi lại đã dùng video gốc nào
+            listed = write_sources(out, [f for f, _, _ in chosen])
+            if listed:
+                log(f"Danh sách video gốc đã dùng: {listed.name}")
         log(f"XONG: {out}")
         return out
     finally:

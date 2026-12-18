@@ -22,7 +22,7 @@ def find_videos(folder, depth=3):
             if p.is_dir():
                 if left > 0 and p.name not in SKIP_DIRS:
                     walk(p, left - 1)
-            elif (p.suffix.lower() in workspace.VIDEO_EXT and not p.stem.endswith(workspace.OUTPUTS)
+            elif (p.suffix.lower() in workspace.VIDEO_EXT and not workspace.is_output(p)
                     and not p.stem.endswith(".part")):
                 found.append(p)
 

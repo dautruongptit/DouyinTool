@@ -10,9 +10,10 @@ from .douyin import download_items, fetch_videos
 from .hybridsub import run_hybrid
 from .introcard import resolve_card
 from .openfiles import require_closed
+from .phieu import note
 from .translate import backup
 from .voiceover import DUCK, list_voices, run_voiceover, speakable
-from .workspace import places
+from .workspace import name_for, places
 
 
 def link_to_watermarked(cfg, log, prog, stop, wait_user):
@@ -86,6 +87,8 @@ def zh_sub(cfg, log, prog, stop):
         log(f"Phụ đề tiếng Trung cũ được giữ ở: {old.name}")
     message = run_hybrid(dict(src=str(video), out=str(out), model=cfg["model"], lang="zh",
                               only_screen=bool(cfg.get("only_screen"))), log, prog, stop)
+    if out.is_file():
+        note(out, f"Tạo sub tiếng Trung (khớp chữ trên hình): {out.name}")
     return out, message
 
 
@@ -165,9 +168,10 @@ def find_region(video, log, stop):
 
 
 def sub_outputs(video, out_dir):
-    """Tên file xuất của 3 kiểu: chỉ sub, chỉ thuyết minh, cả hai."""
-    stem, d = Path(video).stem, Path(out_dir)
-    return dict(sub=d / f"{stem}_vi.mp4", dub=d / f"{stem}_thuyetminh.mp4", both=d / f"{stem}_vi_thuyetminh.mp4")
+    """Tên file xuất của 3 kiểu: chỉ sub, chỉ thuyết minh, cả hai (video kiểu mới: <gốc>_vi_<tên>.mp4...)."""
+    d = Path(out_dir)
+    return {key: d / name_for(video, kind).name for key, kind in (("sub", "vi"), ("dub", "thuyetminh"),
+                                                                    ("both", "vi_thuyetminh"))}
 
 
 def sub_video(cfg, log, prog, stop):
@@ -245,6 +249,10 @@ def sub_video(cfg, log, prog, stop):
                                duck=cfg.get("duck", DUCK)), log,
                           lambda v, m: prog(base + int((1000 - base) * v / max(1, m)), 1000), stop)
         made = [final]
+        what = [f"chèn sub Việt ({SUB_STYLES.get(cfg.get('sub_style', 'den'), 'chữ trắng, nền đen').lower()})"] if burn else []
+        what += [f"thuyết minh giọng {cfg.get('voice')}"] if dub else []
+        what += ["thay thẻ chữ mở đầu bằng ảnh"] if card else []
+        note(final, f"Xuất {final.name}: {', '.join(what)}, sub {srt.name}")
         prog(1000, 1000)
         return made
     finally:

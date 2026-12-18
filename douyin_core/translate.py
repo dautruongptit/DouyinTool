@@ -12,6 +12,7 @@ from pathlib import Path
 
 from .common import Stopped
 from .compile import fmt_srt, read_srt
+from .phieu import note
 
 CLAUDE_MODEL = "claude-opus-5-5"
 GOOGLE_URL = "https://translate.googleapis.com/translate_a/single"  # điểm truy cập miễn phí, không chính thức
@@ -231,5 +232,6 @@ def run_translate(cfg, log, prog, stop):
     dst.parent.mkdir(parents=True, exist_ok=True)
     dst.write_text("\n".join(f"{i}\n{fmt_srt(a)} --> {fmt_srt(b)}\n{wrap_vi(t)}\n"
                              for i, ((a, b, _), t) in enumerate(zip(cues, vi), 1)), encoding="utf-8")
+    note(dst, f"Dịch sub sang tiếng Việt ({'Google' if cfg['method'] == 'google' else 'Claude'}, {len(vi)} câu): {dst.name}")
     log(f"XONG: {dst} ({len(vi)} câu). Nên mở ra soát lại trước khi xuất video.")
     return dst

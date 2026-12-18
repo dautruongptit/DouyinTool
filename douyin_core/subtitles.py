@@ -8,6 +8,7 @@ import time
 from pathlib import Path
 
 from .common import NO_WINDOW, Stopped, app_data_dir, fmt_duration, need
+from .phieu import note
 
 WHISPER_MODELS = ["small", "medium", "large-v3", "base", "tiny"]
 
@@ -406,6 +407,7 @@ def run_transcribe(cfg, log, prog, stop):
                     continue
                 raise
         write_srt(items, srt)
+        note(srt, f"Tạo sub tiếng Trung (Whisper, {len(items)} câu): {srt.name}")
         if cfg.get("txt"):
             srt.with_suffix(".txt").write_text("\n".join(t.strip() for _, _, t in items), encoding="utf-8")
         log(f"   -> {srt.name} ({len(items)} câu, mất {fmt_duration(time.time() - t_file)})")

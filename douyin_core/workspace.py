@@ -24,11 +24,115 @@ LONGEST_TAIL = len("_vi_thuyetminh.part.mp4")
 WINDOWS_PATH = 259
 
 
+# ---- Tên file trong thư mục riêng của 1 video (từ 9.0.0): <ngày đăng>_<ID>_<loại>_<tên truyện>.<đuôi> ----
+# vd 20261206_7716133654132575542_videoGoc_一副29块9的情侣手铐.mp4, ..._sub_....srt, ..._vi_thuyetminh_....mp4.
+# Video tên kiểu cũ (<ngày>_<ID>_<tên>.mp4, file đi kèm thêm đuôi: .srt, .vi.srt, _thumbnail.png...) vẫn dùng kiểu cũ.
+KINDS = {                     # loại -> (đuôi mặc định của kiểu mới, phần nối sau tên video kiểu cũ)
+    "videoGoc": (".mp4", ".mp4"),
+    "sub": (".srt", ".srt"),                    # sub tiếng Trung
+    "subViet": (".srt", ".vi.srt"),             # sub tiếng Việt
+    "thumbnail": (".png", "_thumbnail.png"),    # ảnh bìa gốc
+    "the_goc": (".png", "_the_goc.png"),        # ảnh thẻ chữ mở đầu cắt từ video
+    "the_vi": (".png", "_the_vi.png"),          # ảnh thẻ đã dịch (đuôi theo ảnh chọn)
+    "tieuDe": (".txt", ".txt"),                 # tiêu đề đầy đủ + link gốc
+    "nghi": (".json", ".nghi.json"),            # câu sub đọc chưa chắc
+    "info": (".json", ".json"),                 # thông tin video lúc tải (tab 1)
+    "vi": (".mp4", "_vi.mp4"),                  # video xuất: chèn sub Việt
+    "thuyetminh": (".mp4", "_thuyetminh.mp4"),  # video xuất: thuyết minh
+    "vi_thuyetminh": (".mp4", "_vi_thuyetminh.mp4"),
+}
+OUTPUT_KINDS = ("vi_thuyetminh", "vi", "thuyetminh")         # thứ tự ưu tiên khi chọn bản để đăng
+_KIND_ALT = "|".join(sorted(KINDS, key=len, reverse=True))   # dài trước: vi_thuyetminh trước vi, subViet trước sub
+NEW_NAME = re.compile(rf"(\d{{8}}_\d{{6,21}})_({_KIND_ALT})_(.*)", re.S)
+
+
+def parse_name(stem):
+    """Tên kiểu mới -> (gốc "<ngày>_<ID>", loại, tên truyện); không phải kiểu mới -> None."""
+    m = NEW_NAME.fullmatch(stem or "")
+    return m.groups() if m else None
+
+
+def is_new_video(video):
+    """Video gốc đặt tên kiểu mới (…_videoGoc_…)."""
+    got = parse_name(Path(video).stem)
+    return bool(got and got[1] == "videoGoc")
+
+
+def name_for(video, kind, ext=None):
+    """Đường dẫn file loại `kind` (xem KINDS) đi kèm video gốc `video`, cùng thư mục. Video kiểu mới:
+    <gốc>_<loại>_<tên truyện><đuôi>; video kiểu cũ: <tên video><phần nối cũ> (ext đổi đuôi ảnh nếu cần)."""
+    video = Path(video)
+    new_ext, old_tail = KINDS[kind]
+    got = parse_name(video.stem)
+    if got and got[1] == "videoGoc":
+        return video.with_name(f"{got[0]}_{kind}_{got[2]}{ext or new_ext}")
+    if ext and old_tail.endswith(new_ext):
+        old_tail = old_tail[:-len(new_ext)] + ext
+    return video.with_name(video.stem + old_tail)
+
+
+def output_kind(stem):
+    """Video đã xuất thì trả loại ("vi_thuyetminh" | "vi" | "thuyetminh"), không thì None (cả hai kiểu tên)."""
+    got = parse_name(stem)
+    if got:
+        return got[1] if got[1] in OUTPUT_KINDS else None
+    return next((k for k in OUTPUT_KINDS if stem.endswith("_" + k)), None)
+
+
+def is_output(path):
+    """File video đã xuất (chèn sub / thuyết minh), không phải video gốc."""
+    return output_kind(Path(path).stem) is not None
+
+
+def base_stem(stem):
+    """Tên (không đuôi) của video GỐC ứng với một bản đã xuất / file đi kèm: "abc_vi_thuyetminh" -> "abc";
+    "<gốc>_vi_thuyetminh_<tên>" -> "<gốc>_videoGoc_<tên>". Video gốc thì giữ nguyên."""
+    got = parse_name(stem)
+    if got:
+        return f"{got[0]}_videoGoc_{got[2]}"
+    kind = output_kind(stem)
+    return stem[:-len(kind) - 1] if kind else stem
+
+
+def new_names(video):
+    """Video gốc kiểu cũ (có ID trong tên) + các file đi kèm nằm cùng thư mục -> [(file, tên mới kiểu mới)].
+    File không bắt đầu bằng tên video (bạn tự đặt) không đổi. Video không có ID trong tên, hoặc đã kiểu mới -> []."""
+    video = Path(video)
+    m = DOUYIN_NAME.fullmatch(video.stem)
+    if not m or is_new_video(video) or output_kind(video.stem):
+        return []
+    date, number, title = m.groups()
+    base, short = f"{date}_{number}", short_title(title)
+    if f"_{short}".endswith(tuple("_" + k for k in KINDS)):    # tên truyện trùng tên loại: thêm chữ cho khỏi nhầm
+        short += " goc"
+    stem = video.stem
+    rules = [(".vi.srt", "subViet", ".srt"), (".srt", "sub", ".srt"), (".nghi.json", "nghi", ".json"), (".json", "info", ".json"),
+             (".txt", "tieuDe", ".txt"), ("_thumbnail.", "thumbnail", "."), ("_the_goc.", "the_goc", "."),
+             ("_the_vi.", "the_vi", "."), ("_vi_thuyetminh.", "vi_thuyetminh", "."),
+             ("_thuyetminh.", "thuyetminh", "."), ("_vi.", "vi", ".")]
+    out = []
+    for f in sorted(video.parent.iterdir()):
+        if not f.is_file() or not f.name.startswith(stem):
+            continue
+        rest = f.name[len(stem):]
+        if f == video:
+            out.append((f, f"{base}_videoGoc_{short}{video.suffix}"))
+            continue
+        for old, kind, keep in rules:
+            if rest.startswith(old):
+                out.append((f, f"{base}_{kind}_{short}{keep}{rest[len(old):]}"))   # giữ phần sau (.bak2, đuôi ảnh)
+                break
+    return out
+
+
 def story_title(text):
     """Tên truyện trong tiêu đề: chữ trong 《》 (bỏ tên bộ truyện nếu còn tên khác), không có thì cụm chữ đầu tiên.
     Đưa cả tên file do tool tải (<ngày>_<ID>_<tiêu đề>) thì chỉ xét phần tiêu đề."""
+    got = parse_name(text or "")
     named = DOUYIN_NAME.fullmatch(text or "")
-    if named:
+    if got:
+        text = got[2]
+    elif named:
         text = named.group(3)
     names = [n.strip() for n in re.findall(r"《([^《》]+)》", text or "") if n.strip()]
     own = [n for n in names if not n.startswith(SERIES)] or names
@@ -55,7 +159,7 @@ def short_name(stem):
     """Tên rút gọn của một video tải từ trước (chép cả tiêu đề). Tên đã ngắn, video đã xuất, hoặc file không phải do
     tool tải thì giữ nguyên."""
     m = DOUYIN_NAME.fullmatch(stem)
-    if not m or stem.endswith(OUTPUTS):
+    if not m or parse_name(stem) or stem.endswith(OUTPUTS):
         return stem
     date, number, title = m.groups()
     if len(title) <= 20 and not re.search("[《【]", title):
@@ -80,7 +184,7 @@ def folder_name(video):
 def in_project(video):
     """Video đã nằm trong thư mục chung chưa (nhận theo tên thư mục, hoặc có sẵn phụ đề / ảnh thẻ ngay cạnh)."""
     video = Path(video)
-    return bool(PROJECT_DIR.fullmatch(video.parent.name)) or \
+    return bool(PROJECT_DIR.fullmatch(video.parent.name)) or is_new_video(video) or \
         any((video.parent / f"{video.stem}{tail}").is_file() for tail in FLAT)
 
 
@@ -89,7 +193,7 @@ def places(video):
     video = Path(video)
     d, s = video.parent, video.stem
     if in_project(video):
-        return dict(zh=d / f"{s}.srt", vi=d / f"{s}.vi.srt", card=d / f"{s}_the_goc.png", out_dir=d)
+        return dict(zh=name_for(video, "sub"), vi=name_for(video, "subViet"), card=name_for(video, "the_goc"), out_dir=d)
     return dict(zh=d / "subtitles" / f"{s}.srt", vi=d / "subtitles" / f"{s}.vi.srt", card=d / "the_chu" / f"{s}.png",
                 out_dir=d / "sub_viet")
 
@@ -99,7 +203,7 @@ def card_image(video):
     video = Path(video)
     if not in_project(video):
         return None
-    found = [f for f in (video.parent / f"{video.stem}_the_vi{ext}" for ext in CARD_EXT) if f.is_file()]
+    found = [f for f in (name_for(video, "the_vi", ext) for ext in CARD_EXT) if f.is_file()]
     return max(found, key=lambda f: f.stat().st_mtime) if found else None
 
 
@@ -109,7 +213,7 @@ def keep_card_image(video, image):
     video, src = Path(video), Path(image)
     if not in_project(video) or not src.is_file():
         return src
-    dest = video.parent / f"{video.stem}_the_vi{src.suffix.lower()}"
+    dest = name_for(video, "the_vi", src.suffix.lower())
     if dest.exists() and src.resolve() == dest.resolve():
         return dest
     if dest.is_file() and dest.read_bytes() != src.read_bytes():
@@ -153,24 +257,24 @@ def _short_stem(folder, stem, windows=None):
 def _keep_title(video, old_stem):
     """Tên bị rút ngắn thì giữ lại tiêu đề (phần có trong tên cũ) và link gốc ở <tên mới>.txt, nếu chưa có file đó."""
     m = DOUYIN_NAME.fullmatch(old_stem)
-    note = video.with_suffix(".txt")
+    note = name_for(video, "tieuDe")
     if m and not note.exists():
         note.write_text(f"{m.group(3)}\n\nhttps://www.douyin.com/video/{m.group(2)}\n", encoding="utf-8")
 
 
 def shorten(video, log):
-    """Rút ngắn tên video và mọi file đi kèm (sub, ảnh thẻ, video đã xuất...) trong thư mục chung của nó.
-    -> (đường dẫn video mới, {đường dẫn cũ: đường dẫn mới}). Đổi được hết hoặc không đổi gì (có file đang mở)."""
+    """Đổi video (đang nằm trong thư mục chung) và mọi file đi kèm sang tên kiểu mới
+    <ngày>_<ID>_<loại>_<tên truyện ngắn> (videoGoc, sub, subViet, thumbnail, the_goc, the_vi, tieuDe, vi_thuyetminh...).
+    -> (đường dẫn video mới, {đường dẫn cũ: đường dẫn mới}). Đổi được hết hoặc không đổi gì (có file đang mở).
+    Video không có ID trong tên (không do tool tải) hoặc đã đổi rồi thì giữ nguyên."""
     video = Path(video)
-    stem, new = video.stem, short_name(video.stem)
-    if new == stem or not video.is_file():
+    pairs = [(f, f.with_name(name)) for f, name in new_names(video)] if video.is_file() else []
+    pairs = [(a, b) for a, b in pairs if a != b]
+    if not pairs:
         return video, {}
-    files = [video] + sorted(f for f in video.parent.iterdir()
-                             if f != video and f.is_file() and f.name.startswith((stem + ".", stem + "_")))
-    pairs = [(f, f.with_name(new + f.name[len(stem):])) for f in files]
     taken = next((b for _, b in pairs if b.exists()), None)
     if taken:
-        log(f"Giữ tên cũ vì thư mục đã có file tên ngắn: {taken.name}")
+        log(f"Giữ tên cũ vì thư mục đã có file tên mới: {taken.name}")
         return video, {}
     done = []
     try:
@@ -180,11 +284,16 @@ def shorten(video, log):
     except OSError as e:
         for a, b in reversed(done):
             b.rename(a)
-        log(f"Chưa rút ngắn được tên file, có thể đang mở trong chương trình khác: {a.name} ({e.strerror}).")
+        log(f"Chưa đổi được tên file, có thể đang mở trong chương trình khác: {a.name} ({e.strerror}).")
         return video, {}
-    target = pairs[0][1]
-    _keep_title(target, stem)
-    log(f"Đã rút ngắn tên {len(pairs)} file thành: {new}...")
+    target = dict(pairs)[video]
+    _keep_title(target, video.stem)
+    log(f"Đã đổi {len(pairs)} file sang tên mới: {target.name}")
+    try:
+        from .phieu import note
+        note(target, f"Đổi {len(pairs)} file sang tên mới (…_videoGoc_…, …_sub_…, …_thumbnail_…)")
+    except Exception:
+        pass
     return target, dict(pairs)
 
 
@@ -194,7 +303,9 @@ def organize(video, log):
     -> (đường dẫn video mới, {đường dẫn cũ: đường dẫn mới}). Video không chuyển được thì không đụng gì."""
     video = Path(video)
     if in_project(video):
-        return shorten(video, log)
+        final, renamed = shorten(video, log)
+        _cover_folder(final)
+        return final, renamed
     if not video.is_file():
         raise RuntimeError("Không thấy video.")
     parent, stem = video.parent, video.stem
@@ -234,4 +345,102 @@ def organize(video, log):
     log(f"Đã chuyển video và {len(moved) - 1} file đi kèm vào thư mục chung: {folder}")
     if new != stem:
         _keep_title(target, stem)
-    return target, moved
+    final, renamed = shorten(target, log)                # đổi luôn sang tên kiểu mới trong thư mục chung
+    if renamed:
+        moved = {old: renamed.get(now, now) for old, now in moved.items()}
+    _cover_folder(final)
+    return final, moved
+
+
+def _cover_folder(video):
+    """Lấy ảnh bìa của video làm hình đại diện của thư mục chung (Windows Explorer)."""
+    try:
+        from .cover import folder_icon
+        thumb = name_for(video, "thumbnail")
+        if thumb.is_file():
+            folder_icon(Path(video).parent, thumb)
+    except Exception:
+        pass
+
+
+def _original(folder):
+    """Video GỐC duy nhất trong thư mục riêng của 1 video (bỏ video đã xuất, file đang ghi dở), hoặc None."""
+    videos = [f for f in Path(folder).iterdir() if f.is_file() and f.suffix.lower() in VIDEO_EXT
+              and ".part" not in f.name and not is_output(f)]
+    return videos[0] if len(videos) == 1 else None
+
+
+def _thumb_of(video):
+    """Ảnh bìa đi kèm video (tên mới hoặc cũ); không có file mà video có gắn bìa thì chép bìa ra file thumbnail."""
+    from .cover import extract_cover, sidecar
+    found = sidecar(video)
+    if found:
+        return found
+    try:
+        return extract_cover(video, name_for(video, "thumbnail"))
+    except Exception:
+        return None
+
+
+def tidy_folders(root, log, dry=False):
+    """Sắp xếp lại thư mục video có sẵn trong `root` (và trong các thư mục kênh ngay bên trong nó):
+    - thư mục riêng của từng video: đổi video + file đi kèm sang tên kiểu mới (shorten), lấy ảnh bìa video làm ảnh
+      thư mục;
+    - thư mục kênh: lấy ảnh bìa video đăng mới nhất (tên file bắt đầu bằng ngày đăng) làm ảnh thư mục.
+    dry=True: chỉ ghi nhật ký sẽ làm gì. -> dict(renamed, covered, skipped)."""
+    from .cover import folder_icon
+    root = Path(root).expanduser()
+    if not root.is_dir():
+        raise RuntimeError(f"Không thấy thư mục {root}.")
+    renamed = covered = skipped = 0
+    tops = sorted(d for d in root.iterdir() if d.is_dir())
+    singles, channels = [], []
+    for d in tops:
+        if PROJECT_DIR.fullmatch(d.name):
+            singles.append(d)
+        else:
+            channels.append(d)
+            singles += sorted(x for x in d.iterdir() if x.is_dir() and PROJECT_DIR.fullmatch(x.name))
+    for d in singles:
+        video = _original(d)
+        if not video:
+            skipped += 1
+            log(f"Bỏ qua {d.name}: không có đúng 1 video gốc trong thư mục.")
+            continue
+        pairs = new_names(video)
+        if pairs and dry:
+            log(f"{d.name}: sẽ đổi {len(pairs)} file sang tên mới, vd {video.name} -> {pairs[0][1]}")
+        elif pairs:
+            video, done = shorten(video, log)
+            renamed += bool(done)
+        if dry:
+            continue
+        thumb = _thumb_of(video)
+        if thumb and folder_icon(d, thumb, log):
+            covered += 1
+    for d in channels:
+        thumbs = [f for f in (d / "thumbnails").glob("*.png")] if (d / "thumbnails").is_dir() else []
+        for x in d.iterdir():
+            if x.is_dir() and PROJECT_DIR.fullmatch(x.name):
+                v = _original(x)
+                t = sidecar_safe(v) if v else None
+                if t:
+                    thumbs.append(t)
+        if not thumbs:
+            continue
+        newest = max(thumbs, key=lambda f: f.name)            # tên bắt đầu bằng ngày đăng: lớn nhất = mới nhất
+        if dry:
+            log(f"{d.name}: ảnh thư mục lấy từ {newest.name}")
+        elif folder_icon(d, newest, log):
+            covered += 1
+    if not dry:
+        log(f"Đã đổi tên {renamed} thư mục video, đặt ảnh bìa cho {covered} thư mục, bỏ qua {skipped}.")
+    return dict(renamed=renamed, covered=covered, skipped=skipped)
+
+
+def sidecar_safe(video):
+    from .cover import sidecar
+    try:
+        return sidecar(video)
+    except Exception:
+        return None

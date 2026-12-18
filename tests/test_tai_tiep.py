@@ -45,10 +45,13 @@ class PhienGia:
     def get(self, url, stream=True, timeout=None, headers=None):
         rng = (headers or {}).get("Range", "")
         self.ranges.append(rng)
+        self.links = getattr(self, "links", []) + [url]
         start = int(rng[6:-1]) if rng else 0
         kieu = self.kich_ban.pop(0) if self.kich_ban else ("du",)
         if kieu[0] == "loi":
             return Tra(kieu[1], b"", {})
+        if kieu[0] == "khac_ban":                        # máy chủ giờ có file khác dung lượng
+            return Tra(206, DATA[:1000], {"Content-Range": f"bytes {start}-999/1000", "Content-Length": "1000"})
         if kieu[0] == "416":
             return Tra(416, b"", {"Content-Range": f"bytes */{len(DATA)}"})
         if kieu[0] == "du_khong_co_co":                  # gửi đủ nhưng không báo dung lượng, rồi đứt ngay cuối
@@ -144,6 +147,69 @@ class TaiTiep(CoThuMucTam):
             ok, loi = douyin.download_file(PhienGia([]), "https://cdn/v.mp4", dich, threading.Event())
         self.assertFalse(ok)
         self.assertIn("chương trình khác", loi)
+
+
+class GiuPhanDoVaDoiMayChu(CoThuMucTam):
+    def tai(self, phien, url="https://cdn/v.mp4", stop=None, gio=None, retries=3):
+        gio = gio or [0.0]
+        self.dich = self.tam / "v.mp4"
+        return douyin.download_file(phien, url, self.dich, stop or threading.Event(), retries=retries,
+                                    log=self.nhat_ky.append, clock=lambda: gio[0], sleep=lambda s: None, keep_part=True)
+
+    def test_cham_thi_doi_may_chu_khac_va_tai_tiep(self):
+        gio = [0.0]
+        phien = PhienGia([("dut", 262144), ("cham",), ("du",)], gio)
+        ok = self.tai(phien, ["https://may1/v.mp4", "https://may2/v.mp4", "https://may3/v.mp4"], gio=gio)
+        self.assertEqual(ok, (True, None))
+        self.assertEqual(self.dich.read_bytes(), DATA)
+        self.assertEqual(phien.links, ["https://may1/v.mp4", "https://may2/v.mp4", "https://may3/v.mp4"])
+        self.assertEqual(phien.ranges[1], "bytes=262144-")                   # máy chủ mới vẫn tải tiếp từ chỗ dở
+        self.assertTrue(any("chuyển sang máy chủ khác (2/3)" in d for d in self.nhat_ky), self.nhat_ky)
+        self.assertFalse(self.dich.with_suffix(".mp4.part.size").exists())
+
+    def test_bam_dung_giu_phan_do_lan_sau_tai_tiep(self):
+        stop = threading.Event()
+        self.dich = self.tam / "v.mp4"
+        with self.assertRaises(douyin.Stopped):                             # đứt giữa chừng, lúc chờ nối lại thì bấm Dừng
+            douyin.download_file(PhienGia([("dut", 262144)]), "https://cdn/v.mp4", self.dich, stop,
+                                 log=self.nhat_ky.append, clock=lambda: 0.0, sleep=lambda s: stop.set(), keep_part=True)
+        part = self.dich.with_suffix(".mp4.part")
+        self.assertTrue(part.is_file() and part.stat().st_size > 0)
+        self.assertEqual(self.dich.with_suffix(".mp4.part.size").read_text(), str(len(DATA)))
+        co = part.stat().st_size
+        lan2 = PhienGia([("du",)])
+        self.assertEqual(self.tai(lan2), (True, None))
+        self.assertEqual(self.dich.read_bytes(), DATA)
+        self.assertEqual(lan2.ranges, [f"bytes={co}-"])                       # không tải lại từ đầu
+        self.assertTrue(any("tải tiếp phần dở của lần trước" in d for d in self.nhat_ky))
+
+    def test_bo_cuoc_giu_phan_do(self):
+        phien = PhienGia([("dut", 262144)] + [("loi", 403)] * 5)
+        ok, loi = self.tai(phien)
+        self.assertFalse(ok)
+        self.assertTrue(self.dich.with_suffix(".mp4.part").is_file())
+        self.assertTrue(any("giữ phần đã tải" in d for d in self.nhat_ky))
+
+    def test_phan_do_khac_ban_thi_tai_lai_tu_dau(self):
+        self.ghi("v.mp4.part", DATA[:5000])
+        self.ghi("v.mp4.part.size", "999999")
+        phien = PhienGia([("khac_ban",), ("du",)])
+        self.assertEqual(self.tai(phien), (True, None))
+        self.assertEqual(self.dich.read_bytes(), DATA)
+        self.assertEqual(phien.ranges, ["bytes=5000-", ""])
+
+    def test_phan_do_khong_ro_ban_thi_bo(self):
+        self.ghi("v.mp4.part", DATA[:5000])                                   # bản cũ không có .part.size
+        phien = PhienGia([("du",)])
+        self.assertEqual(self.tai(phien), (True, None))
+        self.assertEqual(phien.ranges, [""])
+
+    def test_lay_du_link_may_chu_cua_cung_ban(self):
+        a = dict(video=dict(bit_rate=[dict(bit_rate=1, play_addr=dict(url_list=["https://t/1"])),
+                                      dict(bit_rate=9, play_addr=dict(url_list=["https://a/9", "https://b/9", "https://a/9"]))],
+                            play_addr=dict(url_list=["https://p/0"])))
+        self.assertEqual(douyin.video_urls(a), ["https://a/9", "https://b/9"])
+        self.assertEqual(douyin.pick_video_url(a), "https://a/9")
 
 
 if __name__ == "__main__":

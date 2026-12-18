@@ -38,7 +38,7 @@ class TenNgan(unittest.TestCase):
 
 class TieuDeDayDu(CoThuMucTam):
     def tai(self, desc=DESC):
-        def gia(session, url, dest, stop, retries=3, log=None):
+        def gia(session, url, dest, stop, retries=3, log=None, **k):
             Path(dest).write_bytes(b"gia")
             return True, None
         with mock.patch.object(douyin, "download_file", gia):
@@ -55,7 +55,7 @@ class TieuDeDayDu(CoThuMucTam):
         self.tai()                                                   # tải lại: không ghi đè
         self.assertEqual(note.read_text(encoding="utf-8"), "đã sửa tay")
         moi, _ = workspace.organize(mp4, self.log)
-        self.assertEqual(moi.with_suffix(".txt").read_text(encoding="utf-8"), "đã sửa tay")
+        self.assertEqual(workspace.name_for(moi, "tieuDe").read_text(encoding="utf-8"), "đã sửa tay")
         self.assertTrue(douyin.is_downloaded(self.tam, bai()))
 
     def test_video_ten_dai_cu_van_nhan_ra(self):
@@ -68,6 +68,14 @@ class RutGonVideoCu(CoThuMucTam):
     CU = f"{NGAY}_{ID}_【自制动画】聊斋系列之《水莽鬼》 取材自《聊斋志异》的《水莽鬼》 原著情节是一个叫祝生的人"
     MOI = f"{NGAY}_{ID}_水莽鬼"
     DUOI = (".mp4", ".srt", ".vi.srt", ".vi.srt.bak", "_the_goc.png", "_the_vi.png", "_thumbnail.png", "_vi_thuyetminh.mp4")
+    # tên kiểu mới (9.0.0) của từng file trên: <ngày>_<ID>_<loại>_<tên truyện>
+    MOI_TEN = {".mp4": "videoGoc_水莽鬼.mp4", ".srt": "sub_水莽鬼.srt", ".vi.srt": "subViet_水莽鬼.srt",
+               ".vi.srt.bak": "subViet_水莽鬼.srt.bak", "_the_goc.png": "the_goc_水莽鬼.png",
+               "_the_vi.png": "the_vi_水莽鬼.png", "_thumbnail.png": "thumbnail_水莽鬼.png",
+               "_vi_thuyetminh.mp4": "vi_thuyetminh_水莽鬼.mp4"}
+
+    def moi(self, duoi):
+        return f"{NGAY}_{ID}_{self.MOI_TEN[duoi]}"
 
     def chuan_bi(self):
         d = f"{NGAY}_水莽鬼_355750"
@@ -84,14 +92,17 @@ class RutGonVideoCu(CoThuMucTam):
     def test_rut_ca_sub_va_anh(self):
         cu = self.chuan_bi()
         moi, doi = workspace.organize(cu, self.log)
-        self.assertEqual(moi.name, self.MOI + ".mp4")
+        self.assertEqual(moi.name, self.moi(".mp4"))
         con = sorted(f.name for f in moi.parent.iterdir())
-        self.assertEqual(con, sorted([self.MOI + d for d in self.DUOI + (".txt",)] + ["Gemini_anh.png"]))
+        self.assertEqual(con, sorted([self.moi(d) for d in self.DUOI] + [f"{NGAY}_{ID}_tieuDe_水莽鬼.txt",
+                                                                          "Gemini_anh.png", "thong_tin.txt"]))
         for duoi in self.DUOI:
-            self.assertEqual((moi.parent / (self.MOI + duoi)).read_bytes(), duoi.encode())
+            self.assertEqual((moi.parent / self.moi(duoi)).read_bytes(), duoi.encode())
         self.assertEqual(len(doi), len(self.DUOI))
-        self.assertIn("原著情节", moi.with_suffix(".txt").read_text(encoding="utf-8"))
-        self.assertEqual(workspace.card_image(moi).name, self.MOI + "_the_vi.png")
+        self.assertIn("原著情节", workspace.name_for(moi, "tieuDe").read_text(encoding="utf-8"))
+        self.assertEqual(workspace.card_image(moi).name, self.moi("_the_vi.png"))
+        self.assertEqual(workspace.places(moi)["vi"].name, self.moi(".vi.srt"))
+        self.assertIn("Đổi 8 file sang tên mới", (moi.parent / "thong_tin.txt").read_text(encoding="utf-8"))
         self.assertEqual(workspace.organize(moi, self.log), (moi, {}))
 
     def test_mot_file_dang_mo_thi_khong_doi_gi(self):
@@ -109,7 +120,7 @@ class RutGonVideoCu(CoThuMucTam):
 
     def test_da_co_file_ten_ngan_thi_khong_de(self):
         cu = self.chuan_bi()
-        khac = self.ghi(f"{cu.parent.name}/{self.MOI}.vi.srt", b"khac")
+        khac = self.ghi(f"{cu.parent.name}/{self.moi('.vi.srt')}", b"khac")
         self.assertEqual(workspace.organize(cu, self.log), (cu, {}))
         self.assertEqual(khac.read_bytes(), b"khac")
 

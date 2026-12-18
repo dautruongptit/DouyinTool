@@ -59,5 +59,33 @@ class QuyenXem(CoThuMucTam):
         self.assertEqual(len(gui), 1)
 
 
+class TaiKhongAmThanhWeb(unittest.TestCase):
+    """Ô "Tải không có âm thanh" trên web phải đi hết đường tới lõi (máy này không có fastapi nên kiểm tra nối dây
+    bằng nội dung file: ô chọn -> trang gửi -> mô hình request -> cfg của lõi). Phần bỏ tiếng đã có bài thử ở test_bo_am_thanh."""
+
+    def doc(self, rel):
+        return (GOC / "web" / "src" / rel).read_text(encoding="utf-8")
+
+    def test_o_chon_co_o_ca_hai_tab(self):
+        html = self.doc("webui/templates/index.html")
+        for ma in ("d_mute", "l_mute"):
+            self.assertEqual(html.count(f'id="{ma}"'), 1, ma)
+            self.assertNotIn(f'id="{ma}" type="checkbox" checked', html)      # mặc định tắt
+
+    def test_trang_gui_gia_tri_len_may_chu(self):
+        js = self.doc("webui/static/app.js")
+        self.assertIn('mute: $("d_mute").checked', js)
+        self.assertIn('mute: $("l_mute").checked', js)
+
+    def test_may_chu_nhan_va_chuyen_cho_loi(self):
+        import re
+        src = self.doc("main.py")
+        for model in ("DownloadReq", "LinksReq"):
+            khoi = re.search(rf"class {model}\(BaseModel\):(.*?)\n\n\n", src, re.S).group(1)
+            self.assertIn("mute: bool = False", khoi, model)
+        self.assertIn("mute=req.mute", src)
+        self.assertEqual(src.count("mute=req.mute"), 2)        # tải từ danh sách kênh và tải từ link
+
+
 if __name__ == "__main__":
     unittest.main()
