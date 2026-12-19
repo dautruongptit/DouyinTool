@@ -66,5 +66,81 @@ class XuatLoat(CoThuMucTam):
         self.assertIn("đã xuất rồi", lai[0]["note"])
 
 
+def do_dai_luong(f, loai):
+    """Độ dài (giây) của luồng 'v' (hình) hoặc 'a' (tiếng) trong file, đo bằng ffprobe."""
+    import subprocess
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", loai, "-show_entries", "stream=duration",
+                          "-of", "csv=p=0", str(f)], capture_output=True, text=True, check=True).stdout.split()
+    return [float(x) for x in out]
+
+
+def tao_nhac(dest, giay):
+    import subprocess
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"sine=frequency=660:duration={giay}",
+                    "-c:a", "pcm_s16le", str(dest)], check=True)
+
+
+@unittest.skipUnless(CO_FFMPEG, "máy chưa có ffmpeg")
+class ThayNhacHangLoat(CoThuMucTam):
+    """Tab 4, bước 3: tắt tiếng + thay nhạc, tách riêng với sub. Hết video là hết nhạc; video gốc giữ nguyên."""
+
+    def lam(self, ten, giay_video, giay_nhac, **them):
+        co = self.video(TEN.format(ten) + ".mp4", giay_video)
+        nhac = self.tam / f"bai{ten}.wav"
+        tao_nhac(nhac, giay_nhac)
+        opts = dict(music=str(nhac), music_volume=100, overwrite=False)
+        opts.update(them)
+        kq = batch.run([co], batch.music_one, opts, self.log, self.prog, self.stop(), organize=False)[0]
+        return co, kq, co.parent / batch.MUSIC_DIR / co.name
+
+    def kiem_tra_khop(self, ra, giay_video):
+        hinh, tieng = do_dai_luong(ra, "v"), do_dai_luong(ra, "a")
+        self.assertEqual(len(tieng), 1, "chỉ còn MỘT luồng tiếng (nhạc), không trộn với tiếng gốc")
+        self.assertAlmostEqual(hinh[0], giay_video, delta=0.3)
+        self.assertAlmostEqual(tieng[0], hinh[0], delta=0.15)        # nhạc hết đúng lúc video hết
+
+    def test_nhac_dai_hon_video_thi_cat_cho_vua(self):
+        co, kq, ra = self.lam(1, 3, 12)
+        self.assertFalse(kq["error"] or kq["skipped"], kq["note"])
+        self.kiem_tra_khop(ra, 3)
+
+    def test_nhac_ngan_hon_video_thi_lap_cho_du(self):
+        co, kq, ra = self.lam(2, 5, 1)
+        self.assertFalse(kq["error"] or kq["skipped"], kq["note"])
+        self.kiem_tra_khop(ra, 5)
+
+    def test_video_goc_giu_nguyen_va_khong_gom_thu_muc_va_khong_de_file_tam(self):
+        co, kq, ra = self.lam(3, 3, 3)
+        self.assertTrue(co.is_file())                                # video gốc vẫn ở chỗ cũ
+        self.assertEqual(do_dai_luong(co, "a")[0] > 2.9, True)       # và vẫn là tiếng gốc (sine 3 giây)
+        self.assertEqual(sorted(f.name for f in ra.parent.iterdir()), [ra.name])
+        self.assertNotIn(batch.MUSIC_DIR, [v.parent.name for v in batch.find_videos(self.tam)])   # không bị coi là video nguồn
+
+    def test_da_thay_roi_thi_bo_qua_tru_khi_xuat_lai(self):
+        co, kq, ra = self.lam(4, 3, 3)
+        lai = batch.run([co], batch.music_one, dict(music=str(self.tam / "bai4.wav"), overwrite=False), self.log,
+                        self.prog, self.stop(), organize=False)[0]
+        self.assertTrue(lai["skipped"])
+        self.assertIn("đã thay nhạc rồi", lai["note"])
+        moi = batch.run([co], batch.music_one, dict(music=str(self.tam / "bai4.wav"), overwrite=True), self.log,
+                        self.prog, self.stop(), organize=False)[0]
+        self.assertFalse(moi["skipped"], moi["note"])
+
+    def test_chua_chon_nhac_hoac_file_mat_thi_bo_qua(self):
+        co, kq, ra = self.lam(5, 3, 3, music=None)
+        self.assertIn("chưa chọn nhạc", kq["note"])
+        co, kq, ra = self.lam(6, 3, 3, music=str(self.tam / "khong_co.mp3"))
+        self.assertIn("không thấy file nhạc", kq["note"])
+        self.assertFalse(ra.exists())
+
+    def test_xuat_sub_khong_con_dinh_toi_nhac(self):
+        co = self.video(TEN.format(7) + ".mp4", 3)
+        self.srt(TEN.format(7) + ".vi.srt", ["Chào", "Tạm biệt"])
+        opts = dict(burn=True, dub=False, size=7.0, overwrite=False, music="x.mp3")      # tùy chọn lạ không được làm gì
+        kq = batch.run([co], batch.export_one, opts, self.log, self.prog, self.stop())[0]
+        self.assertFalse(kq["skipped"], kq["note"])
+        self.assertNotIn("nhạc", kq["note"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -124,7 +124,10 @@ class DownloadSheet:
         return text + (f" (Sheet thiếu cột: {', '.join(lack)})" if lack else "")
 
 
-def status_ok(mute=False):
+def status_ok(mute=False, music=""):
+    """Trạng thái video tải được: bỏ tiếng gốc thì ghi "không âm thanh", có ghép nhạc thì ghi tên bài."""
+    if mute and music:
+        return f"Đã tải (thay nhạc: {music})"
     return "Đã tải" + (" (không âm thanh)" if mute else "")
 
 

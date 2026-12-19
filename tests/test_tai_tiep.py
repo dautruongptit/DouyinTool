@@ -2,6 +2,7 @@
 dùng phiên HTTP giả."""
 import os
 import threading
+from unittest import mock
 import unittest
 
 from chung import CoThuMucTam
@@ -57,11 +58,14 @@ class PhienGia:
         if kieu[0] == "du_khong_co_co":                  # gửi đủ nhưng không báo dung lượng, rồi đứt ngay cuối
             return Tra(200, DATA, {}, dut_cuoi=True)
         if kieu[0] == "200" or not rng:
+            dau = (lambda: self.gio.__setitem__(0, self.gio[0] + 262144 / kieu[1])) if kieu[0] == "toc_do" else None
             return Tra(200, DATA, {"Content-Length": str(len(DATA))},
-                       loi_sau=kieu[1] if kieu[0] == "dut" else None)
+                       loi_sau=kieu[1] if kieu[0] == "dut" else None, moi_mieng=dau)
         body = DATA[start:]
         h = {"Content-Range": f"bytes {start}-{len(DATA) - 1}/{len(DATA)}", "Content-Length": str(len(body))}
         cham = (lambda: self.gio.__setitem__(0, self.gio[0] + 40)) if kieu[0] == "cham" else None
+        if kieu[0] == "toc_do":                          # đều đặn kieu[1] byte/giây (đồng hồ giả chạy theo)
+            cham = lambda: self.gio.__setitem__(0, self.gio[0] + 262144 / kieu[1])
         return Tra(206, body, h, loi_sau=kieu[1] if kieu[0] == "dut" else None, moi_mieng=cham)
 
 
@@ -214,3 +218,44 @@ class GiuPhanDoVaDoiMayChu(CoThuMucTam):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ThuMayChuKhiCham(CoThuMucTam):
+    """Tốc độ mỗi máy chủ Douyin chênh nhau cả trăm lần: dưới FAST_BPS thì thử hết các máy chủ rồi ở lại máy nhanh nhất."""
+
+    KB = 1024
+    MAY = ["https://may1/v.mp4", "https://may2/v.mp4", "https://may3/v.mp4"]
+
+    def tai(self, kich_ban, urls=None):
+        gio = [0.0]
+        self.phien = PhienGia(kich_ban, gio)
+        self.dich = self.tam / "v.mp4"
+        with mock.patch.object(douyin, "SLOW_WINDOW", 1), mock.patch.object(douyin, "REPORT_EVERY", 0):
+            return douyin.download_file(self.phien, urls or self.MAY, self.dich, threading.Event(),
+                                        log=self.nhat_ky.append, clock=lambda: gio[0], sleep=lambda s: None, keep_part=True)
+
+    def test_may_dau_cham_thi_thu_may_khac_roi_o_lai_may_nhanh(self):
+        ok = self.tai([("toc_do", 150 * self.KB), ("toc_do", 100 * self.KB), ("toc_do", 5000 * self.KB)])
+        self.assertEqual(ok, (True, None))
+        self.assertEqual(self.dich.read_bytes(), DATA)
+        self.assertEqual(self.phien.links, self.MAY)                          # thử lần lượt 3 máy chủ, máy 3 nhanh nên ở lại
+
+    def test_thu_het_roi_ve_may_nhanh_nhat_mot_lan(self):
+        # máy 1 = 250 KB/s (khá nhất), máy 2 = 100, máy 3 = 120: sau khi đo hết thì về máy 1 và ở lại đó
+        ok = self.tai([("toc_do", 250 * self.KB), ("toc_do", 100 * self.KB), ("toc_do", 120 * self.KB), ("toc_do", 250 * self.KB)])
+        self.assertEqual(ok, (True, None))
+        self.assertEqual(self.dich.read_bytes(), DATA)
+        self.assertEqual(self.phien.links, [self.MAY[0], self.MAY[1], self.MAY[2], self.MAY[0]])
+        self.assertEqual(self.phien.ranges[3], "bytes=786432-")               # về máy 1 vẫn tải tiếp từ chỗ dở
+
+    def test_toc_do_tot_thi_khong_doi_may_chu(self):
+        self.assertEqual(self.tai([("toc_do", 5000 * self.KB)]), (True, None))
+        self.assertEqual(self.phien.links, [self.MAY[0]])
+
+    def test_chi_co_mot_may_chu_thi_khong_co_gi_de_doi(self):
+        self.assertEqual(self.tai([("toc_do", 150 * self.KB)], urls=[self.MAY[0]]), (True, None))
+        self.assertEqual(self.phien.links, [self.MAY[0]])
+
+    def test_nhat_ky_ghi_ro_may_chu_va_toc_do(self):
+        self.tai([("toc_do", 5000 * self.KB)])
+        self.assertTrue(any("KB/s, máy chủ 1/3: may1" in d for d in self.nhat_ky), self.nhat_ky)

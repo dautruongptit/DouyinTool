@@ -14,3 +14,6 @@ Thumbs.db
 DouyinTool_*.zip
 DouyinTool_*.zip
 douyin_tool_error.log
+# Nhạc người dùng tự chép vào (có bản quyền): không commit
+/nhac/
+/*.mp3

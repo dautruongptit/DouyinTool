@@ -191,4 +191,6 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("message", (e) => { if (e.data === "refresh") window.refreshList(); });
 }
 
-start().catch((e) => { $("v_now").textContent = "Không tải được danh sách: " + e.message; });
+// mở thẳng một thư mục: /view?folder=HoatHinh (lối tắt giữ-chạm trên biểu tượng ứng dụng, xem manifest-view.json)
+const wanted = new URLSearchParams(location.search).get("folder") || undefined;
+start(wanted).catch((e) => { $("v_now").textContent = "Không tải được danh sách: " + e.message; });

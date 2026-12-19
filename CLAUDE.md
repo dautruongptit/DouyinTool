@@ -21,7 +21,7 @@ Tên cũ của dự án là *Nimo Kids Tool* (đổi ở v3.0.0; "Nimo Kids" gi�
   Hai giao diện (Tkinter và web) chỉ **import** và gọi, **KHÔNG chép / viết lại nghiệp vụ** trong `desktop/` hay `web/`.
 - `douyin_core/` ở đây là **nguồn sự thật duy nhất** (không còn bản copy nào khác): sửa thẳng ở đây,
   cả bản máy tính lẫn bản web tự nhận theo. Dockerfile COPY thư mục này vào image.
-- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 9.4.0).
+- **Một số phiên bản cho cả hai bản:** `douyin_core/__init__.py` → `__version__` (hiện 9.8.0).
   Bản web đọc version này động (hiện trên tiêu đề trang + API /health).
 - Hợp đồng gọi hàm (mọi tác vụ dài): `fn(cfg, log, prog, stop[, wait_user])`
   - `cfg`: dict cấu hình · `log(msg)`: ghi nhật ký · `prog(value, max)`: tiến độ · `stop`: threading.Event (bật → ném `Stopped`).
@@ -87,6 +87,10 @@ Cloudflare Tunnel: ingress → `http://douyin-tool-web:8600` (nếu cloudflared 
 - Bộ file model faster-whisper trên Hugging Face **khác nhau**: `large-v3` có `preprocessor_config.json` + `vocabulary.json`, model nhỏ hơn chỉ có `vocabulary.txt` (xem `subtitles.model_files`). Thử trên máy có card NVIDIA (chỉ dùng `large-v3`) sẽ không lộ lỗi của `medium`.
 - Font Windows có dấu `:` làm hỏng `drawtext` → chép font sang thư mục tạm tên đơn giản (đã xử lý trong core).
 - Windows không cho đè file đang mở (video đang chiếu trong VLC → `WinError 5`): ghi video ra `.part.mp4` rồi thay file cũ bằng `openfiles.finish_file`, đừng `Path.replace` thẳng. Người dùng muốn: đóng trình xem video rồi ghi đè, **không** lưu khi file còn đang mở, không đẻ ra tên khác.
+
+- Tốc độ tải Douyin **chênh cả trăm lần giữa các máy chủ / các lúc** (đo cùng một video: 16-80 KB/s lúc chậm, 6-10 MB/s lúc khác;
+  tải nhiều luồng song song không nhanh hơn 1 luồng). Đừng đổ lỗi cho code hay ổ đĩa: xem máy chủ nào trong dòng nhật ký tiến độ,
+  `download_file` tự thử các máy chủ khi dưới `FAST_BPS` và ở lại máy nhanh nhất.
 
 ## Từ khoá watermark (người dùng dùng để gọi lại)
 - **wm-chay**: chữ mờ di chuyển khắp khung (kiểu nimokids).

@@ -1,0 +1,61 @@
+{
+  "name": "Video Douyin",
+  "short_name": "Video",
+  "description": "Xem và tải video Douyin đã lưu trên máy chủ.",
+  "lang": "vi",
+  "id": "/view",
+  "start_url": "/view",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0f0f0f",
+  "theme_color": "#0f0f0f",
+  "categories": ["entertainment", "video"],
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Em bé",
+      "short_name": "Em bé",
+      "url": "/view?folder=em_be",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Hoạt hình",
+      "short_name": "Hoạt hình",
+      "url": "/view?folder=HoatHinh",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Nimo Kids",
+      "short_name": "Nimo Kids",
+      "url": "/view?folder=NimoKids",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Video TH97",
+      "short_name": "TH97",
+      "url": "/view?folder=Video%20TH97",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}

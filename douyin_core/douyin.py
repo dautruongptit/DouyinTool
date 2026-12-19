@@ -7,8 +7,10 @@ import shutil
 import time
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import urlparse
 
 from .common import Stopped, safe, save_png, strip_audio
+from .music import replace_audio
 from .cover import cover_stream, embed_cover, folder_icon
 from .phieu import is_video_folder, note, video_folder, write_info
 from .sheetdownload import deliver, status_failed, status_ok
@@ -123,7 +125,7 @@ def downloaded_file(out, a):
     """File video đã tải của `a`, hoặc None. Tìm trong `out`, thư mục kênh con, và các thư mục chung của từng video
     (tab Sub Douyin chuyển video vào đó) nằm ngay trong chúng."""
     dirs = video_dirs(out)
-    skip = {"sub_viet", "subtitles", "the_chu", "thumbnails"}
+    skip = {"sub_viet", "subtitles", "the_chu", "thumbnails", "video_nhac"}      # video_nhac: bản thay nhạc, không phải bản tải
     nested = [p for d in dirs for p in sorted(d.iterdir()) if p.is_dir() and p.name not in skip and p not in dirs]
     for d in dirs + nested:
         for f in d.glob(f"*_{a['aweme_id']}_*.mp4"):
@@ -160,14 +162,18 @@ def is_downloaded(out, a):
     return downloaded_file(out, a) is not None
 
 READ_TIMEOUT = 30          # giây không nhận được byte nào thì nối lại
-SLOW_WINDOW = 30           # đo tốc độ theo từng khoảng chừng này giây...
+SLOW_WINDOW = 15           # đo tốc độ theo từng khoảng chừng này giây...
 SLOW_BPS = 32 * 1024       # ...dưới mức này (byte/giây) thì nối lại (máy chủ Douyin đôi khi trả nhỏ giọt)
+FAST_BPS = 300 * 1024      # ...dưới mức này mà còn máy chủ chưa thử thì thử máy chủ khác: tốc độ mỗi máy chủ chênh nhau cả
+                           # trăm lần (đo thật: 77 KB/s lúc chậm, 8 MB/s lúc khác). Thử hết các máy chủ rồi thì ở lại máy nhanh nhất
 REPORT_EVERY = 20          # giây giữa 2 dòng nhật ký tiến độ
 MAX_ATTEMPTS = 40          # tổng số lần nối (mỗi lần tải TIẾP phần dở, không tải lại từ đầu)
 
 
 class _Slow(Exception):
-    pass
+    def __init__(self, msg, goto=None):
+        super().__init__(msg)
+        self.goto = goto                                      # số thứ tự máy chủ cần chuyển tới (None = máy kế tiếp)
 
 
 def _mb(n):
@@ -237,6 +243,7 @@ def download_file(session, url, dest, stop, retries=3, log=None, clock=time.mono
             _drop(meta)
 
     last_err, stuck, at = None, 0, 0
+    speeds, settled = {}, False                            # tốc độ đo được ở từng máy chủ; True = đã chọn máy nhanh nhất
     last_report = clock()
     for attempt in range(1, MAX_ATTEMPTS + 1):
         if stop.is_set():
@@ -288,11 +295,23 @@ def download_file(session, url, dest, stop, retries=3, log=None, clock=time.mono
                             if log and now - last_report >= REPORT_EVERY:
                                 speed = (have - win_n) / max(now - win_t, 0.001)
                                 log(f"   đã tải {_mb(have)}" + (f" / {_mb(total)}" if total else "")
-                                    + f" ({speed / 1024:.0f} KB/s)")
+                                    + f" ({speed / 1024:.0f} KB/s, máy chủ {at % len(urls) + 1}/{len(urls)}: "
+                                      f"{urlparse(link).netloc[:30]})")
                                 last_report = now
                             if now - win_t >= SLOW_WINDOW:
-                                if (have - win_n) / (now - win_t) < SLOW_BPS and (not total or have < total):
-                                    raise _Slow(f"chậm {(have - win_n) / (now - win_t) / 1024:.0f} KB/s")
+                                spd = (have - win_n) / (now - win_t)
+                                speeds[at % len(urls)] = spd
+                                if not total or have < total:
+                                    if spd < SLOW_BPS:
+                                        raise _Slow(f"chậm {spd / 1024:.0f} KB/s")
+                                    if len(urls) > 1 and spd < FAST_BPS and not settled:
+                                        if len(speeds) < len(urls):               # còn máy chủ chưa thử
+                                            raise _Slow(f"chậm {spd / 1024:.0f} KB/s")
+                                        best = max(speeds, key=speeds.get)
+                                        if best != at % len(urls) and speeds[best] > spd * 1.5:
+                                            settled = True                         # thử hết rồi: về máy nhanh nhất, ở đó luôn
+                                            raise _Slow(f"chậm {spd / 1024:.0f} KB/s", goto=best)
+                                        settled = True
                                 win_t, win_n = now, have
             size = part.stat().st_size if part.exists() else 0
             if total and size != total:
@@ -313,7 +332,7 @@ def download_file(session, url, dest, stop, retries=3, log=None, clock=time.mono
             if stuck >= retries:
                 break
             if len(urls) > 1:                                  # thử máy chủ khác của cùng file
-                at += 1
+                at = e.goto if isinstance(e, _Slow) and e.goto is not None else at + 1
             if log:
                 log(f"   {'đứng / đứt kết nối' if not isinstance(e, _Slow) else last_err}"
                     f" ({_mb(part.stat().st_size if part.exists() else 0)}), "
@@ -1093,6 +1112,9 @@ def download_items(cfg, res, log, prog, stop):
     out.mkdir(parents=True, exist_ok=True)
     items, cookies, ua = res["items"], res["cookies"], res["ua"]
     mute = bool(cfg.get("mute"))                             # tải không có âm thanh: bỏ tiếng sau khi tải xong
+    track = Path(cfg["music"]) if mute and cfg.get("music") else None     # (tuỳ chọn) bài nhạc thay vào tiếng gốc
+    if track and not track.is_file():
+        raise RuntimeError(f"Không thấy file nhạc: {track}. Chọn lại nhạc hoặc chọn '(không nhạc)'.")
     if mute and not shutil.which("ffmpeg"):
         raise RuntimeError("Không tìm thấy 'ffmpeg' để bỏ âm thanh. Cài ffmpeg (Windows: winget install Gyan.FFmpeg) "
                            "rồi mở lại ứng dụng, hoặc bỏ dấu ở ô 'Tải không có âm thanh'.")
@@ -1203,21 +1225,26 @@ def download_items(cfg, res, log, prog, stop):
             else:
                 good, err = download_file(s, video_urls(a) or [url], mp4, stop, retries=5, log=log, keep_part=True)
                 if good:
-                    muted = False
+                    muted, music_name = False, ""
                     if mute:
                         muted = strip_audio(mp4, log)
                         log(f"   đã bỏ âm thanh: {mp4.name}" if muted else
                             f"   GIỮ bản có âm thanh của {mp4.name} (không bỏ được tiếng, xem lý do ở trên)")
+                        if muted and track and replace_audio(mp4, track, cfg.get("music_volume", 100), log):
+                            music_name = track.stem
+                            log(f"   đã thay bằng nhạc: {track.name}")
                     if fresh:                  # phiếu thông tin của thư mục riêng
                         write_info(folder, a, channel_for(a), when)
-                        note(mp4, f"Tải video gốc: {mp4.name}" + (" (đã bỏ âm thanh: video chỉ có hình)" if muted else ""))
+                        note(mp4, f"Tải video gốc: {mp4.name}" + (
+                            f" (đã bỏ tiếng gốc, thay nhạc: {music_name})" if music_name else
+                            " (đã bỏ âm thanh: video chỉ có hình)" if muted else ""))
                     if cfg.get("info", True):  # tải từ link: chỉ giữ đúng file video
                         (folder / f"{name}.json").write_text(
                             json.dumps({"id": vid, "desc": a.get("desc"), "create_time": a.get("create_time")},
                                        ensure_ascii=False, indent=2), encoding="utf-8")
                     log(f"[{i}/{len(items)}] đã tải: {mp4.name}")
                     ok += 1
-                    entries.append((a, mp4.parent, status_ok(muted)))
+                    entries.append((a, mp4.parent, status_ok(muted, music_name)))
                 else:
                     log(f"[{i}/{len(items)}] LỖI ({err}): {vid}")
                     fail += 1

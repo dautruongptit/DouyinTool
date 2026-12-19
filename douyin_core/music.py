@@ -3,6 +3,7 @@
 Nhạc lặp lại cho đủ dài video, nhỏ hơn tiếng gốc (mặc định 30%), mờ dần 2 giây cuối; hình giữ nguyên (không nén lại).
 Chỉ dùng nhạc bạn có quyền dùng (nhạc miễn phí bản quyền, tự làm, đã mua): nhạc có bản quyền thì TikTok tắt tiếng / gỡ."""
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 
@@ -66,13 +67,16 @@ def build_cmd(video, track, out, duration, has_audio, volume=DEFAULT_VOLUME, fad
             "-t", f"{duration:.3f}", "-movflags", "+faststart", str(out)]
 
 
-def mix(video, track, out, volume=DEFAULT_VOLUME, log=print):
-    """Ghép nhạc nền -> file `out` (video gốc giữ nguyên). Lỗi thì ném RuntimeError tiếng Việt."""
+def mix(video, track, out, volume=DEFAULT_VOLUME, log=print, replace=False):
+    """Ghép nhạc nền -> file `out` (video gốc giữ nguyên). replace=True: BỎ HẲN tiếng cũ, chỉ còn nhạc (không trộn).
+    Nhạc luôn khớp dòng thời gian của video: dài thì cắt, ngắn thì lặp, hết video là hết nhạc (mờ dần 2 giây cuối).
+    Lỗi thì ném RuntimeError tiếng Việt."""
     need("ffmpeg")
     info = probe(video)
     if not info:
         raise RuntimeError(f"Không đọc được video {Path(video).name}.")
     duration, has_audio = info
+    has_audio = has_audio and not replace
     if not probe_audio(track):
         raise RuntimeError(f"Không đọc được file nhạc {Path(track).name}.")
     out = Path(out)
@@ -83,6 +87,24 @@ def mix(video, track, out, volume=DEFAULT_VOLUME, log=print):
     if r.returncode != 0 or not out.is_file() or out.stat().st_size == 0:
         raise RuntimeError(f"Ghép nhạc nền lỗi: {(r.stderr or '').strip()[-300:]}")
     return out
+
+
+def replace_audio(video, track, volume=100, log=print):
+    """Bỏ hẳn âm thanh hiện có của video (nếu có) và thay bằng một bài nhạc: nhạc lặp / cắt cho ĐÚNG độ dài video (hết video là
+    hết nhạc), mờ dần 2 giây cuối, hình giữ nguyên. Ghi đè chính `video`. -> True nếu xong; lỗi thì ghi nhật ký, video giữ
+    nguyên (âm thanh cũ không đổi) và trả False."""
+    video = Path(video)
+    tmp = video.with_name(video.stem + ".nhac.part.mp4")
+    try:
+        mix(video, track, tmp, volume, log, replace=True)
+        os.replace(tmp, video)
+        return True
+    except (RuntimeError, OSError) as e:
+        log(f"   không ghép được nhạc vào {video.name} (video giữ nguyên, âm thanh cũ không đổi): {e}")
+        return False
+    finally:
+        if tmp.exists():
+            tmp.unlink()
 
 
 def probe_audio(path):

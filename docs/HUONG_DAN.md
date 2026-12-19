@@ -99,6 +99,15 @@ Tải cả kênh (tab 1) và tải video đã chọn từ danh sách kênh thì 
 Tích ô **Tải không có âm thanh** thì mỗi video tải mới được bỏ tiếng ngay sau khi tải: file chỉ còn hình, chất lượng hình
 giữ nguyên. Hợp khi bạn tự thêm giọng đọc hoặc nhạc. Video đã tải từ trước thì không bị đổi. Tab 3 làm sub từ lời nói nên
 cần video còn tiếng: ô này mặc định tắt. Không bỏ được tiếng (file hỏng) thì tool giữ bản có tiếng và báo trong nhật ký.
+**Tab 1b có thể thay bằng nhạc:** khi tích ô này, ô **Nhạc thay tiếng gốc** chọn được một bài trong thư mục `nhac/` (cạnh tool;
+bấm **Mở thư mục nhạc** để chép thêm bài .mp3 .m4a .wav...) hoặc **Chọn file...** ở bất kỳ đâu. Nhạc lặp / cắt cho đúng
+độ dài video, mờ dần 2 giây cuối; **Âm lượng** chỉnh 0-200%. Chọn "(không nhạc)" là video im lặng. Chỉ dùng nhạc bạn có quyền dùng:
+nhạc có bản quyền thì TikTok / YouTube có thể tắt tiếng hoặc gỡ video.
+
+**Tab 4 (làm hàng loạt) cũng thay được nhạc, là bước 3 riêng, không dính tới sub:** tích **Tắt âm thanh gốc, thay bằng nhạc**,
+chọn bài (dùng chung danh sách với tab 1b) thì nút **3. Thay nhạc, xuất video** mới bấm được. Mỗi video bỏ hẳn tiếng gốc, nhạc khớp
+đúng độ dài từng video (hết video là hết nhạc, dài thì cắt, ngắn thì lặp). Video gốc giữ nguyên; bản mới nằm trong thư mục
+**video_nhac** cạnh video gốc. Làm lại video đã thay thì tích **Xuất lại cả video đã có**.
 Bản web có cùng ô ở hai tab tải kênh và tải từ link.
 
 ### Tab 1b (máy tính): mỗi video một thư mục

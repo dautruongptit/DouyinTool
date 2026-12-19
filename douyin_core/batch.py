@@ -2,14 +2,16 @@
 Một video lỗi thì ghi lại và làm tiếp video sau. Không có giao diện."""
 from pathlib import Path
 
-from . import introcard, workspace
+from . import introcard, openfiles, workspace
+from .music import mix
 from .common import Stopped
 from .compile import textless_cues
 from .pipeline import sub_outputs, sub_video, zh_sub
 from .review import load_rows, problem
 from .translate import run_translate
 
-SKIP_DIRS = {"sub_viet", "subtitles", "the_chu", "thumbnails"}
+MUSIC_DIR = "video_nhac"                 # video đã thay nhạc nằm trong thư mục này, cạnh video gốc
+SKIP_DIRS = {"sub_viet", "subtitles", "the_chu", "thumbnails", MUSIC_DIR}
 BLOCKED = "429"                    # Google chặn: thôi dịch các video còn lại, đừng gửi thêm
 
 
@@ -118,8 +120,42 @@ def export_one(video, opts, log, prog, stop):
     return dict(video=video, note="; ".join([f"đã xuất {made.name[-24:]}"] + notes), skipped=False)
 
 
-def run(videos, one, opts, log, prog, stop, on_item=None):
-    """Chạy `one` (prepare_one / export_one) lần lượt. on_item(vị trí, video cũ, kết quả) sau mỗi video.
+def music_one(video, opts, log, prog, stop):
+    """Bỏ hẳn âm thanh gốc của video và thay bằng nhạc `opts["music"]` (độc lập với sub / thuyết minh). Nhạc khớp đúng dòng
+    thời gian: dài thì cắt, ngắn thì lặp, hết video là hết nhạc. Video gốc giữ nguyên; bản mới ghi vào
+    <thư mục video>/video_nhac/<tên video>.mp4. opts: music (bắt buộc), music_volume (0-200), overwrite.
+    -> dict(video, note, skipped)."""
+    video = Path(video)
+
+    def skipped(why):
+        log(f"Bỏ qua: {why}")
+        return dict(video=video, note=f"bỏ qua: {why}", skipped=True)
+
+    track = Path(opts["music"]) if opts.get("music") else None
+    if not track:
+        return skipped("chưa chọn nhạc")
+    if not track.is_file():
+        return skipped(f"không thấy file nhạc {track.name}")
+    if not video.is_file():
+        return skipped("không thấy video")
+    out = video.parent / MUSIC_DIR / f"{video.stem}.mp4"
+    if out.exists() and not opts.get("overwrite"):
+        return skipped("đã thay nhạc rồi")
+    out.parent.mkdir(exist_ok=True)
+    part = out.with_name(out.stem + ".part.mp4")
+    try:
+        mix(video, track, part, opts.get("music_volume", 100), log, replace=True)
+        openfiles.finish_file(part, out, log, stop)
+    finally:
+        if part.exists() and not stop.is_set():
+            part.unlink()
+    prog(1, 1)
+    return dict(video=video, note=f"đã thay nhạc: {track.stem} -> {MUSIC_DIR}/{out.name}", skipped=False)
+
+
+def run(videos, one, opts, log, prog, stop, on_item=None, organize=True):
+    """Chạy `one` (prepare_one / export_one / music_one) lần lượt. on_item(vị trí, video cũ, kết quả) sau mỗi video.
+    organize=False: không gom video vào thư mục riêng (việc thay nhạc không đụng tới vị trí video).
     -> danh sách kết quả dict(video, note, error)."""
     results, opts = [], dict(opts)
     for i, video in enumerate(videos):
@@ -132,7 +168,7 @@ def run(videos, one, opts, log, prog, stop, on_item=None):
 
         at = Path(video)
         try:
-            if at.is_file():                                 # gom trước: lỗi sau đó vẫn biết video đang nằm ở đâu
+            if organize and at.is_file():                    # gom trước: lỗi sau đó vẫn biết video đang nằm ở đâu
                 at, _ = workspace.organize(at, log)
             result = dict(one(at, opts, log, step, stop), error=False)
         except Stopped:

@@ -162,6 +162,63 @@ class ThuMucXem(CoThuMucTam):
             self.assertIn(f'id="{ma}"', html)
 
 
+class ShortcutDienThoai(unittest.TestCase):
+    """Biểu tượng "Thêm vào màn hình chính" của trang xem trên điện thoại: manifest riêng, màu, tên, lối tắt, vùng an toàn."""
+    WEB = GOC / "web" / "src" / "webui"
+
+    def doc(self, rel):
+        return (self.WEB / rel).read_text(encoding="utf-8")
+
+    def manifest(self):
+        import json
+        return json.loads(self.doc("static/manifest-view.json"))
+
+    def test_manifest_trang_xem_du_truong_cho_cai_dat(self):
+        m = self.manifest()
+        self.assertEqual((m["start_url"], m["display"], m["id"]), ("/view", "standalone", "/view"))
+        self.assertTrue(m["start_url"].startswith(m["scope"]))
+        self.assertLessEqual(len(m["short_name"]), 12)                          # tên dưới biểu tượng không bị cắt
+        sizes = {(i["sizes"], i["purpose"]) for i in m["icons"]}
+        self.assertTrue({("192x192", "any"), ("512x512", "any"), ("512x512", "maskable")} <= sizes)
+        for icon in m["icons"]:
+            self.assertTrue((self.WEB / icon["src"].lstrip("/")).is_file(), icon["src"])    # icon có thật
+
+    def test_mau_thanh_trang_thai_khop_nen_trang(self):
+        html, m = self.doc("templates/viewer.html"), self.manifest()
+        self.assertIn(f'<meta name="theme-color" content="{m["theme_color"]}">', html)
+        self.assertEqual(m["theme_color"], m["background_color"])
+        self.assertIn("body.viewer{background:" + m["theme_color"], self.doc("static/mobile.css"))   # cùng màu nền với trang
+
+    def test_trang_xem_dung_manifest_rieng_va_ten_ngan_tren_ios(self):
+        html = self.doc("templates/viewer.html")
+        self.assertIn("/static/manifest-view.json", html)
+        self.assertNotIn("/static/manifest.json", html)
+        self.assertIn('name="apple-mobile-web-app-title" content="Video Douyin"', html)
+        self.assertIn("viewport-fit=cover", html)
+        self.assertIn("/static/manifest.json", self.doc("templates/index.html"))     # trang quản trị giữ manifest cũ
+
+    def test_loi_tat_chi_mo_thu_muc_cong_khai(self):
+        import urllib.parse
+        from websrc import store
+        for sc in self.manifest()["shortcuts"]:
+            self.assertTrue(sc["url"].startswith("/view?folder="), sc)
+            folder = urllib.parse.unquote(sc["url"].split("=", 1)[1])
+            self.assertIn(folder, store.DEFAULT_FOLDERS, sc)                    # lối tắt của khách: chỉ thư mục công khai
+        self.assertIn('get("folder")', self.doc("static/viewer.js"))               # và trang xem đọc tham số đó
+
+    def test_khoi_quan_tri_khong_hien_voi_khach(self):
+        css = self.doc("static/styles.css")
+        self.assertIn(".vmanage[hidden]{display:none}", css)                    # display:flex đè hidden là lỗi 9.4.0
+        self.assertLess(css.index(".vmanage{display:flex"), css.index(".vmanage[hidden]"))
+
+    def test_cam_giac_ung_dung_va_vung_an_toan(self):
+        css = self.doc("static/mobile.css")
+        for chuoi in ("overscroll-behavior:none", "-webkit-tap-highlight-color:transparent", "touch-action:manipulation",
+                      "env(safe-area-inset-left)", "env(safe-area-inset-right)", "env(safe-area-inset-top)",
+                      "env(safe-area-inset-bottom)"):
+            self.assertIn(chuoi, css)
+
+
 class TaiKhongAmThanhWeb(unittest.TestCase):
     """Ô "Tải không có âm thanh" trên web phải đi hết đường tới lõi (máy này không có fastapi nên kiểm tra nối dây
     bằng nội dung file: ô chọn -> trang gửi -> mô hình request -> cfg của lõi). Phần bỏ tiếng đã có bài thử ở test_bo_am_thanh."""

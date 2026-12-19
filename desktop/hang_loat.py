@@ -15,7 +15,7 @@ class BatchTab:
     def __init__(self, frame, app):
         """app: đối tượng có root, log, prog, stop, call (chạy ở luồng giao diện), start_worker, busy(), buttons,
         MainButton, hint, options() (tùy chọn của tab 3, None nếu sai), has_voice(), review(video), open_path,
-        open_in_tab3(video), moved(old, new)."""
+        open_in_tab3(video), moved(old, new), music_gate (BooleanVar), music_path (StringVar), music_row(parent), music_cfg(), refresh_music()."""
         self.app = app
         self.videos, self.notes = [], {}
         frame.columnconfigure(0, weight=1)
@@ -75,6 +75,23 @@ class BatchTab:
         ttk.Combobox(second, textvariable=self.kind, values=list(KINDS), width=20, state="readonly").pack(side="left", padx=12)
         self.overwrite = tk.BooleanVar(frame, value=False)
         ttk.Checkbutton(second, text="Xuất lại cả video đã có", variable=self.overwrite).pack(side="left")
+
+        # bước 3: tắt tiếng + thay nhạc, tách riêng với sub / thuyết minh (video gốc giữ nguyên, bản mới vào video_nhac/)
+        third = ttk.Frame(frame)
+        third.grid(row=6, column=0, sticky="w", pady=(10, 0))
+        ttk.Checkbutton(third, text="Tắt âm thanh gốc, thay bằng nhạc (việc riêng, không dính tới sub / thuyết minh)",
+                        variable=app.music_gate).pack(anchor="w")
+        app.music_row(third).pack(anchor="w", pady=(2, 0), padx=(22, 0))
+        app.refresh_music()
+        go = ttk.Frame(frame)
+        go.grid(row=7, column=0, sticky="w", pady=(6, 0))
+        self.music_btn = app.MainButton(go, text="3. Thay nhạc, xuất video", command=self.export_music)
+        self.music_btn.pack(side="left")
+        self.music_hint = ttk.Label(go, text="", foreground="#666")
+        self.music_hint.pack(side="left", padx=12)
+        for var in (app.music_gate, app.music_path):
+            var.trace_add("write", lambda *_: self.sync_music())
+        self.sync_music()
 
     # ------------------------------------------------------------------ danh sách
     def add(self, paths):
@@ -140,7 +157,7 @@ class BatchTab:
         self.tree.selection_set([i for i in chosen if self.tree.exists(i)])
 
     # ------------------------------------------------------------------ chạy
-    def _start(self, title, one, opts):
+    def _start(self, title, one, opts, organize=True):
         videos = list(self.videos)
         if not videos:
             messagebox.showwarning("Danh sách trống", "Thêm video vào danh sách trước.")
@@ -159,7 +176,7 @@ class BatchTab:
             app.call(show)
 
         def work():
-            results = batch.run(videos, one, opts, app.log, app.prog, app.stop, on_item=done_one)
+            results = batch.run(videos, one, opts, app.log, app.prog, app.stop, on_item=done_one, organize=organize)
             text = f"{title}: {batch.summary(results)}"
             app.log(text)
             return text + "\n\nXem cột 'Kết quả' của từng video."
@@ -181,3 +198,18 @@ class BatchTab:
         if self.overwrite.get() and not messagebox.askyesno("Xuất lại?", "Ghi đè các video đã xuất trước đó?"):
             return
         self._start("Xuất", batch.export_one, dict(options, burn=burn, dub=dub, overwrite=self.overwrite.get()))
+
+    # ------------------------------------------------------------------ thay nhạc (bước 3)
+    def sync_music(self):
+        """Nút 3 chỉ bấm được khi đã tích 'Tắt âm thanh gốc, thay bằng nhạc' VÀ đã chọn một bài nhạc có thật."""
+        music = self.app.music_cfg()["music"]
+        ready = bool(music) and Path(music).is_file()
+        self.music_btn.configure(state="normal" if ready else "disabled")
+        self.music_hint.configure(text="" if ready else
+                                  ("Chọn một bài nhạc để xuất." if self.app.music_gate.get() else "Tích ô trên và chọn nhạc để xuất."))
+
+    def export_music(self):
+        music = self.app.music_cfg()
+        if not music["music"]:
+            return
+        self._start("Thay nhạc", batch.music_one, dict(music, overwrite=self.overwrite.get()), organize=False)

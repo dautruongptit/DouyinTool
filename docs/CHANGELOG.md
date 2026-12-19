@@ -19,6 +19,62 @@ Phiên bản hiện tại nằm ở `douyin_core/__init__.py` (`__version__`), d
 
 ---
 
+## 9.8.0
+
+**Thêm**
+- [Lõi] `batch.music_one`: **bỏ hẳn âm thanh gốc và thay bằng nhạc** cho từng video, là việc **riêng**, không dính tới sub / thuyết
+  minh. Nhạc luôn khớp dòng thời gian video: dài thì cắt, ngắn thì lặp, **hết video là hết nhạc** (mờ dần 2 giây cuối). Video gốc
+  giữ nguyên; bản mới ghi vào `<thư mục video>/video_nhac/<tên video>.mp4` (đã có thì bỏ qua, trừ khi xuất lại; thư mục này không bị
+  coi là video nguồn). `batch.run(..., organize=False)` để không gom video vào thư mục riêng. `music.mix(replace=True)`: thay hẳn,
+  không trộn với tiếng cũ.
+- [Máy tính] Tab 4 "Làm hàng loạt": **bước 3 "Thay nhạc, xuất video"** với ô "Tắt âm thanh gốc, thay bằng nhạc" + chọn bài (cùng danh
+  sách nhạc và âm lượng với tab 1b; "Chọn file..." thêm bài khác, "Mở thư mục nhạc" thả thêm file vào `nhac/`). Nút chỉ bấm
+  được khi **đã tích ô và đã chọn một bài nhạc có thật**. Bước 2 (xuất sub / thuyết minh) không còn dính tới nhạc.
+
+---
+
+## 9.7.0
+
+**Thêm**
+- [Web] **Tối ưu biểu tượng "Thêm vào màn hình chính" của trang xem trên điện thoại**:
+  - Manifest riêng cho trang xem (`manifest-view.json`): mở thẳng trang xem video (`/view`), tên "Video Douyin", tên ngắn
+    "Video" dưới biểu tượng, nền / thanh trạng thái màu `#0f0f0f` khớp màu trang (trước đây lệch với `#0f1626` nên thấy một
+    dải màu khác ở trên cùng và màn chờ), mô tả, cho xoay ngang. Trang quản trị giữ manifest cũ.
+  - **Lối tắt giữ-chạm** trên biểu tượng (Android): Em bé, Hoạt hình, Nimo Kids, Video TH97. Trang xem nhận `?folder=<tên>`
+    để mở đúng thư mục đó (chỉ thư mục công khai).
+  - iOS: tên dưới biểu tượng "Video Douyin" (trước đây lấy theo tiêu đề trang nên dài và bị cắt), thanh trạng thái đen liền màu.
+  - Vùng an toàn: `viewport-fit=cover` + lề trái / phải / trên cho điện thoại tai thỏ khi xoay ngang, thanh dưới chừa chỗ thanh cử chỉ.
+  - Cảm giác như ứng dụng: không vệt xám khi chạm, không chờ 300 ms / phóng to khi chạm đúp, không kéo xuống để tải lại
+    trang hay nảy cuộn nhầm, chữ không tự đổi cỡ khi xoay.
+
+**Sửa lỗi**
+- [Web] Khối "Thêm vào danh sách xem" (thêm ở 9.4.0) **hiện cả với khách** trên điện thoại vì `display:flex` đè thuộc tính
+  `hidden`. Nút vẫn không dùng được (máy chủ chặn), nhưng nay đã ẩn hẳn với khách.
+
+## 9.6.0
+
+**Sửa lỗi**
+- [Lõi] **Tải video Douyin chậm kéo dài**: tốc độ mỗi máy chủ Douyin chênh nhau rất xa (đo thật cùng một video: có lúc chỉ
+  16-80 KB/s, lúc khác 6-10 MB/s, mà code tải / ổ đĩa / số luồng không phải nguyên nhân). Trước đây chỉ đổi máy chủ khi dưới
+  32 KB/s suốt 30 giây nên các đợt 40-80 KB/s cứ phải chịu. Nay đo mỗi 15 giây: dưới 300 KB/s mà còn máy chủ chưa thử thì
+  chuyển sang máy chủ khác (tải tiếp từ chỗ dở, không tải lại); thử hết các máy chủ rồi thì về máy nhanh nhất và ở lại đó.
+  Một máy chủ duy nhất thì không đổi gì.
+
+**Thay đổi**
+- [Lõi] Dòng nhật ký tiến độ tải ghi thêm máy chủ đang dùng: `đã tải 13.8 MB / 32.9 MB (8922 KB/s, máy chủ 1/3: <tên máy>)`,
+  để lần sau chậm biết ngay là máy chủ nào, chậm bao nhiêu.
+
+## 9.5.0
+
+**Thêm**
+- [Lõi][Máy tính] **Tab 1b: chọn nhạc thay tiếng gốc**. Khi tích *Tải không có âm thanh*, ô **Nhạc thay tiếng gốc** (chỉ bật
+  khi đã tích) cho chọn một bài trong thư mục `nhac/` cạnh tool (đã chép sẵn bài *I DO - 911*), hoặc **Chọn file...**
+  bất kỳ; nút **Mở thư mục nhạc** để chép thêm bài; **Âm lượng** 0-200% (mặc định 100). Sau khi bỏ tiếng gốc, nhạc được
+  lặp / cắt cho đúng độ dài video, mờ dần 2 giây cuối, hình giữ nguyên. Chọn "(không nhạc)" thì video im lặng như trước.
+  Không ghép được nhạc (file hỏng) thì video giữ nguyên bản im lặng và ghi lý do vào nhật ký. Phiếu `thong_tin.txt` ghi
+  "thay nhạc: <tên bài>"; báo cáo Google Sheet ghi `Đã tải (thay nhạc: <tên bài>)`. (`music.replace_audio`)
+- Thư mục `nhac/` và file `*.mp3` ở gốc repo được bỏ qua trong git (nhạc có bản quyền, không commit). Bản web chưa có.
+
 ## 9.4.0
 
 **Thêm**

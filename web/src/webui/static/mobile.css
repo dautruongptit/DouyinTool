@@ -1,9 +1,16 @@
 /* Màn rộng: ẩn mọi thứ dành riêng cho điện thoại */
 .m-only,.vlist li .shot,.vlist li .nice{display:none}
 
+/* Cảm giác như ứng dụng khi mở từ biểu tượng ngoài màn hình chính: không vệt xám khi chạm, không chờ 300 ms / phóng to khi
+   chạm đúp, không kéo xuống để tải lại trang hay nảy cuộn nhầm, chữ không tự đổi cỡ khi xoay ngang */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior:none}
+body{-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button,a,select,summary,[role=button],.vlist li{touch-action:manipulation}
+
 @media (max-width:760px){
-  body.viewer{background:#0f0f0f}
-  .viewer-head{border-bottom:0;padding:8px 10px;gap:4px;background:#0f0f0f}
+  /* điện thoại có tai thỏ / thanh cử chỉ: xoay ngang thì chừa lề hai bên, không để nội dung chui dưới tai thỏ */
+  body.viewer{background:#0f0f0f;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+  .viewer-head{border-bottom:0;padding:max(8px,env(safe-area-inset-top)) 10px 8px;gap:4px;background:#0f0f0f}
   .viewer-head h1{font-size:18px;letter-spacing:-.3px;margin-right:auto}
   .viewer-head .viewer-tabs,.viewer-head .head-login{display:none}
   .m-ic{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;min-height:40px;padding:0;

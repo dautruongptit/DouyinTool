@@ -51,6 +51,7 @@ from douyin_core.douyin import (channel_dir, channels_of, collect_list, download
                                   parse_video_links)
 from douyin_core.subtitles import has_nvidia, run_transcribe
 from douyin_core.sheetdownload import DownloadSheet, saved_login
+from douyin_core.music import tracks as music_tracks
 
 DEFAULT_URL = "https://www.douyin.com/user/MS4wLjABAAAAqpNISE46Jp14stf1jE4MoIXaWtQ9Gq-NPmPB5fG7M_Fk7T_aocX0ZDml2SIdaZ09"
 
@@ -386,6 +387,78 @@ def run_gui():
     v_bych = tk.BooleanVar(value=bool(settings.get("by_channel", True)))   # dùng chung tab 1 và 1b
     v_mute = tk.BooleanVar(value=bool(settings.get("mute", False)))        # tải không có âm thanh (tab 1 và 1b)
     MUTE_TEXT = "Tải không có âm thanh (bỏ tiếng gốc, file chỉ có hình; tab 3 sẽ không nghe được lời để làm sub)"
+    # nhạc thay tiếng gốc (tab 1b, khi tích "Tải không có âm thanh"): chọn trong thư mục nhac/ hoặc chọn file bất kỳ
+    MUSIC_DIR = Path(__file__).resolve().parent.parent / "nhac"
+    NO_MUSIC = "(không nhạc: video im lặng)"
+    v_music = tk.StringVar(value=settings.get("music_track", ""))              # đường dẫn bài nhạc; trống = không nhạc
+    v_music_vol = tk.IntVar(value=int(settings.get("music_volume", 100)))
+    v_music_name = tk.StringVar(value=NO_MUSIC)
+    v_music_dir = tk.StringVar(value=str(MUSIC_DIR))
+    music_files, music_widgets = {}, []            # music_widgets: [(widget, ô tích bật nó)]; tab 1b bật theo v_mute, tab 4 theo v_bt_music
+    v_bt_music = tk.BooleanVar(value=bool(settings.get("batch_music", False)))   # tab 4: thay tiếng bằng nhạc khi xuất
+
+    def refresh_music():
+        """Dựng lại danh sách bài: các file nhạc trong thư mục nhac/ + bài đang chọn nếu nằm ở nơi khác."""
+        try:
+            MUSIC_DIR.mkdir(exist_ok=True)
+        except OSError:
+            pass
+        files = {t.name: str(t) for t in music_tracks(MUSIC_DIR)}
+        chosen = v_music.get().strip()
+        if chosen and not Path(chosen).is_file():
+            chosen = ""                                                        # bài đã bị xoá / dời: về "không nhạc"
+            v_music.set("")
+        if chosen:
+            files.setdefault(Path(chosen).name, chosen)
+        music_files.clear()
+        music_files.update(files)
+        for widget, _ in music_widgets:
+            if isinstance(widget, ttk.Combobox):
+                widget.configure(values=[NO_MUSIC] + list(files))
+        v_music_name.set(Path(chosen).name if chosen else NO_MUSIC)
+
+    def pick_music(_=None):
+        v_music.set(music_files.get(v_music_name.get(), ""))
+
+    def browse_music():
+        found = filedialog.askopenfilename(title="Chọn bài nhạc", initialdir=str(MUSIC_DIR),
+                                           filetypes=[("Nhạc", "*.mp3 *.m4a *.aac *.wav *.ogg *.flac *.opus"), ("Mọi file", "*.*")])
+        if found:
+            v_music.set(str(Path(found)))
+            refresh_music()
+
+    def music_row(parent, gate=v_mute):
+        """Hàng chọn nhạc (dùng chung bài đã chọn giữa các tab); chỉ bấm được khi ô `gate` được tích."""
+        row = ttk.Frame(parent)
+        ttk.Label(row, text="Nhạc thay tiếng gốc:").pack(side="left")
+        box = ttk.Combobox(row, textvariable=v_music_name, width=34, state="readonly")
+        box.pack(side="left", padx=(6, 6))
+        box.bind("<<ComboboxSelected>>", pick_music)
+        buttons = [ttk.Button(row, text="Chọn file...", command=browse_music),
+                   ttk.Button(row, text="Mở thư mục nhạc", command=lambda: (MUSIC_DIR.mkdir(exist_ok=True), open_path(v_music_dir)))]
+        for b in buttons:
+            b.pack(side="left", padx=(0, 6))
+        ttk.Label(row, text="Âm lượng:").pack(side="left", padx=(6, 2))
+        spin = ttk.Spinbox(row, from_=0, to=200, increment=10, width=5, textvariable=v_music_vol)
+        spin.pack(side="left")
+        ttk.Label(row, text="%").pack(side="left", padx=(2, 0))
+        music_widgets.extend((w, gate) for w in [box, spin] + buttons)
+        sync_music_state()
+        return row
+
+    def sync_music_state(*_):
+        """Chỉ chọn được nhạc khi đang tích 'Tải không có âm thanh'."""
+        for widget, gate in music_widgets:
+            widget.configure(state=("readonly" if isinstance(widget, ttk.Combobox) else "normal") if gate.get() else "disabled")
+
+    def music_cfg(gate=v_mute):
+        path = v_music.get().strip() if gate.get() else ""
+        try:
+            volume = max(0, min(200, int(v_music_vol.get())))
+        except (tk.TclError, ValueError):
+            volume = 100
+        return dict(music=path or None, music_volume=volume)
+
     # báo cáo Google Sheet sau khi tải từng link (chỉ tab 1b, tải cả kênh ở tab 1 không báo cáo): đã nhập trong tool thì dùng, chưa thì lấy bản cài sẵn (bao_cao_sheet.json)
     seed_url, seed_secret = saved_login(app_data_dir())
     has_own = bool(settings.get("dl_sheet_url"))
@@ -1003,7 +1076,7 @@ def run_gui():
             return None
         return dict(text=text, profile=str(app_data_dir() / "browser_profile"), channel=v_channel.get(),
                     hidden=v_hidden.get(), thumbs=True, info=False, sleep=float(v_sleep.get()), mute=v_mute.get(),
-                    report=make_sheet())
+                    report=make_sheet(), **music_cfg())
 
     def lk_wait_user(ready=None):
         q.put(("waiting", None))
@@ -1138,6 +1211,11 @@ def run_gui():
                    "Video đã tải rồi thì không tải lại. 'Sắp xếp lại thư mục': đổi thư mục cũ sang tên mới + ảnh bìa.").pack(anchor="w")
     ttk.Checkbutton(checks, text=AUTO_TEXT, variable=v_upauto).pack(anchor="w", pady=(4, 0))
     ttk.Checkbutton(checks, text=MUTE_TEXT, variable=v_mute).pack(anchor="w", pady=(2, 0))
+    music_row(checks).pack(anchor="w", pady=(2, 0), padx=(22, 0))
+    refresh_music()
+    v_mute.trace_add("write", sync_music_state)
+    v_bt_music.trace_add("write", sync_music_state)
+    sync_music_state()
     sheet_row(checks).pack(anchor="w", pady=(4, 0))
     refresh_sheet_labels()
     lb_ = ttk.Frame(t1b)
@@ -2434,6 +2512,8 @@ def run_gui():
     hang_loat = BatchTab(t6, SimpleNamespace(
         root=root, log=log, prog=prog, stop=stop, call=lambda fn: q.put(("call", fn)), start_worker=start_worker,
         buttons=all_buttons, MainButton=MainButton, hint=hint, options=batch_options, has_voice=sd_has_voice,
+        music_gate=v_bt_music, music_path=v_music, music_row=lambda parent: music_row(parent, v_bt_music),
+        music_cfg=lambda: music_cfg(v_bt_music), refresh_music=refresh_music,
         review=open_review, open_path=open_path, open_in_tab3=open_in_tab3, moved=batch_moved))
     hang_loat.add(settings.get("batch", []))
 
@@ -2643,7 +2723,9 @@ def run_gui():
                            tab=nb.index(nb.select()), zoomed=zoomed,
                            win=settings.get("win", "") if zoomed else root.geometry(),
                            link_out=v_lk_out.get(), link_text=lk_txt.get("1.0", "end").strip(),
-                           by_channel=v_bych.get(), mute=v_mute.get(), dl_sheet_url=v_sheet_url.get(),
+                           by_channel=v_bych.get(), mute=v_mute.get(), music_track=v_music.get(), music_volume=v_music_vol.get(),
+                           batch_music=v_bt_music.get(),
+                           dl_sheet_url=v_sheet_url.get(),
                            dl_sheet_secret=v_sheet_secret.get(), batch=[str(v) for v in hang_loat.videos],
                            cmp_out=v_cmp_out.get(), up_url=up_tab.url.get().strip(), up_token=up_tab.saved_token(),
                            up_folder=up_tab.folder.get(), up_auto=v_upauto.get(), up_method=up_tab.method.get(),
